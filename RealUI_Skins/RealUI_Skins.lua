@@ -714,16 +714,6 @@ function private.OnLoad()
     end
 
     -- Set overrides and hooks
-    local C = Aurora[2]
-    C.media.arrowDown = [[Interface\AddOns\RealUI_Skins\Aurora\media\arrow-down-active]]
-    C.media.arrowRight = [[Interface\AddOns\RealUI_Skins\Aurora\media\arrow-right-active]]
-    C.media.checked = [[Interface\AddOns\RealUI_Skins\Aurora\media\CheckButtonHilight]]
-    C.media.roleIcons = [[Interface\AddOns\RealUI_Skins\Aurora\media\UI-LFG-ICON-ROLES]]
-
-    _G.hooksecurefunc(Skin, "AzeriteEmpoweredItemUITemplate", function(Frame)
-        Frame.BorderFrame.NineSlice._stripes:SetParent(Frame)
-    end)
-
     -- Skip tooltip-family frames: Aurora's own GameTooltip skin (see
     -- Blizzard_GameTooltip.lua) deliberately avoids marking _G.GameTooltip's
     -- NineSlice as addon-touched to keep AreaPOI/widget-set processing
@@ -845,7 +835,7 @@ function private.OnLoad()
 
     _G.hooksecurefunc(Skin, "PanelTabButtonTemplate", function(Button)
         if not Button.isTopTab then
-            Button:SetButtonColor(Color.frame, frameColor.a, false)
+            Skin.SetButtonColor(Button, Color.frame, frameColor.a, false)
             if not IsStripeExempt(Button) then
                 RealUI:AddFrameStripes(Button)
             end
