@@ -272,12 +272,19 @@ function ActionBars:BarDumpCommand()
     _G.print(("[bardump] %s current profile: %s"):format(dbLabel, tostring(currentProf)))
 
     local profiles = dbTable.namespaces.ActionBars.profiles
+    -- B239: the bar placement mode lives in the root profile, the Free points
+    -- in the ActionBars namespace. Both read raw, like the positions: AceDB
+    -- strips defaults on logout, so an absent `placement` is the default.
+    local rootProfiles = _G.type(dbTable.profiles) == "table" and dbTable.profiles or {}
     for _, profName in ipairs({"RealUI", "RealUI-Healing"}) do
         local prof = profiles[profName]
         if not prof then
             _G.print(("[bardump] profile %s: MISSING"):format(profName))
         else
             _G.print(("[bardump] profile %s:"):format(profName))
+            local root = rootProfiles[profName]
+            local placement = _G.type(root) == "table" and root.placement
+            _G.print(("  placement=%s"):format(placement and tostring(placement) or "layout (default)"))
             local bars = prof.actionbars or {}
             for id = 1, 6 do
                 local bar = bars[id]
@@ -287,6 +294,19 @@ function ActionBars:BarDumpCommand()
                         bar.position.x or 0, bar.position.y or 0))
                 else
                     _G.print(("  bar%d: (no position)"):format(id))
+                end
+                -- B239: bars 1-5 only; bar 6 has no Free record.
+                if id <= 5 then
+                    local free = bar and bar.free
+                    if _G.type(free) ~= "table" then
+                        _G.print(("  bar%d free: none"):format(id))
+                    else
+                        local pos = _G.type(free.position) == "table" and free.position or {}
+                        _G.print(("  bar%d free point=%s x=%s y=%s rows=%s grow=%s/%s flyout=%s"):format(
+                            id, tostring(pos.point), tostring(pos.x), tostring(pos.y),
+                            tostring(free.rows), tostring(free.growHorizontal),
+                            tostring(free.growVertical), tostring(free.flyoutDirection)))
+                    end
                 end
             end
         end
