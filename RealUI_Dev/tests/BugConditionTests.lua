@@ -195,34 +195,10 @@ function BugTests.Test5_ProfileModuleState()
 end
 
 ---------------------------------------------------------------------------
--- Bug 6: Player Buffs Element — no Buffs element on player unit frame
--- Validates: Requirements 1.14
+-- Bug 6 (Player Buffs Element) is retired: since 4.3.0 the aura rows on
+-- the unit frames are RealUI_Auras' (spec aura-setup-review, task 4.1),
+-- and no HuD frame has a Buffs element. The other numbers stay.
 ---------------------------------------------------------------------------
-function BugTests.Test6_PlayerBuffsElement()
-    local playerFrame = _G.RealUIPlayerFrame
-    local targetFrame = _G.RealUITargetFrame
-
-    if not playerFrame then
-        RecordResult(6, "Player Buffs Element", false,
-            "RealUIPlayerFrame not spawned; Player.lua create() has no " ..
-            "Buffs element (confirmed by source — unlike Target.lua)")
-        return
-    end
-
-    local hasPlayerBuffs = playerFrame.Buffs ~= nil
-    local hasTargetBuffs = targetFrame and targetFrame.Buffs ~= nil
-
-    if hasPlayerBuffs then
-        RecordResult(6, "Player Buffs Element", true,
-            "RealUIPlayerFrame.Buffs exists")
-    else
-        local detail = "RealUIPlayerFrame.Buffs is nil"
-        if hasTargetBuffs then
-            detail = detail .. " (but RealUITargetFrame.Buffs exists — asymmetry confirmed)"
-        end
-        RecordResult(6, "Player Buffs Element", false, detail)
-    end
-end
 
 ---------------------------------------------------------------------------
 -- Bug 7: Configured Character Login — NeedsSetup returns true for
@@ -352,7 +328,6 @@ local testFunctions = {
     [3] = BugTests.Test3_UnitAttributeExposure,
     [4] = BugTests.Test4_UIScaleCVar,
     [5] = BugTests.Test5_ProfileModuleState,
-    [6] = BugTests.Test6_PlayerBuffsElement,
     [7] = BugTests.Test7_ConfiguredCharacterLogin,
     [8] = BugTests.Test8_MiniPatchExistence,
     [9] = BugTests.Test9_DuplicateScaleMessage,
@@ -362,9 +337,12 @@ function BugTests:RunAll()
     PrintHeader()
     _G.wipe(results)
     for i = 1, 9 do
-        local ok, err = _G.pcall(testFunctions[i])
-        if not ok then
-            RecordResult(i, "ERROR", false, "Test threw: " .. tostring(err))
+        -- Number 6 is retired; the others keep their numbers.
+        if testFunctions[i] then
+            local ok, err = _G.pcall(testFunctions[i])
+            if not ok then
+                RecordResult(i, "ERROR", false, "Test threw: " .. tostring(err))
+            end
         end
     end
     self:PrintSummary()
@@ -373,7 +351,7 @@ end
 function BugTests:RunSingle(num)
     num = _G.tonumber(num)
     if not num or not testFunctions[num] then
-        _G.print("|cffff4444Invalid test number. Use 1-9.|r")
+        _G.print("|cffff4444Invalid test number. Use 1-5 or 7-9.|r")
         return
     end
     PrintHeader()
