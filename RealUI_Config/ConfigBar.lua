@@ -714,6 +714,32 @@ do -- UnitFrames
     debug("HuD UnitFrames")
     local MODNAME = "UnitFrames"
     local UnitFrames = RealUI:GetModule(MODNAME)
+
+    --[[ layout-blueprint 5.8, LB-D22 a (owner, 2026-11-23): the "Raid and
+         party position" select and "Reset position" apply at once, with no
+         reload prompt (Requirement 4.8), through Groups/Raid.lua's
+         UpdateGroupAnchors, the path every layout switch takes. In combat the
+         change is queued and applied when combat ends, with one chat line. ]]
+    local function ApplyGroupPosition(apply)
+        apply()
+        if _G.InCombatLockdown() then
+            _G.print(L["UnitFrames_GroupPositionCombat"])
+        end
+    end
+    local function GroupsOff()
+        return _G.Grid2 ~= nil or UnitFrames.db.profile.units.raid.enabled == false
+    end
+
+    -- 5.9: the band-too-small note follows the bars; redraw the panel when a
+    -- bar layout is applied (out of combat, contract Requirement 11.1).
+    do
+        local watcher = {}
+        _G.LibStub("AceEvent-3.0"):Embed(watcher)
+        watcher:RegisterMessage("REALUI_ACTIONBARS_LAYOUT_CHANGED", function()
+            _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("HuD")
+        end)
+    end
+
     optArgs.unitframes = {
         name = _G.UNITFRAME_LABEL,
         icon = "th",
@@ -1232,10 +1258,69 @@ do -- UnitFrames
                         order = 30,
                         args = {
                             sharedNote = {
-                                name = "Party and raid frames share these cell settings. The party frames have their own anchor (RealUIPartyAnchor) — move it in config mode.",
+                                name = L["UnitFrames_GroupSharedNote"],
                                 type = "description",
                                 order = 2,
                                 fontSize = "medium",
+                            },
+                            -- layout-blueprint 5.8: the position choice and
+                            -- its reset, for the current layout (LB-D17 a).
+                            groupPosition = {
+                                name = L["UnitFrames_GroupPosition"],
+                                desc = L["UnitFrames_GroupPositionDesc"],
+                                type = "select",
+                                values = function()
+                                    return {
+                                        bars = L["UnitFrames_GroupPositionBars"],
+                                        side = L["UnitFrames_GroupPositionSide"],
+                                    }
+                                end,
+                                sorting = { "bars", "side" },
+                                disabled = GroupsOff,
+                                get = function() return UnitFrames:GetGroupPosition() end,
+                                set = function(info, value)
+                                    ApplyGroupPosition(function()
+                                        UnitFrames:SetGroupPosition(value)
+                                    end)
+                                end,
+                                order = 3,
+                            },
+                            groupDraggedNote = {
+                                name = L["UnitFrames_GroupPositionDragged"],
+                                type = "description",
+                                hidden = function()
+                                    return GroupsOff() or not UnitFrames:HasGroupDrag()
+                                end,
+                                order = 3.1,
+                            },
+                            groupBandTooSmall = {
+                                name = function()
+                                    local band, need = UnitFrames:GetGroupBandFit()
+                                    return L["UnitFrames_GroupBandTooSmall"]:format(band or 0, need or 0)
+                                end,
+                                type = "description",
+                                hidden = function()
+                                    if GroupsOff() or UnitFrames:GetGroupPosition() ~= "bars" then
+                                        return true
+                                    end
+                                    local band, need = UnitFrames:GetGroupBandFit()
+                                    return not (band and band < need)
+                                end,
+                                order = 3.2,
+                            },
+                            groupPositionReset = {
+                                name = L["UnitFrames_GroupPositionReset"],
+                                desc = L["UnitFrames_GroupPositionResetDesc"],
+                                type = "execute",
+                                disabled = function()
+                                    return GroupsOff() or not UnitFrames:HasGroupDrag()
+                                end,
+                                func = function()
+                                    ApplyGroupPosition(function()
+                                        UnitFrames:ResetGroupPositions()
+                                    end)
+                                end,
+                                order = 4,
                             },
                             grid2Note = {
                                 name = "Grid2 is handling group frames — RealUI's built-in raid frames are inactive while it is enabled.",
