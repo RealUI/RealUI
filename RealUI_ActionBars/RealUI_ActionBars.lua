@@ -394,6 +394,10 @@ _G.SlashCmdList.REALUIACTIONBARS = function(input)
         for id = 1, 6 do pages[id] = private.GetBarPage(id) end
         _G.print(("page numbering: %s (bars 1-6 -> pages %s)"):format(
             private.GetPageLayout(), _G.table.concat(pages, ",")))
+        -- B239: the bar placement mode. Added line; every line below that
+        -- existed before is printed unchanged.
+        _G.print(("bar placement: %s%s"):format(private.GetPlacement(),
+            private.IsStandalone() and " (standalone: RealUI core not loaded, bars 1-5 count as free)" or ""))
         for id = 1, 6 do
             local bar = AB.bars[id]
             local db = AB.dbActionBars.profile.actionbars[id]
@@ -426,8 +430,24 @@ _G.SlashCmdList.REALUIACTIONBARS = function(input)
                         _G.print("   b1/b2 have no rect (never laid out?)")
                     end
                 end
+                -- B239: which record the bar is drawn from. Added line; the
+                -- `db=` above stays the bar record (the engine's on 1-5).
+                local geometry, userOwned = private.GetGeometry(id)
+                if userOwned then
+                    local pos = geometry.position
+                    _G.print(("   drawn from: %s | %s %s,%s r%d %s/%s flyout %s"):format(
+                        private.GetGeometrySource(id),
+                        _G.tostring(pos.point), _G.tostring(pos.x), _G.tostring(pos.y),
+                        geometry.rows or 1, _G.tostring(geometry.growHorizontal),
+                        _G.tostring(geometry.growVertical), _G.tostring(geometry.flyoutDirection)))
+                else
+                    _G.print(("   drawn from: %s"):format(private.GetGeometrySource(id)))
+                end
             end
         end
+        -- B239 phase 2: the layout band and its info (Integration.lua). Added
+        -- lines, after every bar.
+        if private.DumpLayoutBand then private.DumpLayoutBand() end
     elseif input == "layout" then
         local ok, applied, reason = _G.pcall(private.ApplyRealUILayout)
         if not ok then
