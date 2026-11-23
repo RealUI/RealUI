@@ -38,14 +38,16 @@ end
 -- their text from Blizzard rather than from a LAB config.
 private.GetSkinFont = GetSkinFont
 
-local function BuildButtonConfig(barDB, keyBoundTarget)
+-- `geometry` is private.GetGeometry's first result (B239): the flyout
+-- direction is geometry, the rest of the button config is the bar record's.
+local function BuildButtonConfig(barDB, keyBoundTarget, geometry)
     local numberFont = GetSkinFont("chat", [[Fonts\ARIALN.TTF]])
     local nameFont = GetSkinFont("normal", [[Fonts\FRIZQT__.TTF]])
     return {
         outOfRangeColoring = "button",
         tooltip = "enabled",
         showGrid = barDB.showgrid,
-        flyoutDirection = barDB.flyoutDirection or "UP",
+        flyoutDirection = geometry.flyoutDirection or "UP",
         hideElements = {
             macro = barDB.hidemacrotext,
             hotkey = false,
@@ -193,8 +195,11 @@ end
 -- frame + LAB buttons: legal out of combat; callers queue via QueueSecure.
 function barMixin:Layout()
     local db = self:GetDB()
+    -- B239: rows and grow directions come from the record the bar is drawn
+    -- from (engine or Free); size, padding and button count stay the bar's.
+    local geometry = private.GetGeometry(self.id)
     local shown = db.buttons or 12
-    local rows = _G.math.max(1, _G.math.min(db.rows or 1, shown))
+    local rows = _G.math.max(1, _G.math.min(geometry.rows or 1, shown))
     local perRow = _G.math.ceil(shown / rows)
     local size, pad = db.buttonSize or 26, db.padding or 2
     -- Border-aware spacing (B28): neighbouring buttons put both of their
@@ -203,8 +208,8 @@ function barMixin:Layout()
     -- touching; padding 2 = a true 2px visible gap.
     local gap = pad + private.BUTTON_BORDER * 2
 
-    local dirH = (db.growHorizontal == "LEFT") and -1 or 1
-    local dirV = (db.growVertical == "UP") and 1 or -1
+    local dirH = (geometry.growHorizontal == "LEFT") and -1 or 1
+    local dirV = (geometry.growVertical == "UP") and 1 or -1
     local corner = ((dirV == -1) and "TOP" or "BOTTOM") .. ((dirH == 1) and "LEFT" or "RIGHT")
 
     self:SetSize(perRow * (size + gap) - gap, rows * (size + gap) - gap)
@@ -245,6 +250,9 @@ end
 
 function barMixin:ApplyConfig()
     local db = self:GetDB()
+    -- B239: position, grow corner and flyout come from the record the bar
+    -- is drawn from; `userOwned` is true only for bars 1-5 drawn from Free.
+    local geometry, userOwned = private.GetGeometry(self.id)
 
     -- Slots before the config pass: UpdateConfig refreshes the button from
     -- whatever action it holds.
@@ -260,17 +268,21 @@ function barMixin:ApplyConfig()
     -- BT4-semantics anchoring (what the RealUI geometry was written for): the
     -- bar's GROW-ORIGIN CORNER anchors to the named UIParent point at (x, y) —
     -- not the frame's own matching point.
-    local cornerV = (db.growVertical == "UP") and "BOTTOM" or "TOP"
-    local cornerH = (db.growHorizontal == "LEFT") and "RIGHT" or "LEFT"
+    local cornerV = (geometry.growVertical == "UP") and "BOTTOM" or "TOP"
+    local cornerH = (geometry.growHorizontal == "LEFT") and "RIGHT" or "LEFT"
     self:ClearAllPoints()
-    self:SetPoint(cornerV .. cornerH, _G.UIParent, db.position.point,
-        db.position.x, db.position.y)
+    self:SetPoint(cornerV .. cornerH, _G.UIParent, geometry.position.point,
+        geometry.position.x, geometry.position.y)
+    -- A user-owned (Free) point may come from another screen size or scale,
+    -- so keep it on screen. Engine-placed bars stay unclamped: the side bars
+    -- rely on a one-pixel border overhang at the screen edge (B05).
+    self:SetClampedToScreen(userOwned)
 
     local locked = private.IsActionBarLocked()
     for i = 1, 12 do
         local button = self.buttons[i]
         -- Recomputed rather than carried over: the page layout decides it.
-        button.config = BuildButtonConfig(db, GetKeyBoundTarget(self.id, i))
+        button.config = BuildButtonConfig(db, GetKeyBoundTarget(self.id, i), geometry)
         button:UpdateConfig(button.config)
         button:SetAttribute("buttonlock", locked)
     end
@@ -325,10 +337,11 @@ function private.CreateBar(id)
     -- via LAB's keyBoundTarget. A bar on page 2 (bar 2 in Bartender mode) has
     -- no Blizzard binding set; it uses custom captures only. PAGE_BINDINGS.
     local db = AB.dbActionBars.profile.actionbars[id]
+    local geometry = private.GetGeometry(id)
     local base = (private.GetBarPage(id) - 1) * 12
     for i = 1, 12 do
         local button = LAB:CreateButton(i, bar:GetName() .. "B" .. i, bar,
-            BuildButtonConfig(db, GetKeyBoundTarget(id, i)))
+            BuildButtonConfig(db, GetKeyBoundTarget(id, i), geometry))
         -- Instance override beats LAB's Generic:GetHotkey (metatable) — this
         -- is the only hook point LAB offers for hotkey text; UpdateHotkeys
         -- always routes through self:GetHotkey().
