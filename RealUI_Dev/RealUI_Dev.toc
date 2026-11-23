@@ -130,6 +130,8 @@ tests\CooldownViewer_MergeTest.lua
 
 tests\ActionBars_PageLayoutTest.lua
 tests\ActionBars_KeybindWarningTest.lua
+tests\LayoutBandOutline.lua
+tests\GroupAnchorSpike.lua
 
 EditModeDump.lua
 
