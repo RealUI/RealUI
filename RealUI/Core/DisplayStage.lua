@@ -5,6 +5,7 @@ local _, private = ...
 
 -- RealUI --
 local RealUI = private.RealUI
+local L = RealUI.L
 local debug = RealUI.GetDebug("DisplayStage") -- luacheck: ignore
 
 -- Aurora --
@@ -61,6 +62,18 @@ local BASE_PREVIEW_SCALE = PREVIEW_HEIGHT / 768  -- normalize to preview height
 ---------------------------------------------------------------------------
 -- Helpers
 ---------------------------------------------------------------------------
+
+--- X9 (layout-blueprint task 9.4): the stored preset (`db.global.display`,
+--- account), when it is one of the cards; nil when none was ever chosen
+--- (`presetId` false) or the id is not a preset any more.
+local function StoredPresetId()
+    local display = RealUI.db and RealUI.db.global and RealUI.db.global.display
+    local id = display and display.presetId
+    if id and cardById[id] then
+        return id
+    end
+    return nil
+end
 
 --- Build a one-line summary of key settings for a preset.
 local function BuildSettingsSummary(preset)
@@ -267,6 +280,12 @@ local function BuildCardGrid(parent)
             DisplayStage.PreviewPreset(DisplayStage.selectedPresetId)
         end
     end)
+
+    -- X9: the scope of the preset and the HDR box. Parented to the checkbox
+    -- so it follows it through Show's re-parenting and Hide.
+    local scope = hdrCheckbox:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    scope:SetPoint("LEFT", hdrCheckbox.Text, "RIGHT", 12, 0)
+    scope:SetText(L["Install_ScopeAccount"])
 end
 
 ---------------------------------------------------------------------------
@@ -492,8 +511,10 @@ function DisplayStage.Show(parentFrame)
         end
     end
 
-    -- Reset selection state
-    DisplayStage.selectedPresetId = nil
+    -- X9: start with the stored preset selected, so Next keeps it (the
+    -- wizard's onAdvance applies only a different choice). Nothing selected
+    -- when none was ever chosen.
+    DisplayStage.selectedPresetId = StoredPresetId()
 
     -- Reset HDR toggle to current stored value or false
     local display = RealUI.db and RealUI.db.global and RealUI.db.global.display
@@ -506,9 +527,12 @@ function DisplayStage.Show(parentFrame)
     DisplayStage.suggestedPresetId = RealUI.DisplayPresets.Suggest()
     RefreshRecommendedBadge()
     RefreshCardHighlights()
+    if DisplayStage.selectedPresetId then
+        DisplayStage.PreviewPreset(DisplayStage.selectedPresetId)
+    end
 
-    -- Scroll suggested card into view
-    local suggestedCard = cardById[DisplayStage.suggestedPresetId]
+    -- Scroll the selected card into view, else the suggested one
+    local suggestedCard = cardById[DisplayStage.selectedPresetId or DisplayStage.suggestedPresetId]
     if suggestedCard then
         -- Defer scroll slightly so layout has settled
         _G.C_Timer.After(0.05, function()
@@ -558,8 +582,9 @@ function DisplayStage.Open()
         standaloneFrame:Raise()
         standaloneFrame:Show()
 
-        -- Refresh suggestion and reset selection
-        DisplayStage.selectedPresetId = nil
+        -- Refresh suggestion; the stored preset selected, as in Show (X9).
+        -- Apply stays disabled until a card is clicked.
+        DisplayStage.selectedPresetId = StoredPresetId()
         DisplayStage.suggestedPresetId = RealUI.DisplayPresets.Suggest()
         RefreshRecommendedBadge()
         RefreshCardHighlights()
