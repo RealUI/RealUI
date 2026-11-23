@@ -475,6 +475,11 @@ function UnitFrames:RefreshMod()
     ndb = RealUI.db.profile
     self.layoutSize = RealUI.cLayout or RealUI.db.char.layout.current or 1
 
+    -- A profile seen for the first time on 4.3.0 moves its old group
+    -- positions into the per-layout tables before anything reads them
+    -- (layout-blueprint 5.5). Data only; safe before the frames exist.
+    self:MoveOldGroupPositions()
+
     -- During early login, profile updates can fire before oUF frames are spawned.
     -- Delay one tick so frame reposition/refresh does not run against nil frames.
     if not _G.RealUIPlayerFrame then
@@ -495,6 +500,13 @@ function UnitFrames:RefreshMod()
 
     -- Resize unit frames if layoutSize changed since they were spawned
     self:ResizeFrames()
+
+    -- The group link and anchors for the layout now current (layout-blueprint
+    -- 5.4): the fallback rectangle depends on the layout, an unmoved anchor
+    -- takes this layout's default, a dragged one the position saved for this
+    -- layout, and each header its anchor rule. Both queue in combat.
+    self:UpdateGroupLink()
+    self:UpdateGroupAnchors()
 
     self:RefreshUnits("RefreshMod")
 end
@@ -792,13 +804,19 @@ function UnitFrames:OnInitialize()
                         hotsCount = 2,
                         hotsFilter = true,
                     },
-                    framePoint = {},
-                    -- B31: party header sub-settings (own anchor + orientation).
+                    -- B31: party header sub-settings (orientation).
                     -- Registering these here makes the guarded runtime
                     -- defaults-extension in Groups/Raid.lua a no-op.
                     party = {
                         horizontal = false,
-                        framePoint = {},
+                    },
+                    -- layout-blueprint 5.5 (LB-D17 a): the raid and party
+                    -- anchors' saved positions and the position choice, per
+                    -- layout (Groups/Raid.lua, GetGroupLayoutDB). The old
+                    -- `framePoint` keys are moved here by MoveOldGroupPositions.
+                    layouts = {
+                        [1] = { raid = {}, party = {} },
+                        [2] = { raid = {}, party = {} },
                     },
                 },
             },
@@ -863,7 +881,53 @@ function UnitFrames:OnInitialize()
     self.layoutSize = RealUI.cLayout or RealUI.db.char.layout.current or 1
     self:SetEnabledState(RealUI:GetModuleEnabled(MODNAME))
     CombatFader:RegisterModForFade(MODNAME, "profile", "misc", "combatfade")
-    FramePoint:RegisterMod(self)
+    FramePoint:RegisterMod(self, self.OnMoverDragStart, self.OnMoverDragStop)
+end
+
+--[[ Drag handlers for every UnitFrames mover (layout-blueprint 5.6).
+
+     Screen-anchored movers save exactly as before: LibWindow's OnDragStop,
+     the handler they had (FramePoint:RegisterMod's default). FramePoint's
+     OnDragStop would snap the point to half pixels first (SetPixelPoint), so
+     it is used only where its anchor-relative conversion is needed: a mover
+     pinned with "Anchor To" (pet, target of target, focus target), which used
+     to save screen coordinates that ApplyAnchor then read as offsets from its
+     anchor, and a group anchor under the linked position, which saves an
+     offset from RealUIGroupLink.
+
+     The group anchors' movers are protected through the headers hanging from
+     them (task 3.1): no drag starts in combat, a release whose drag never
+     started saves nothing (review finding 3), and a drag that ends in combat
+     is saved and applied when combat ends (Groups/Raid.lua, SaveGroupDrag). ]]
+local groupDragStarted = {}
+
+local function IsGroupMover(dragFrame)
+    return dragFrame == UnitFrames.raidMover or dragFrame == UnitFrames.partyMover
+end
+
+function UnitFrames.OnMoverDragStart(dragFrame)
+    if IsGroupMover(dragFrame) then
+        if _G.InCombatLockdown() then return end
+        groupDragStarted[dragFrame] = true
+    end
+    FramePoint.OnDragStart(dragFrame)
+end
+
+function UnitFrames.OnMoverDragStop(dragFrame)
+    if IsGroupMover(dragFrame) then
+        -- The client fires OnDragStop on release even when OnDragStart
+        -- refused to start the drag.
+        if not groupDragStarted[dragFrame] then return end
+        groupDragStarted[dragFrame] = nil
+        UnitFrames.QueueSecure(function()
+            UnitFrames:SaveGroupDrag(dragFrame)
+        end)
+    elseif FramePoint.GetAnchorFrame(dragFrame._framePointConfig) then
+        FramePoint.OnDragStop(dragFrame)
+    else
+        -- Screen-anchored: LibWindow's save, exactly as before.
+        _G.LibStub("LibWindow-1.1").OnDragStop(dragFrame)
+    end
 end
 
 function UnitFrames:ResetPositions()
@@ -874,6 +938,10 @@ function UnitFrames:ResetPositions()
         end
     end
     FramePoint:RestorePosition(self)
+    -- The raid and party anchors' positions are per layout (5.5).
+    if self.ResetGroupPositions then
+        self:ResetGroupPositions()
+    end
 end
 
 function UnitFrames:OnEnable()
@@ -884,6 +952,12 @@ function UnitFrames:OnEnable()
     -- Mute the new oUF 13.4.0 class-power colors to match RealUI's subdued palette
     oUF.colors.power.ICICLES = RealUI.ColorDesaturate(0.15, oUF.colors.power.ICICLES)
     oUF.colors.power.TIP_OF_THE_SPEAR = RealUI.ColorDesaturate(0.15, oUF.colors.power.TIP_OF_THE_SPEAR)
+
+    -- layout-blueprint 5.2: the first layout pass of RealUI_ActionBars puts
+    -- the link frame on the band frame (Groups/Raid.lua). No branch on
+    -- info.placement: the band is valid in both bar modes.
+    self:RegisterMessage("REALUI_ACTIONBARS_LAYOUT_CHANGED")
+
     self:InitializeLayout()
 
     -- Apply the saved toggles after the frames are spawned (prediction
