@@ -52,6 +52,18 @@ local BORDER_PAD = 2
 -- from an older build is not taken back into use.
 local LOOK_VERSION = 1
 
+-- The temporary weapon enchants a row with `enchants` shows after its auras
+-- (task 5.3; spike 1.3 passed on retail and Forever). The engine draws them
+-- apart from the aura groups, so they come on top of the row's `count`.
+local ENCHANT_SLOTS = { "MainHand", "OffHand" }
+
+-- Task 5.3 and AS-D10 a: the player's rows stay fully visible while the HuD
+-- is faded out of combat. Today's HuD rows did not fade with the frame (task
+-- 1.4); whether the new rows do is seen at CHECKPOINT P. If they do, this is
+-- the one switch: true makes every player row container ignore its parent's
+-- alpha.
+local PLAYER_ROWS_IGNORE_PARENT_ALPHA = false
+
 -- The ten anchor names of the HuD rows: the point on the host, and the
 -- direction away from the host that `gap` moves the row in.
 local ANCHORS = {
@@ -147,15 +159,16 @@ function Rows.GetSettings(rowKey, layoutId)
 end
 
 --- Whether a row is to be drawn in the current layout.
--- The player's two rows are drawn only in HuD placement
--- (`profile.placement == "hud"`; absent is corner, where Blizzard's own
--- frames draw the player's auras). Placement.lua (task 5.1) owns that value.
+-- The player's two rows are drawn only in HuD placement, whatever their own
+-- settings say (Requirement 5.4); in corner placement Blizzard's own frames
+-- draw the player's auras. Placement.lua (task 5.1) owns that value.
 function Rows.IsWanted(rowKey)
     local def = AurasAddon.rowDefs[rowKey]
     local settings = Rows.GetSettings(rowKey)
     if not (def and settings and settings.enabled) then return false end
     if def.host == "player" then
-        return AurasAddon.db.profile.placement == "hud"
+        local Placement = AurasAddon.Placement
+        return Placement ~= nil and Placement.Get() == "hud"
     end
     return true
 end
@@ -273,6 +286,20 @@ local function Build(def, settings, host)
             initializeFrame = MakeInitializer(def, size, true, dispelColors),
         })
         and Call("SetAuraGroupEnabled others", container.SetAuraGroupEnabled, container, GROUP_OTHERS, false)
+    if built and def.enchants then
+        -- After the two aura groups, with the same look (task 5.3). The
+        -- engine reads the player's weapon enchants itself.
+        local slots = _G.AuraContainerItemEnchantmentSlot
+        for _, slotName in _G.ipairs(ENCHANT_SLOTS) do
+            local slot = slots and slots[slotName]
+            if slot ~= nil then
+                built = Call("AddItemEnchantment " .. slotName, container.AddItemEnchantment, container, slot, {
+                    initializeFrame = MakeInitializer(def, size, false, dispelColors),
+                }) and Call("SetItemEnchantmentEnabled " .. slotName, container.SetItemEnchantmentEnabled,
+                    container, slot, true) and built
+            end
+        end
+    end
     if not built then
         -- Half built and not usable. It cannot be destroyed, so it is
         -- counted as parked and never offered again.
@@ -469,6 +496,10 @@ local function Configure(def, settings, host, entry)
     ok = Call("SetAuraGroupEnabled", container.SetAuraGroupEnabled, container,
         GROUP_OTHERS, resolved.othersFilter ~= nil) and ok
 
+    if def.enchants then
+        ok = Call("SetItemEnchantmentLayout", container.SetItemEnchantmentLayout, container, layout) and ok
+    end
+
     local lineSize, hostWidth = LineSize(settings, host)
     -- nil is "no limit" to the engine.
     ok = Call("SetFlowLayoutMaximumLineSize", container.SetFlowLayoutMaximumLineSize, container, lineSize) and ok
@@ -521,6 +552,9 @@ local function Apply(rowKey, def, settings, host)
 
     local ok = Configure(def, settings, host, entry)
     ok = Anchor(rowKey, def, settings, host, entry) and ok
+    if PLAYER_ROWS_IGNORE_PARENT_ALPHA and def.host == "player" then
+        ok = Call("SetIgnoreParentAlpha", entry.container.SetIgnoreParentAlpha, entry.container, true) and ok
+    end
     -- A host without a live unit yet is bound by its first update notice.
     local UnitFrames = HostInterface()
     local unit = UnitFrames and UnitFrames:GetLiveUnit(host)
@@ -620,6 +654,17 @@ function Rows.HasLive()
     return stats.built - stats.retired > 0
 end
 
+--- Whether a row has a container in use on at least one host frame. The fade
+--- (Placement.lua) asks it for the two player rows.
+function Rows.HasLiveRow(rowKey)
+    local rowEntries = entries[rowKey]
+    if not rowEntries then return false end
+    for _, entry in _G.next, rowEntries do
+        if entry.container then return true end
+    end
+    return false
+end
+
 --- Whether the rows were last refreshed for something that has changed
 -- since: the layout, the side boss and arena rows hang off, or the width of
 -- a host whose row wraps at the host's width. Cheap; made for the host
@@ -698,7 +743,8 @@ end
 -- 15.2): the rectangle of its button rects, which is what the engine sizes
 -- the container to. Each icon's 1px border lies outside it.
 -- With "Grey out auras not cast by me" the row has two halves of `count`
--- icons each, and both are counted.
+-- icons each, and both are counted; a row with `enchants` adds one icon per
+-- weapon slot.
 -- @param rowKey   a key of AurasAddon.rowOrder
 -- @param layoutId 1 or 2; the current layout by default. A row that wraps
 --                 at its host's width (maxWidth 0) uses the width the host
@@ -724,6 +770,9 @@ function Rows.GetExtent(rowKey, layoutId)
     local count = Whole(settings.count, 16)
     if Filters.Resolve(def.kind, settings).othersFilter then
         count = count * 2
+    end
+    if def.enchants then
+        count = count + #ENCHANT_SLOTS
     end
     if count == 0 or size == 0 then return 0, 0, 0, 0 end
 
