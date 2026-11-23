@@ -59,7 +59,7 @@ local function SkinMinimalTab(Button)
     Skin.FrameTypeButton(Button)
     local function UpdateSelected(self)
         local selected = self.IsSelected and self:IsSelected()
-        self:SetButtonColor(selected and Color.highlight or Color.button, nil, Color.buttonDisabled)
+        Skin.SetButtonColor(self, selected and Color.highlight or Color.button, nil, Color.buttonDisabled)
     end
     if Button.UpdateAtlas then
         _G.hooksecurefunc(Button, "UpdateAtlas", UpdateSelected)
