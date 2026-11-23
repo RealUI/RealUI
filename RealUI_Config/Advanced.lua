@@ -840,7 +840,7 @@ do -- RealUI
             {addon = "RealUI_ActionBars", label = "Action Bars",
                 blurb = "RealUI's action bar system. Disabling it leaves you with Blizzard's default bars."},
             {addon = "RealUI_Auras", label = "Auras",
-                blurb = "Cooldown viewer presets and aura tracking."},
+                blurb = "Draws the buffs and debuffs on the unit frames (player, target, focus, target of target, boss, arena) and applies the Cooldown Manager presets. Disabling it leaves the unit frames without auras; Blizzard's frames at the top right still show your own."},
             {addon = "RealUI_Chat", label = "Chat",
                 blurb = "Chat styling, positioning, and the chat copy button."},
             {addon = "RealUI_CombatText", label = "Combat Text",
@@ -3518,6 +3518,26 @@ do -- Auras (RealUI_Auras standalone addon)
     local Auras = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras", true)
     if Auras and Auras.GetConfigOptions then
         optArgs.auras = Auras:GetConfigOptions()
+    else
+        -- spec aura-setup-review, task 4.6 (Requirement 7.5): RealUI_Auras
+        -- owns every aura row on the unit frames, so without it this page
+        -- says what draws what instead of disappearing.
+        optArgs.auras = {
+            name = "Auras",
+            type = "group",
+            order = 6,
+            args = {
+                notLoaded = {
+                    name = "RealUI_Auras is off.\n\n"
+                        .. "Blizzard's buff and debuff frames at the top right of the screen show your own buffs and debuffs. "
+                        .. "The target, focus, target of target, boss and arena frames show no auras.\n\n"
+                        .. "Turn it on under Core \226\134\146 Components (Auras), or in the AddOn list, and reload.",
+                    type = "description",
+                    fontSize = "medium",
+                    order = 1,
+                },
+            },
+        }
     end
 end
 
