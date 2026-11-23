@@ -115,5 +115,12 @@ function ns.commands:layoutdump()
         end
     end
 
+    -- layout-blueprint 5.9 (LB-D3 a): the band against the raid block.
+    local UF = RealUI:GetModule("UnitFrames", true)
+    local bandH, needH = UF and UF.GetGroupBandFit and UF:GetGroupBandFit()
+    _G.print(bandH and ("  band: height %s, raid block needs %s -> %s"):format(fmt(bandH), fmt(needH),
+        bandH < needH and "TOO SMALL, the block reaches above the band" or "fits")
+        or "  band: none (RealUI_ActionBars gives no band; the link is on the fallback)")
+
     _G.print("|cff00ccff[LayoutDump]|r position everything first (frames visible: set a target/focus that has a target), then paste this output back.")
 end
