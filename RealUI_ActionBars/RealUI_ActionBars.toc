@@ -15,6 +15,7 @@ Libs\Libs.xml
 RealUI_ActionBars.lua
 Defaults.lua
 Visibility.lua
+Placement.lua
 Bar.lua
 ActionBars.lua
 StancePetBar.lua
