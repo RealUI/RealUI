@@ -286,6 +286,19 @@ function ActionBars:BarDumpCommand()
             local placement = _G.type(root) == "table" and root.placement
             _G.print(("  placement=%s"):format(placement and tostring(placement) or "layout (default)"))
             local bars = prof.actionbars or {}
+            -- B272: each bar's raw `enabled` (nil = the shipped default:
+            -- bars 1-5 on, bar 6 off). Added line, after `placement=`.
+            local enabled = {}
+            for id = 1, 6 do
+                local value
+                if _G.type(bars[id]) == "table" then value = bars[id].enabled end
+                if value == nil then
+                    enabled[id] = ("%d=%s"):format(id, (id <= 5) and "on (default)" or "off (default)")
+                else
+                    enabled[id] = ("%d=%s"):format(id, value and "on" or "off")
+                end
+            end
+            _G.print("  enabled " .. _G.table.concat(enabled, " "))
             for id = 1, 6 do
                 local bar = bars[id]
                 if bar and bar.position then
@@ -332,20 +345,78 @@ end
      slash command), so this delegates rather than configuring a backend
      itself. It stays because the install wizard's Naga checkbox writes
      db.enableNagaBar here and applies it through this path — once, at setup,
-     not per refresh. --]]
+     not per refresh. B272 (2026-11-22): both the flag and bar 6 are written
+     on both layout profiles, so a spec swap does not change them. --]]
+
+--- B272: the core profiles whose `enableNagaBar` flag follows the Naga
+--- choice: both layout profiles ("RealUI", "RealUI-Healing": Core.lua
+--- layoutToProfile) and each profile this character's specs are assigned
+--- (DualSpecSystem:GetSpecProfile, AF-D2: a spec may run its own profile).
+--- Deduplicated, in that order.
+local function NagaProfileNames()
+    local names, seen = {}, {}
+    local function add(name)
+        if _G.type(name) == "string" and not seen[name] then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    for _, name in ipairs(private.layoutToProfile) do add(name) end
+    local dualSpec = RealUI.DualSpecSystem
+    local specs = RealUI.charInfo and RealUI.charInfo.specs
+    if dualSpec and dualSpec.GetSpecProfile and specs then
+        for specIndex = 1, #specs do add(dualSpec:GetSpecProfile(specIndex)) end
+    end
+    return names
+end
+
+--- B272: write the module's `enableNagaBar` flag into every profile of
+--- NagaProfileNames, so the wizard's choice is the same whichever profile a
+--- spec swap loads. The active profile is written through AceDB; the others
+--- through this namespace's raw store, its profile table created when
+--- absent, and only where that core profile exists (RealUI.db.profiles): a
+--- profile that does not exist is never created here. Same pattern as
+--- LayoutManager:SetSettingForAllLayouts.
+local function SetNagaFlagAllLayouts(moduleDB, enable)
+    moduleDB.profile.enableNagaBar = enable
+    -- A namespace database has no GetCurrentProfile (AceDB copies that
+    -- method onto root databases only); it always runs its parent's profile.
+    local current = RealUI.db:GetCurrentProfile()
+    local coreProfiles = RealUI.db.profiles
+    for _, name in ipairs(NagaProfileNames()) do
+        if name ~= current and coreProfiles[name] ~= nil then
+            local store = moduleDB.profiles[name]
+            if not store then
+                store = {}
+                moduleDB.profiles[name] = store
+            end
+            store.enableNagaBar = enable
+        end
+    end
+end
+
 function ActionBars:ToggleNagaBar(enable)
+    enable = enable and true or false
+    SetNagaFlagAllLayouts(self.db, enable)
+
     local AB = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
     if not (AB and AB:IsEnabled() and AB.dbActionBars) then return end
 
     local barDB = AB.dbActionBars.profile.actionbars[6]
     if not barDB then return end
-    if barDB.enabled == (enable and true or false) then return end
+    local changed = barDB.enabled ~= enable
 
-    barDB.enabled = enable and true or false
-    if AB.RefreshBar then
+    -- B272: bar 6 on the layout and spec profiles too, even when the active
+    -- one already matches (the others may not).
+    if AB.SetBarEnabledAllLayouts then
+        AB:SetBarEnabledAllLayouts(6, enable)
+    elseif changed then
+        barDB.enabled = enable
         AB:RefreshBar(6)
     end
-    RealUI:Print("Razer Naga action bar", enable and "enabled" or "disabled")
+    if changed then
+        RealUI:Print("Razer Naga action bar", enable and "enabled" or "disabled")
+    end
 end
 
 function ActionBars:UpdateNagaBarState()
@@ -386,25 +457,19 @@ function ActionBars:OnInitialize()
         profile = {
             showDoodads = true,
             enableNagaBar = false,  -- Razer Naga action bar (Bar 2)
+            -- B239 (AF-D12): the `moveBars = { stance, pet, eab }` defaults
+            -- that sat in [1] and [2] are gone with the three dead Move
+            -- toggles in ConfigBar; nothing had read them since Bartender4
+            -- support went. Values already stored in profiles are left alone.
             [1] = {     -- DPS/Tank
                 centerPositions = 2,    -- 1 top, 2 bottom
                 reverseCenterOrder = false, -- true: bars 3-2-1 from the top (bar 1 lowest)
                 sidePositions = 1,      -- 2 Right, 0 Left
-                moveBars = {
-                    stance = true,
-                    pet = true,
-                    eab = true,
-                },
             },
             [2] = {     -- Healing
                 centerPositions = 2,    -- 1 top, 2 bottom
                 reverseCenterOrder = false, -- true: bars 3-2-1 from the top (bar 1 lowest)
                 sidePositions = 1,      -- 2 Right, 0 Left
-                moveBars = {
-                    stance = true,
-                    pet = true,
-                    eab = true,
-                },
             },
         },
     })
