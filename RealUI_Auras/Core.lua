@@ -71,6 +71,11 @@ local function Flush()
         end
         _G.wipe(pending.rows)
     end
+    -- The player rows may have been built or retired: Blizzard's two frames
+    -- follow (Placement.lua, task 5.2; applies only a change).
+    if AurasAddon.Placement then
+        AurasAddon.Placement.UpdateFade()
+    end
     return true
 end
 
@@ -90,6 +95,14 @@ end
 
 function AurasAddon:PLAYER_REGEN_ENABLED()
     Flush()
+    -- A fade asked for in combat with no row change behind it (Edit Mode).
+    self.Placement.OnCombatEnded()
+end
+
+-- After a loading screen the fade checks that Blizzard's frames are still
+-- where it left them (task 5.2).
+function AurasAddon:PLAYER_ENTERING_WORLD()
+    self.Placement.CheckFade()
 end
 
 ---------------------------------------------------------------------------
@@ -165,6 +178,8 @@ function AurasAddon:OnEnable()
     self:RegisterMessage("REALUI_UNITFRAMES_SPAWNED")
     self:RegisterMessage("REALUI_UNITFRAME_UPDATED")
     self:RegisterEvent("PLAYER_REGEN_ENABLED")
+    self:RegisterEvent("PLAYER_ENTERING_WORLD")
+    self.Placement.OnEnable()
 
     -- The HuD spawns its frames through oUF's factory, at once or on
     -- PLAYER_LOGIN, so they may exist already. If they do not, the spawn
@@ -185,8 +200,10 @@ end
 
 function AurasAddon:OnDisable()
     -- AceEvent drops the registrations. The rows go now, or when combat
-    -- ends: the queue's frame event is gone, so ask once more then.
+    -- ends: the queue's frame event is gone, so ask once more then. Flush
+    -- ends in the fade, which sets alpha 1 (RealUI_Auras is not active).
     pending.all = true
+    self.Placement.OnDisable()
     if not Flush() then
         local waiter = _G.CreateFrame("Frame")
         waiter:RegisterEvent("PLAYER_REGEN_ENABLED")

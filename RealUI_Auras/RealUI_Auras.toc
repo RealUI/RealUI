@@ -17,6 +17,7 @@ Core.lua
 Defaults.lua
 Filters.lua
 Rows.lua
+Placement.lua
 Migration.lua
 CooldownViewer.lua
 Presets.lua

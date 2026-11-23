@@ -31,9 +31,11 @@ AurasAddon.rowOrder = {
 --             and "arena" have one container per frame 1 to 5
 --   cancel    right-click cancels the aura (the player's buffs)
 --   pandemic  the border turns white in the pandemic window (B193)
+--   enchants  the row also shows the player's temporary weapon enchants
+--             (task 5.3), on top of its count
 AurasAddon.rowDefs = {
     playerDebuffs = { kind = "debuff", host = "player" },
-    playerBuffs   = { kind = "buff",   host = "player", cancel = true },
+    playerBuffs   = { kind = "buff",   host = "player", cancel = true, enchants = true },
     targetDebuffs = { kind = "debuff", host = "target", pandemic = true },
     targetBuffs   = { kind = "buff",   host = "target" },
     focusDebuffs  = { kind = "debuff", host = "focus" },
@@ -106,13 +108,26 @@ end
 -- units on the target and 20 on boss frames, target debuffs "Mine, important
 -- to my class" (B163), boss debuffs "Cast by me" and boss buffs "Dispellable"
 -- (B56), boss rows 4 units left of the frame and of each other (B34).
--- playerBuffs is where the HuD drew the player's buffs; AS-D18 b puts it
--- above the frame with the debuff row, and task 5.3 sets how the two share
--- that space.
+-- The player's two rows (task 5.3, AS-D18 b), drawn only in HuD placement:
+-- both above the player frame, sharing the room up to the encounter
+-- timeline's preview rows (about 290 on DPS/Tank, 314 on Healing, from the
+-- frame's top; layout-blueprint session A). The debuff row sits nearest the
+-- frame, 20 above it where the HuD's buff row was; the buff row hangs off
+-- the debuff row's top edge (`after`), 6 above it, so the two stack without
+-- a hole whatever the debuff row holds. Both wrap at the frame's width
+-- (7 icons a line on DPS/Tank, 8 on Healing) and grow right and up.
+-- A line of 28px icons takes 32 (the icon and the 4-unit step), so the stack
+-- is 20 + 32 x (debuff lines + buff lines) - 2 high:
+--   DPS/Tank: 16 debuffs = 3 lines, 32 buffs (plus up to 2 enchants) = 5
+--             lines, 8 lines = 274 of 290.
+--   Healing:  16 debuffs = 2 lines, 32 buffs = 5 lines with the enchants,
+--             7 lines = 242 of 314.
+-- 40 buffs would take a sixth line on DPS/Tank, 306 of 290, when 15 or more
+-- debuffs are up at once. Session B measures it (task 8.3).
 local function RowDefaults(layoutId) -- luacheck: ignore 212
     return {
         playerDebuffs = Row({ enabled = true }),
-        playerBuffs   = Row({ enabled = true, count = 40 }),
+        playerBuffs   = Row({ enabled = true, count = 32, gap = 6, after = "playerDebuffs" }),
 
         targetDebuffs = Row({ enabled = true, filterPreset = "classImportant" }),
         targetBuffs   = Row({ enabled = true, anchor = "TOPRIGHT", growthX = "LEFT" }),
