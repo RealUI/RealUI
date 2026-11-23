@@ -227,8 +227,9 @@ function BuildRowOptions(rowKey, order)
             },
             count = {
                 name = "Number of icons",
+                desc = "0 shows none, as the HuD's slider did; Enable switches the row off.",
                 type = "range",
-                min = 1, max = 40, step = 1,
+                min = 0, max = 40, step = 1,
                 order = 2,
                 disabled = Off,
                 get = Getter(rowKey, "count"),
