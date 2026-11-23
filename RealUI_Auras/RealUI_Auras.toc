@@ -15,11 +15,9 @@ Libs\Libs.xml
 
 Core.lua
 Defaults.lua
+Filters.lua
+Rows.lua
+Migration.lua
 CooldownViewer.lua
 Presets.lua
-Groups.lua
-Containers.lua
-Query.lua
-Filter.lua
-Icons.lua
 Config.lua

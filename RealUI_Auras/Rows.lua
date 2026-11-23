@@ -1,0 +1,738 @@
+-- Rows.lua: the aura rows (spec aura-setup-review, task 3.2).
+--
+-- A row is one aura display for one unit and one kind (Defaults.lua). Each
+-- row is drawn by Blizzard's AuraContainer intrinsic: this file declares
+-- filters and hands the engine plain widgets, and the engine drives them, so
+-- no aura data is read in Lua here (Requirement 14.1).
+--
+-- What the HuD's oUF aura element did, and nothing more
+-- (addon-references/oUF/elements/auras.lua:359-456):
+--   * a container per host frame, created as a CHILD of the host. The host's
+--     secure state driver hides the row with the frame, and a hidden
+--     container does no work.
+--   * the button widgets, in the container's initializeFrame, with the core
+--     look (RealUI.StyleAuraButton). Buttons are never touched afterwards.
+--   * SetUnit when the host's live unit changed, else UpdateAllAuras.
+--
+-- Rules this file keeps:
+--   * Hosts come from the HuD's host interface only (AuraHost.lua). No frame
+--     is looked up by name and no oUF field is read.
+--   * Nothing is written onto a host, a container or a button. All state is
+--     in the tables below.
+--   * The engine cannot remove an aura group or destroy a container. A row
+--     has two aura groups, built once: its filter, and the greyed "not cast
+--     by me" half, off until the option asks for it (B194). A container that
+--     is no longer wanted is parked: SetEnabled(false), Hide(). It is taken
+--     back into use when the same row asks for the same build again.
+--   * Build, park, anchor and configure run out of combat only. Refresh,
+--     RefreshAll and RetireAll return false in combat without touching
+--     anything; Core.lua queues the request. Only OnHostUpdated runs in
+--     combat, as oUF's element does.
+--   * A row's size is never read from its container (the engine sizes it
+--     with secret values). GetExtent computes it from the settings.
+--   * Nothing but another aura container is anchored to a container.
+
+local AurasAddon = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras")
+local Filters = AurasAddon.Filters
+local Rows = {}
+AurasAddon.Rows = Rows
+
+-- The two aura groups of every container, in layout order.
+local GROUP_MAIN = "main"
+local GROUP_OTHERS = "others"
+
+-- Width of the two 1px icon borders between two neighbouring buttons. Every
+-- button carries a black border 1px OUTSIDE its own rect (Aurora's CropIcon,
+-- in the core look), but the flow layout spaces the button rects. The row's
+-- `spacing` is the gap the player sees, so the engine gets it plus this
+-- (B108).
+local BORDER_PAD = 2
+
+-- Bumped when the widgets built in initializeFrame change, so a container
+-- from an older build is not taken back into use.
+local LOOK_VERSION = 1
+
+-- The ten anchor names of the HuD rows: the point on the host, and the
+-- direction away from the host that `gap` moves the row in.
+local ANCHORS = {
+    TOPLEFT     = { point = "TOPLEFT",     outX = 0,  outY = 1 },
+    TOPRIGHT    = { point = "TOPRIGHT",    outX = 0,  outY = 1 },
+    BOTTOMLEFT  = { point = "BOTTOMLEFT",  outX = 0,  outY = -1 },
+    BOTTOMRIGHT = { point = "BOTTOMRIGHT", outX = 0,  outY = -1 },
+    LEFT        = { point = "LEFT",        outX = -1, outY = 0 },
+    RIGHT       = { point = "RIGHT",       outX = 1,  outY = 0 },
+    LEFTTOP     = { point = "TOPLEFT",     outX = -1, outY = 0 },
+    LEFTBOTTOM  = { point = "BOTTOMLEFT",  outX = -1, outY = 0 },
+    RIGHTTOP    = { point = "TOPRIGHT",    outX = 1,  outY = 0 },
+    RIGHTBOTTOM = { point = "BOTTOMRIGHT", outX = 1,  outY = 0 },
+}
+Rows.anchorNames = {
+    "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT", "LEFT", "RIGHT",
+    "LEFTTOP", "LEFTBOTTOM", "RIGHTTOP", "RIGHTBOTTOM", "SIDE",
+}
+
+-- entries[rowKey][host] = {
+--     container   the container in use, or nil while the row is parked
+--     signature   what `container` was built for
+--     unit        the unit token `container` is bound to
+--     pool        signature -> container, every container built for this
+--                 row on this host, the one in use included
+--     anchor      the resolved anchor the container hangs by, for `after`
+--     hostWidth   the host width the wrap width was taken from, or nil
+-- }
+local entries = {}
+-- hostEntries[host] = array of the entries on that host frame
+local hostEntries = {}
+
+-- What the last refresh was made for; NeedsRefresh compares against it.
+local applied = {
+    layout = nil,
+    sides = {}, -- host unit key -> the side SIDE rows were anchored to
+}
+
+local stats = {
+    built = 0,   -- containers created since load
+    retired = 0, -- of those, parked right now
+    failed = 0,  -- engine calls that raised an error
+    lastError = nil,
+}
+
+---------------------------------------------------------------------------
+-- Helpers
+---------------------------------------------------------------------------
+
+-- The HuD's host interface, or nil when RealUI's UnitFrames module is gone.
+local function HostInterface()
+    local RealUI = _G.RealUI
+    return RealUI and RealUI.GetModule and RealUI:GetModule("UnitFrames", true)
+end
+
+-- Engine setters are wrapped: a refused call must not take the row down, and
+-- it must not go unseen either (GetStats).
+local function Call(what, method, ...)
+    local ok, err = _G.pcall(method, ...)
+    if not ok then
+        stats.failed = stats.failed + 1
+        stats.lastError = what .. ": " .. _G.tostring(err)
+    end
+    return ok
+end
+
+local function Whole(value, fallback)
+    if _G.type(value) ~= "number" then return fallback end
+    return _G.math.max(0, _G.math.floor(value + 0.5))
+end
+
+local function Number(value, fallback)
+    if _G.type(value) ~= "number" then return fallback end
+    return value
+end
+
+--- The layout the rows are read for: 1 DPS/Tank, 2 Healing.
+-- RealUI core sets RealUI.cLayout before it runs the profile cascade
+-- (realui-spec-swap-gotchas.md).
+function Rows.GetLayout()
+    local RealUI = _G.RealUI
+    return (RealUI and RealUI.cLayout == 2) and 2 or 1
+end
+
+--- A row's settings table for a layout (the current one by default).
+-- It is the live AceDB table: a writer changes it and then asks for a
+-- refresh (AurasAddon:RequestRefresh).
+function Rows.GetSettings(rowKey, layoutId)
+    local db = AurasAddon.db
+    if not (db and AurasAddon.rowDefs[rowKey]) then return nil end
+    local layout = db.profile.layouts[layoutId == 2 and 2 or (layoutId == 1 and 1 or Rows.GetLayout())]
+    return layout and layout.rows and layout.rows[rowKey]
+end
+
+--- Whether a row is to be drawn in the current layout.
+-- The player's two rows are drawn only in HuD placement
+-- (`profile.placement == "hud"`; absent is corner, where Blizzard's own
+-- frames draw the player's auras). Placement.lua (task 5.1) owns that value.
+function Rows.IsWanted(rowKey)
+    local def = AurasAddon.rowDefs[rowKey]
+    local settings = Rows.GetSettings(rowKey)
+    if not (def and settings and settings.enabled) then return false end
+    if def.host == "player" then
+        return AurasAddon.db.profile.placement == "hud"
+    end
+    return true
+end
+
+-- Only what the buttons are built from needs another container: the icon
+-- size. Kind, cancel and pandemic are fixed per row; filters, sort, count,
+-- spacing, wrap and anchor are live.
+local function Signature(settings)
+    return LOOK_VERSION .. ":" .. Whole(settings.size, 28)
+end
+
+---------------------------------------------------------------------------
+-- Build
+---------------------------------------------------------------------------
+
+-- The widgets of one aura button, as oUF's CreateButton builds them
+-- (addon-references/oUF/elements/auras.lua:96-205), then the core look.
+-- Runs inside the engine: once per pre-created button while the group is
+-- added, and again whenever the engine needs more buttons, in combat too.
+local function MakeInitializer(def, size, grey, dispelColors)
+    local RealUI = _G.RealUI
+    return function(button)
+        button:SetSize(size, size)
+        button:EnableMouse(true)
+        button:SetTooltipAnchorPoint("ANCHOR_BOTTOMLEFT", 0, 0)
+
+        local cooldown = _G.CreateFrame("Cooldown", nil, button, "CooldownFrameTemplate")
+        cooldown:SetAllPoints()
+        -- A swipe without an edge (Requirement 8.1). The look hides the
+        -- countdown numbers.
+        cooldown:SetDrawEdge(false)
+        button:SetDurationCooldown(cooldown)
+
+        local icon = button:CreateTexture(nil, "BORDER")
+        icon:SetAllPoints()
+        button:SetIcon(icon)
+        if grey then
+            -- The engine sets the icon's texture and nothing else on it.
+            icon:SetDesaturated(true)
+        end
+
+        -- Count and time sit one level above the cooldown, so the swipe
+        -- does not cover them.
+        local textParent = _G.CreateFrame("Frame", nil, button)
+        textParent:SetAllPoints()
+        textParent:SetFrameLevel(cooldown:GetFrameLevel() + 1)
+
+        local count = textParent:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
+        button:SetApplicationCount(count, {})
+
+        -- Debuffs: the 1px border in the dispel type's colour. PreserveAsset
+        -- makes the engine colour this texture and leave its asset alone; the
+        -- look reshapes it (B19).
+        local border
+        if def.kind == "debuff" then
+            border = button:CreateTexture(nil, "OVERLAY")
+            border:SetAllPoints()
+            button:AddDispelTypeTexture(border, {
+                style = _G.Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
+                showWhenHarmful = true,
+                customDispelColorMap = dispelColors,
+            })
+        end
+
+        local time = textParent:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+        time:SetPoint("BOTTOM", button, "BOTTOM", 0, 1)
+        button:SetDurationText(time, {
+            textFormat = RealUI.GetAuraDurationTextFormat(),
+            textFormatter = RealUI.GetAuraDurationFormatter(),
+        })
+
+        -- Combat-legal right-click cancel (the engine's own click handler).
+        if def.cancel then
+            button:SetCancelAuraButtons("RightButtonUp")
+        end
+
+        RealUI.StyleAuraButton(button, {
+            icon = icon,
+            cooldown = cooldown,
+            count = count,
+            time = time,
+            border = border,
+        }, {
+            pandemic = def.pandemic,
+            size = size,
+        })
+    end
+end
+
+-- A new container on `host`, with both aura groups. The groups get their
+-- real filters, counts and layout from Configure.
+local function Build(def, settings, host)
+    local RealUI = _G.RealUI
+    local UnitFrames = HostInterface()
+    if not (RealUI and RealUI.StyleAuraButton and UnitFrames) then return nil end
+    if not (_G.AuraContainerSortMethod and _G.Enum.CustomAuraButtonDispelTypeTextureStyle) then return nil end
+
+    local ok, container = _G.pcall(_G.CreateFrame, "AuraContainer", nil, host, "CustomAuraContainerTemplate")
+    if not ok or not container then
+        stats.failed = stats.failed + 1
+        stats.lastError = "CreateFrame: " .. _G.tostring(container)
+        return nil
+    end
+    stats.built = stats.built + 1
+
+    local size = Whole(settings.size, 28)
+    local base = Filters.GetBaseFilter(def.kind)
+    local dispelColors = UnitFrames:GetDispelColors()
+    local built = Call("SetSize", container.SetSize, container, 1, 1)
+        and Call("AddAuraGroup main", container.AddAuraGroup, container, GROUP_MAIN, base, {
+            initializeFrame = MakeInitializer(def, size, false, dispelColors),
+        })
+        and Call("AddAuraGroup others", container.AddAuraGroup, container, GROUP_OTHERS, base .. "|!PLAYER", {
+            initializeFrame = MakeInitializer(def, size, true, dispelColors),
+        })
+        and Call("SetAuraGroupEnabled others", container.SetAuraGroupEnabled, container, GROUP_OTHERS, false)
+    if not built then
+        -- Half built and not usable. It cannot be destroyed, so it is
+        -- counted as parked and never offered again.
+        _G.pcall(container.Hide, container)
+        stats.retired = stats.retired + 1
+        return nil
+    end
+    return container
+end
+
+-- Take the entry's container out of use. It stays in the entry's pool.
+local function Park(entry)
+    local container = entry.container
+    if not container then return end
+    Call("SetEnabled", container.SetEnabled, container, false)
+    Call("Hide", container.Hide, container)
+    stats.retired = stats.retired + 1
+    entry.container = nil
+    entry.unit = nil
+    entry.anchor = nil
+    entry.hostWidth = nil
+end
+
+local function GetEntry(rowKey, host, create)
+    local rowEntries = entries[rowKey]
+    if not rowEntries then
+        if not create then return nil end
+        rowEntries = {}
+        entries[rowKey] = rowEntries
+    end
+    local entry = rowEntries[host]
+    if not entry and create then
+        entry = { pool = {} }
+        rowEntries[host] = entry
+        local list = hostEntries[host]
+        if not list then
+            list = {}
+            hostEntries[host] = list
+        end
+        list[#list + 1] = entry
+    end
+    return entry
+end
+
+---------------------------------------------------------------------------
+-- Anchor
+---------------------------------------------------------------------------
+
+-- The anchor a row hangs by on a host of `def.host`.
+-- @return name ("SIDE:LEFT", "TOPLEFT", ...), then the points and offsets
+local function ResolveAnchor(def, settings)
+    local growthX = settings.growthX == "LEFT" and "LEFT" or "RIGHT"
+    local growthY = settings.growthY == "DOWN" and "DOWN" or "UP"
+    local gap = Number(settings.gap, 0)
+    local shift = Number(settings.shift, 0)
+
+    local resolved = {}
+    if settings.anchor == "SIDE" then
+        -- The side comes from the host interface and is never stored
+        -- (Requirement 15.1). The row is centred on the host's edge and
+        -- grows away from it.
+        local UnitFrames = HostInterface()
+        local side = UnitFrames and UnitFrames:GetAuraSide(def.host) == "RIGHT" and "RIGHT" or "LEFT"
+        local out = (side == "LEFT") and -1 or 1
+        growthX = side
+        resolved.name = "SIDE:" .. side
+        resolved.side = side
+        resolved.point = (side == "LEFT") and "RIGHT" or "LEFT"
+        resolved.hostPoint = side
+        resolved.afterPoint = side
+        resolved.afterOwnPoint = resolved.point
+        resolved.x = out * gap
+        resolved.y = shift
+        resolved.afterX = out * gap
+        resolved.afterY = 0
+    else
+        local anchor = ANCHORS[settings.anchor] or ANCHORS.TOPLEFT
+        local flowV = (growthY == "DOWN") and "TOP" or "BOTTOM"
+        local flowH = (growthX == "LEFT") and "RIGHT" or "LEFT"
+        resolved.name = ANCHORS[settings.anchor] and settings.anchor or "TOPLEFT"
+        -- On the host: the corner the first icon sits in, as the HuD rows
+        -- were placed (UnitFrames.SetAuraPosition).
+        resolved.point = flowV .. flowH
+        resolved.hostPoint = anchor.point
+        -- After another row: this row's near edge on that row's far edge,
+        -- `gap` apart. `shift` is not applied again: the row it hangs off
+        -- carries its own.
+        if anchor.outY ~= 0 then
+            resolved.x = shift
+            resolved.y = anchor.outY * gap
+            resolved.afterPoint = ((anchor.outY > 0) and "TOP" or "BOTTOM") .. flowH
+            resolved.afterOwnPoint = ((anchor.outY > 0) and "BOTTOM" or "TOP") .. flowH
+            resolved.afterX = 0
+            resolved.afterY = anchor.outY * gap
+        else
+            resolved.x = anchor.outX * gap
+            resolved.y = shift
+            resolved.afterPoint = flowV .. ((anchor.outX < 0) and "LEFT" or "RIGHT")
+            resolved.afterOwnPoint = flowV .. ((anchor.outX < 0) and "RIGHT" or "LEFT")
+            resolved.afterX = anchor.outX * gap
+            resolved.afterY = 0
+        end
+    end
+    resolved.flowPoint = ((growthY == "DOWN") and "TOP" or "BOTTOM") .. ((growthX == "LEFT") and "RIGHT" or "LEFT")
+    resolved.growX = (growthX == "LEFT") and -1 or 1
+    resolved.growY = (growthY == "DOWN") and -1 or 1
+    return resolved
+end
+
+-- The container of the row named by `after`, when this row is to hang off
+-- it: a row of the same host, earlier in the build order, in use on this
+-- host frame, and hanging by the same anchor.
+local function AfterContainer(rowKey, def, settings, host, anchorName)
+    local afterKey = settings.after
+    if not afterKey or afterKey == rowKey then return nil end
+    local afterDef = AurasAddon.rowDefs[afterKey]
+    if not (afterDef and afterDef.host == def.host) then return nil end
+    for _, key in _G.ipairs(AurasAddon.rowOrder) do
+        if key == rowKey then return nil end -- `after` names a later row
+        if key == afterKey then break end
+    end
+    local afterEntry = GetEntry(afterKey, host)
+    if afterEntry and afterEntry.container and afterEntry.anchor == anchorName then
+        return afterEntry.container
+    end
+end
+
+local function Anchor(rowKey, def, settings, host, entry)
+    local container = entry.container
+    local resolved = ResolveAnchor(def, settings)
+
+    Call("SetFlowLayoutAnchorPoint", container.SetFlowLayoutAnchorPoint, container, resolved.flowPoint)
+    Call("SetFlowLayoutGrowthDirection", container.SetFlowLayoutGrowthDirection, container,
+        resolved.growX, resolved.growY)
+
+    local afterContainer = AfterContainer(rowKey, def, settings, host, resolved.name)
+    local ok = Call("ClearAllPoints", container.ClearAllPoints, container)
+    if afterContainer then
+        ok = Call("SetPoint", container.SetPoint, container,
+            resolved.afterOwnPoint, afterContainer, resolved.afterPoint, resolved.afterX, resolved.afterY) and ok
+    else
+        ok = Call("SetPoint", container.SetPoint, container,
+            resolved.point, host, resolved.hostPoint, resolved.x, resolved.y) and ok
+    end
+
+    entry.anchor = resolved.name
+    if resolved.side then
+        applied.sides[def.host] = resolved.side
+    end
+    return ok
+end
+
+---------------------------------------------------------------------------
+-- Configure
+---------------------------------------------------------------------------
+
+-- The wrap width: the row's own, or the host's width.
+local function LineSize(settings, host)
+    local maxWidth = Number(settings.maxWidth, 0)
+    if maxWidth > 0 then return maxWidth, nil end
+    local width = host and host:GetWidth()
+    if _G.type(width) == "number" and width > 0 then return width, width end
+    return nil, nil
+end
+
+-- Everything that is live on a container: filters, candidates, count, sort,
+-- the greyed half, spacing and wrap width.
+local function Configure(def, settings, host, entry)
+    local container = entry.container
+    local resolved = Filters.Resolve(def.kind, settings)
+    local count = Whole(settings.count, 16)
+    local step = Whole(settings.spacing, 2) + BORDER_PAD
+    local layout = { elementSpacing = step, lineSpacing = step }
+
+    local ok = true
+    local function Group(groupKey, filter)
+        -- The filter first: a group is only ever enabled with its own.
+        ok = Call("SetAuraGroupFilterString", container.SetAuraGroupFilterString, container, groupKey, filter) and ok
+        -- nil clears a cut-off that was set before, so it is always passed.
+        ok = Call("SetAuraGroupCandidateFilters", container.SetAuraGroupCandidateFilters, container,
+            groupKey, resolved.candidates) and ok
+        ok = Call("SetAuraGroupMaxFrameCount", container.SetAuraGroupMaxFrameCount, container, groupKey, count) and ok
+        if resolved.sortMethod then
+            ok = Call("SetAuraGroupSortMethod", container.SetAuraGroupSortMethod, container,
+                groupKey, resolved.sortMethod, resolved.sortDirection) and ok
+        end
+        ok = Call("SetAuraGroupLayout", container.SetAuraGroupLayout, container, groupKey, layout) and ok
+    end
+
+    Group(GROUP_MAIN, resolved.filter)
+    if resolved.othersFilter then
+        Group(GROUP_OTHERS, resolved.othersFilter)
+    end
+    ok = Call("SetAuraGroupEnabled", container.SetAuraGroupEnabled, container,
+        GROUP_OTHERS, resolved.othersFilter ~= nil) and ok
+
+    local lineSize, hostWidth = LineSize(settings, host)
+    -- nil is "no limit" to the engine.
+    ok = Call("SetFlowLayoutMaximumLineSize", container.SetFlowLayoutMaximumLineSize, container, lineSize) and ok
+    entry.hostWidth = hostWidth
+    return ok
+end
+
+---------------------------------------------------------------------------
+-- Refresh
+---------------------------------------------------------------------------
+
+-- Bind the entry's container to `unit` and put it to work. A new token makes
+-- the engine do a full update. A container is enabled only once it has a
+-- unit: the engine registers unit events for the token it is bound to.
+-- Not a layout call, so it also runs in combat (OnHostUpdated).
+-- @return true when the container is bound, enabled and shown
+local function Bind(entry, unit)
+    local container = entry.container
+    if _G.type(unit) ~= "string" then return false end
+    if entry.unit == unit then return true end
+
+    local first = entry.unit == nil
+    if not Call("SetUnit", container.SetUnit, container, unit) then return false end
+    entry.unit = unit
+    if first then
+        return Call("SetEnabled", container.SetEnabled, container, true)
+            and Call("Show", container.Show, container)
+    end
+    return true
+end
+
+-- One row on one host frame: the right container, configured, anchored,
+-- bound and shown.
+local function Apply(rowKey, def, settings, host)
+    local entry = GetEntry(rowKey, host, true)
+    local signature = Signature(settings)
+    if not entry.container or entry.signature ~= signature then
+        Park(entry)
+        local container = entry.pool[signature]
+        if container then
+            stats.retired = stats.retired - 1
+        else
+            container = Build(def, settings, host)
+            if not container then return false end
+            entry.pool[signature] = container
+        end
+        entry.container = container
+        entry.signature = signature
+    end
+
+    local ok = Configure(def, settings, host, entry)
+    ok = Anchor(rowKey, def, settings, host, entry) and ok
+    -- A host without a live unit yet is bound by its first update notice.
+    local UnitFrames = HostInterface()
+    local unit = UnitFrames and UnitFrames:GetLiveUnit(host)
+    if unit ~= nil then
+        ok = Bind(entry, unit) and ok
+    end
+    return ok
+end
+
+local function RefreshRow(rowKey)
+    local def = AurasAddon.rowDefs[rowKey]
+    if not def then return false end
+
+    local UnitFrames = HostInterface()
+    local settings = Rows.GetSettings(rowKey)
+    local hosts = Rows.IsWanted(rowKey) and UnitFrames and UnitFrames:GetAuraHosts(def.host) or nil
+
+    -- A missing host is not an error: arena frames can be off
+    -- (Requirement 4.7). Whatever is on a host that is not wanted goes.
+    local wanted = {}
+    local ok = true
+    if hosts then
+        for i = 1, #hosts do
+            wanted[hosts[i]] = true
+            ok = Apply(rowKey, def, settings, hosts[i]) and ok
+        end
+    end
+    local rowEntries = entries[rowKey]
+    if rowEntries then
+        for host, entry in _G.next, rowEntries do
+            if not wanted[host] then
+                Park(entry)
+            end
+        end
+    end
+    return ok
+end
+
+--- Bring one row in line with its settings: build or take back its
+-- containers, park them when the row is off, configure, anchor, bind.
+-- Rows that hang off this one (`after`) are refreshed with it.
+-- Out of combat only.
+-- @return true when it was applied; false in combat (nothing was touched;
+--         ask through AurasAddon:RequestRefresh, which queues) or when an
+--         engine call failed (GetStats has the error)
+function Rows.Refresh(rowKey)
+    if _G.InCombatLockdown() then return false end
+    if not AurasAddon.rowDefs[rowKey] then return false end
+
+    local ok = RefreshRow(rowKey)
+    -- Later rows only: `after` never names a later row, so this ends.
+    local seen = false
+    for _, key in _G.ipairs(AurasAddon.rowOrder) do
+        if seen then
+            local settings = Rows.GetSettings(key)
+            if settings and settings.after == rowKey then
+                ok = Rows.Refresh(key) and ok
+            end
+        elseif key == rowKey then
+            seen = true
+        end
+    end
+    return ok
+end
+
+--- Bring every row in line with the current layout's settings.
+-- Out of combat only; see Rows.Refresh.
+function Rows.RefreshAll()
+    if _G.InCombatLockdown() then return false end
+
+    local ok = true
+    _G.wipe(applied.sides)
+    for _, rowKey in _G.ipairs(AurasAddon.rowOrder) do
+        ok = RefreshRow(rowKey) and ok
+    end
+    applied.layout = Rows.GetLayout()
+    return ok
+end
+
+--- Park every container. For RealUI_Auras going inactive.
+-- Out of combat only; see Rows.Refresh.
+function Rows.RetireAll()
+    if _G.InCombatLockdown() then return false end
+
+    for _, rowEntries in _G.next, entries do
+        for _, entry in _G.next, rowEntries do
+            Park(entry)
+        end
+    end
+    applied.layout = nil
+    _G.wipe(applied.sides)
+    return true
+end
+
+--- Whether any container is in use.
+function Rows.HasLive()
+    return stats.built - stats.retired > 0
+end
+
+--- Whether the rows were last refreshed for something that has changed
+-- since: the layout, the side boss and arena rows hang off, or the width of
+-- a host whose row wraps at the host's width. Cheap; made for the host
+-- interface's update notice.
+function Rows.NeedsRefresh()
+    if applied.layout ~= Rows.GetLayout() then return true end
+
+    local UnitFrames = HostInterface()
+    if UnitFrames then
+        for hostKey, side in _G.next, applied.sides do
+            local now = UnitFrames:GetAuraSide(hostKey) == "RIGHT" and "RIGHT" or "LEFT"
+            if now ~= side then return true end
+        end
+    end
+
+    for host, list in _G.next, hostEntries do
+        for i = 1, #list do
+            local hostWidth = list[i].hostWidth
+            if hostWidth and list[i].container then
+                local width = host:GetWidth()
+                if _G.type(width) == "number" and _G.math.abs(width - hostWidth) > 0.01 then
+                    return true
+                end
+            end
+        end
+    end
+    return false
+end
+
+--- The host frame was updated by oUF (REALUI_UNITFRAME_UPDATED): follow its
+-- unit. A changed token is bound with SetUnit; with the same token the unit
+-- behind it may be another one (a new target, the 0.5s poll of target of
+-- target), so the row is refreshed. Runs in combat.
+function Rows.OnHostUpdated(host)
+    local list = hostEntries[host]
+    if not list then return end
+
+    local UnitFrames = HostInterface()
+    local unit = UnitFrames and UnitFrames:GetLiveUnit(host)
+    if _G.type(unit) ~= "string" then return end
+
+    for i = 1, #list do
+        local entry = list[i]
+        local container = entry.container
+        if container then
+            if entry.unit ~= unit then
+                Bind(entry, unit)
+            else
+                Call("UpdateAllAuras", container.UpdateAllAuras, container)
+            end
+        end
+    end
+end
+
+---------------------------------------------------------------------------
+-- Numbers for others
+---------------------------------------------------------------------------
+
+--- Containers built and parked since load (Requirement 16.2, B194).
+-- A filter, sort, count, wrap, anchor or "grey out" change leaves `built`
+-- alone; a new icon size raises it by one per host frame of the row, and
+-- going back to a size used before does not.
+-- @return a new table: built, retired (parked now), live (in use now),
+--         failed (engine calls that raised an error), lastError
+function Rows.GetStats()
+    return {
+        built = stats.built,
+        retired = stats.retired,
+        live = stats.built - stats.retired,
+        failed = stats.failed,
+        lastError = stats.lastError,
+    }
+end
+
+--- The size of a row at its full count, from its settings (Requirement 4.5,
+-- 15.2): the rectangle of its button rects, which is what the engine sizes
+-- the container to. Each icon's 1px border lies outside it.
+-- With "Grey out auras not cast by me" the row has two halves of `count`
+-- icons each, and both are counted.
+-- @param rowKey   a key of AurasAddon.rowOrder
+-- @param layoutId 1 or 2; the current layout by default. A row that wraps
+--                 at its host's width (maxWidth 0) uses the width the host
+--                 has now, whichever layout is asked for.
+-- @return width, height, icons per line, lines; or nil when the row is
+--         unknown or wraps at the width of a host that does not exist
+function Rows.GetExtent(rowKey, layoutId)
+    local def = AurasAddon.rowDefs[rowKey]
+    local settings = Rows.GetSettings(rowKey, layoutId)
+    if not (def and settings) then return nil end
+
+    local host
+    if Number(settings.maxWidth, 0) <= 0 then
+        local UnitFrames = HostInterface()
+        local hosts = UnitFrames and UnitFrames:GetAuraHosts(def.host)
+        host = hosts and hosts[1]
+        if not host then return nil end
+    end
+    local lineSize = LineSize(settings, host)
+
+    local size = Whole(settings.size, 28)
+    local step = Whole(settings.spacing, 2) + BORDER_PAD
+    local count = Whole(settings.count, 16)
+    if Filters.Resolve(def.kind, settings).othersFilter then
+        count = count * 2
+    end
+    if count == 0 or size == 0 then return 0, 0, 0, 0 end
+
+    -- The flow layout's rule: an icon goes on the line while the line,
+    -- with it, is no wider than the wrap width; a line holds at least one.
+    local perLine = count
+    if lineSize then
+        perLine = _G.math.max(1, _G.math.min(count, _G.math.floor((lineSize + step) / (size + step))))
+    end
+    local lines = _G.math.ceil(count / perLine)
+    return perLine * size + (perLine - 1) * step, lines * size + (lines - 1) * step, perLine, lines
+end

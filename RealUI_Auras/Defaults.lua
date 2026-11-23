@@ -1,244 +1,154 @@
--- Defaults.lua: AceDB default profile for RealUI_Auras
+-- Defaults.lua: the aura rows and the AceDB defaults of RealUI_Auras
+-- (spec aura-setup-review, task 3.1).
+--
+-- A row is one aura display for one unit and one kind, for example "target
+-- debuffs". The set is fixed: players switch rows on and off, they do not add
+-- or remove them (Requirement 2.1).
+--
+-- Two tables describe a row:
+--   AurasAddon.rowDefs[rowKey]   what the row is; code, never saved
+--   db.profile.layouts[layoutId].rows[rowKey]   its settings, per layout
+--       (1 DPS/Tank, 2 Healing; AS-D13 c). RealUI_Auras has one profile for
+--       every character, so the two layout tables are the only split.
 
-local AurasAddon = LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras")
+local AurasAddon = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras")
+
+-- Every row key, in build order: a row named by another row's `after`
+-- comes before it.
+AurasAddon.rowOrder = {
+    "playerDebuffs", "playerBuffs",
+    "targetDebuffs", "targetBuffs",
+    "focusDebuffs", "focusBuffs",
+    "totDebuffs", "totBuffs",
+    "bossDebuffs", "bossBuffs",
+    "arenaDebuffs", "arenaBuffs",
+}
+
+-- What a row is.
+--   kind      "buff" or "debuff": the base filter, and whether the buttons
+--             carry the dispel colour border
+--   host      the unit key of the HuD's host interface (AuraHost.lua); "boss"
+--             and "arena" have one container per frame 1 to 5
+--   cancel    right-click cancels the aura (the player's buffs)
+--   pandemic  the border turns white in the pandemic window (B193)
+AurasAddon.rowDefs = {
+    playerDebuffs = { kind = "debuff", host = "player" },
+    playerBuffs   = { kind = "buff",   host = "player", cancel = true },
+    targetDebuffs = { kind = "debuff", host = "target", pandemic = true },
+    targetBuffs   = { kind = "buff",   host = "target" },
+    focusDebuffs  = { kind = "debuff", host = "focus" },
+    focusBuffs    = { kind = "buff",   host = "focus" },
+    totDebuffs    = { kind = "debuff", host = "targettarget" },
+    totBuffs      = { kind = "buff",   host = "targettarget" },
+    bossDebuffs   = { kind = "debuff", host = "boss" },
+    bossBuffs     = { kind = "buff",   host = "boss" },
+    arenaDebuffs  = { kind = "debuff", host = "arena" },
+    arenaBuffs    = { kind = "buff",   host = "arena" },
+}
+
+-- A row's settings. Every key has a default, so a reader never meets nil.
+--   enabled       the row is drawn. The player's two rows are drawn only in
+--                 HuD placement, whatever this says (Rows.IsWanted).
+--   count         icons at most
+--   size          icon edge in units; a change rebuilds the row's containers
+--   spacing       the visible gap between two icons' borders
+--   anchor        where the row hangs on its host: TOPLEFT, TOPRIGHT,
+--                 BOTTOMLEFT, BOTTOMRIGHT, LEFT, RIGHT, LEFTTOP, LEFTBOTTOM,
+--                 RIGHTTOP, RIGHTBOTTOM, or SIDE (the side the host interface
+--                 reports for boss and arena frames, growing away from it)
+--   gap           distance from the host's edge, away from the host
+--   shift         offset along that edge: to the right for the top and bottom
+--                 anchors, upwards for the side anchors
+--   after         another row of the same host; while both rows use the same
+--                 anchor this row hangs off that row's far side instead of
+--                 the host. false: none.
+--   growthX       "RIGHT" or "LEFT" (SIDE ignores it: away from the host)
+--   growthY       "UP" or "DOWN"
+--   maxWidth      wrap width; 0 is the host's width
+--   filterPreset  a key of Filters.presets
+--   sort          a key of Filters.sortMethods
+--   sortReverse   reverse the sort
+--   maxDuration   seconds; hides longer and permanent auras; 0 is off
+--   greyOthers    "Grey out auras not cast by me": mine first, then the
+--                 others desaturated (AS-D5 a)
+local function Row(overrides)
+    local row = {
+        enabled = false,
+        count = 16,
+        size = 28,
+        spacing = 2,
+        anchor = "TOPLEFT",
+        gap = 20,
+        shift = 0,
+        after = false,
+        growthX = "RIGHT",
+        growthY = "UP",
+        maxWidth = 0,
+        filterPreset = "all",
+        sort = "default",
+        sortReverse = false,
+        maxDuration = 0,
+        greyOthers = false,
+    }
+    for key, value in _G.next, overrides do
+        row[key] = value
+    end
+    return row
+end
+
+-- One fresh table per layout. The two layouts start equal; the blueprint's
+-- session B measures offsets, wrap widths and counts per layout (task 8.3).
+--
+-- On: the player, target and boss rows. Off: focus, target of target and
+-- arena, which show no auras before 4.3.0 (AS-D15 a).
+--
+-- The target and boss rows carry the HuD rows' values of 4.2: 16 icons, 28
+-- units on the target and 20 on boss frames, target debuffs "Mine, important
+-- to my class" (B163), boss debuffs "Cast by me" and boss buffs "Dispellable"
+-- (B56), boss rows 4 units left of the frame and of each other (B34).
+-- playerBuffs is where the HuD drew the player's buffs; AS-D18 b puts it
+-- above the frame with the debuff row, and task 5.3 sets how the two share
+-- that space.
+local function RowDefaults(layoutId) -- luacheck: ignore 212
+    return {
+        playerDebuffs = Row({ enabled = true }),
+        playerBuffs   = Row({ enabled = true, count = 40 }),
+
+        targetDebuffs = Row({ enabled = true, filterPreset = "classImportant" }),
+        targetBuffs   = Row({ enabled = true, anchor = "TOPRIGHT", growthX = "LEFT" }),
+
+        focusDebuffs  = Row({ filterPreset = "mine" }),
+        focusBuffs    = Row({ anchor = "TOPRIGHT", growthX = "LEFT" }),
+
+        totDebuffs    = Row({ filterPreset = "mine" }),
+        totBuffs      = Row({ anchor = "TOPRIGHT", growthX = "LEFT" }),
+
+        bossDebuffs   = Row({ enabled = true, size = 20, anchor = "SIDE", gap = 4, growthX = "LEFT",
+                              filterPreset = "mine" }),
+        bossBuffs     = Row({ enabled = true, size = 20, anchor = "SIDE", gap = 4, growthX = "LEFT",
+                              after = "bossDebuffs", filterPreset = "dispellable" }),
+
+        arenaDebuffs  = Row({ size = 20, anchor = "SIDE", gap = 4, growthX = "LEFT",
+                              filterPreset = "mine" }),
+        arenaBuffs    = Row({ size = 20, anchor = "SIDE", gap = 4, growthX = "LEFT",
+                              after = "arenaDebuffs", filterPreset = "dispellable" }),
+    }
+end
+
+-- The schema RealUI_AurasDB is written in. `global.schema` holds what the
+-- saved data was last migrated to; it has no default, so a database from
+-- before the rows reads nil there. Migration.lua (task 4.3) compares the two
+-- and stamps it.
+AurasAddon.SCHEMA = 2
 
 AurasAddon.defaults = {
     profile = {
         cooldownViewer = {
             buffIconCountdown = false,
         },
-        groups = {
-            -----------------------------------------------------------------
-            -- 1. Buffs — player buffs, top-right buff strip
-            --    Anchor: RealUIPositionersBuffs (positioner frame)
-            -----------------------------------------------------------------
-            Buffs = {
-                disabled          = true,
-                name              = "Buffs",
-                unit              = "player",
-                detectBuffs       = true,
-                detectDebuffs     = false,
-                detectBuffsCastBy = "anyone",
-
-                anchorFrame = "RealUIPositionersBuffs",
-                anchorX     = -3,
-                anchorY     = -3,
-
-                iconSize  = 30,
-                spacingX  = 3,
-                spacingY  = 15,
-                wrap      = 20,
-                maxBars   = 40,
-                iconAlign = "RIGHT",
-
-                -- checkDuration/checkTimeLeft default OFF: a 60s cap here would
-                -- silently hide long self-buffs (Arcane Intellect at 3600s,
-                -- Fortitude, Well Fed, flasks, ...). filterDuration/filterTimeLeft
-                -- stay set so the values are sane if a user opts the checks back in.
-                showNoDuration  = true,
-                checkDuration   = false,
-                filterDuration  = 60,
-                checkTimeLeft   = false,
-                filterTimeLeft  = 60,
-                filterBuffTable   = "ClassBuffs",
-                filterDebuffTable = "ClassBuffs",
-
-                timeSort    = false,
-                reverseSort = true,
-            },
-
-            -----------------------------------------------------------------
-            -- 2. TargetBuffs — target buffs beside target frame
-            --    Anchor: RealUITargetFrame
-            -----------------------------------------------------------------
-            TargetBuffs = {
-                disabled          = true,
-                name              = "TargetBuffs",
-                unit              = "target",
-                detectBuffs       = true,
-                detectDebuffs     = false,
-                detectBuffsCastBy = "anyone",
-                detectBuffsMonitor = "target",
-
-                parentFrame = "RealUITargetFrame",
-                anchorX     = 0,
-                anchorY     = -2,
-
-                iconSize  = 30,
-                spacingX  = 3,
-                spacingY  = 15,
-                wrap      = 6,
-                maxBars   = 12,
-                iconAlign = "RIGHT",
-
-                showNoDuration    = true,
-                filterBuffTable   = "ClassBuffs",
-                filterDebuffTable = "PlayerExclusions",
-
-                timeSort    = false,
-                reverseSort = false,
-
-                desaturate       = true,
-                desaturateFriend = true,
-            },
-
-            -----------------------------------------------------------------
-            -- 3. TargetDebuffs — target debuffs beside target frame
-            --    Anchor: RealUITargetFrame
-            -----------------------------------------------------------------
-            TargetDebuffs = {
-                disabled             = true,
-                name                 = "TargetDebuffs",
-                unit                 = "target",
-                detectBuffs          = false,
-                detectDebuffs        = true,
-                detectOtherDebuffs   = false,
-                detectDebuffsMonitor = "target",
-
-                parentFrame = "RealUITargetFrame",
-                anchorX     = 0,
-                anchorY     = -4,
-
-                iconSize  = 30,
-                spacingX  = 3,
-                spacingY  = 15,
-                wrap      = 10,
-                maxBars   = 8,
-                iconAlign = "LEFT",
-
-                showNoDuration    = true,
-                filterDebuffTable = "ClassBuffs",
-                filterBuffTable   = "ClassBuffs",
-
-                timeSort    = false,
-                reverseSort = false,
-
-                desaturate = true,
-            },
-
-            -----------------------------------------------------------------
-            -- 4. FocusBuffs — focus buffs beside focus frame
-            --    Anchor: RealUIFocusFrame
-            -----------------------------------------------------------------
-            FocusBuffs = {
-                disabled             = true,
-                name                 = "FocusBuffs",
-                unit                 = "focus",
-                detectBuffs          = true,
-                detectDebuffs        = false,
-                detectDebuffsCastBy  = "anyone",
-                detectBuffsMonitor   = "focus",
-                detectDebuffsMonitor = "focus",
-
-                parentFrame = "RealUIFocusFrame",
-                anchorX     = 0,
-                anchorY     = -2,
-
-                iconSize  = 30,
-                spacingX  = 3,
-                spacingY  = 15,
-                wrap      = 7,
-                maxBars   = 7,
-                iconAlign = "RIGHT",
-
-                showNoDuration    = false,
-                filterBuffTable   = "PlayerExclusions",
-                filterDebuffTable = "PlayerExclusions",
-
-                timeSort    = false,
-                reverseSort = false,
-
-                desaturate       = true,
-                desaturateFriend = true,
-            },
-
-            -----------------------------------------------------------------
-            -- 5. FocusDebuffs — focus debuffs beside focus frame
-            --    Anchor: RealUIFocusFrame
-            -----------------------------------------------------------------
-            FocusDebuffs = {
-                disabled             = true,
-                name                 = "FocusDebuffs",
-                unit                 = "focus",
-                detectBuffs          = false,
-                detectDebuffs        = true,
-                detectDebuffsCastBy  = "anyone",
-                detectDebuffsMonitor = "focus",
-
-                parentFrame = "RealUIFocusFrame",
-                anchorX     = 0,
-                anchorY     = -4,
-
-                iconSize  = 35,
-                spacingX  = -8,
-                spacingY  = -8,
-                wrap      = 7,
-                maxBars   = 7,
-                iconAlign = "RIGHT",
-
-                showNoDuration    = true,
-                filterBuffTable   = "PlayerExclusions",
-                filterDebuffTable = "PlayerExclusions",
-
-                timeSort    = false,
-                reverseSort = false,
-            },
-
-            -----------------------------------------------------------------
-            -- 6. ToTDebuffs — target-of-target debuffs
-            --    Anchor: RealUITargetTargetFrame
-            -----------------------------------------------------------------
-            ToTDebuffs = {
-                disabled             = true,
-                name                 = "ToTDebuffs",
-                unit                 = "targettarget",
-                detectBuffs          = false,
-                detectDebuffs        = true,
-                detectOtherDebuffs   = false,
-                detectDebuffsMonitor = "targettarget",
-
-                parentFrame = "RealUITargetTargetFrame",
-                anchorX     = 0,
-                anchorY     = -2,
-
-                iconSize  = 35,
-                spacingX  = -8,
-                spacingY  = -8,
-                wrap      = 7,
-                maxBars   = 7,
-                iconAlign = "RIGHT",
-
-                showNoDuration    = true,
-                filterBuffTable   = "PlayerExclusions",
-                filterDebuffTable = "PlayerExclusions",
-
-                timeSort    = false,
-                reverseSort = false,
-            },
-
+        layouts = {
+            [1] = { rows = RowDefaults(1) },
+            [2] = { rows = RowDefaults(2) },
         },
-    },
-    global = {
-        -----------------------------------------------------------------
-        -- Spell lists (all empty by default, user-populated)
-        -----------------------------------------------------------------
-        SpellLists = {
-            PlayerInclusions       = {},
-            ClassBuffs             = {},
-            PlayerDebuffExclusions = {},
-            PlayerExclusions       = {},
-            TargetExclusions       = {},
-        },
-
-        -----------------------------------------------------------------
-        -- Default aura type colours
-        -----------------------------------------------------------------
-        DefaultBuffColor     = { r = 0.5215686274509804, g = 0.796078431372549,  b = 0.2,                a = 1 },
-        DefaultDebuffColor   = { r = 0.6470588235294118, g = 0,                  b = 0,                  a = 1 },
-        DefaultMagicColor    = { r = 0.1450980392156863, g = 0.4392156862745098, b = 0.7176470588235294, a = 1 },
-        DefaultCurseColor    = { r = 0.4196078431372549, g = 0,                  b = 0.6941176470588235, a = 1 },
-        DefaultDiseaseColor  = { r = 0,                  g = 0,                  b = 0,                  a = 1 },
-        DefaultPoisonColor   = { r = 0,                  g = 0.6313725490196078, b = 0,                  a = 1 },
-        DefaultCooldownColor = { r = 0.8431372549019608, g = 0.7803921568627451, b = 0.2549019607843137, a = 1 },
     },
 }

@@ -1,16 +1,139 @@
 local AurasAddon = LibStub("AceAddon-3.0"):NewAddon("RealUI_Auras", "AceEvent-3.0")
 RealUI_Auras = AurasAddon
 
-local Groups -- forward ref, resolved in OnEnable
-local Icons -- forward ref, resolved in OnEnable
+-- Core.lua: lifecycle of RealUI_Auras.
+--
+-- Two jobs live here:
+--   * the aura rows on the HuD's unit frames (spec aura-setup-review, task
+--     3.4): when they are built, how they follow their units, and the queue
+--     for what must wait until combat ends. The rows themselves are Rows.lua.
+--   * the Cooldown Manager presets (CooldownViewer.lua, Presets.lua).
+--
+-- RealUI_Auras is ACTIVE while it is enabled, RealUI's UnitFrames module is
+-- enabled and the HuD's unit frames have been spawned. Not active, it draws
+-- no row (Requirement 4.8).
+
+local Rows -- resolved in OnEnable (Rows.lua loads after this file)
 
 ---------------------------------------------------------------------------
--- 6.2  UNIT_AURA debounce state
+-- The host interface (RealUI/HuD/UnitFrames/AuraHost.lua)
 ---------------------------------------------------------------------------
-local dirtyGroups = {}
+local function GetUnitFrames()
+    local core = _G.RealUI
+    return core and core.GetModule and core:GetModule("UnitFrames", true)
+end
+
+-- Set once the HuD's frames exist: by REALUI_UNITFRAMES_SPAWNED, or in
+-- OnEnable when they were spawned before this addon was enabled.
+local hostsSpawned = false
+
+--- Whether RealUI_Auras draws rows: enabled, the HuD's UnitFrames module
+-- enabled, its frames spawned.
+function AurasAddon:IsActive()
+    if not (hostsSpawned and self:IsEnabled()) then return false end
+    local UnitFrames = GetUnitFrames()
+    return (UnitFrames and UnitFrames.GetAuraHosts and UnitFrames:IsEnabled()) and true or false
+end
+
+---------------------------------------------------------------------------
+-- The refresh queue
+--
+-- Containers are children of secure unit frames: they are built, parked,
+-- anchored and configured out of combat only (Requirement 4.3). A request
+-- made in combat stays here until PLAYER_REGEN_ENABLED.
+---------------------------------------------------------------------------
+local pending = {
+    all = false,
+    rows = {},
+}
+
+local function Flush()
+    if _G.InCombatLockdown() then return false end
+    if not Rows then return false end
+
+    if pending.all then
+        pending.all = false
+        _G.wipe(pending.rows)
+        if AurasAddon:IsActive() then
+            Rows.RefreshAll()
+        else
+            Rows.RetireAll()
+        end
+    elseif _G.next(pending.rows) then
+        if AurasAddon:IsActive() then
+            -- In build order, so a row is refreshed before one that hangs
+            -- off it.
+            for _, rowKey in _G.ipairs(AurasAddon.rowOrder) do
+                if pending.rows[rowKey] then
+                    Rows.Refresh(rowKey)
+                end
+            end
+        end
+        _G.wipe(pending.rows)
+    end
+    return true
+end
+
+--- Ask for the rows to be brought in line with their settings: one row, or
+-- all of them without an argument. Every writer of a row setting calls this
+-- afterwards. Applied at once out of combat, else when combat ends.
+-- @param rowKey a key of AurasAddon.rowOrder, or nil for every row
+-- @return true when it was applied now, false when it was queued
+function AurasAddon:RequestRefresh(rowKey)
+    if rowKey and self.rowDefs[rowKey] then
+        pending.rows[rowKey] = true
+    else
+        pending.all = true
+    end
+    return Flush()
+end
+
+function AurasAddon:PLAYER_REGEN_ENABLED()
+    Flush()
+end
+
+---------------------------------------------------------------------------
+-- Notices from the host interface
+---------------------------------------------------------------------------
+
+-- Every HuD unit frame that will exist does: build the rows.
+function AurasAddon:REALUI_UNITFRAMES_SPAWNED()
+    hostsSpawned = true
+    self:RequestRefresh()
+end
+
+-- oUF updated a host frame: follow its unit. Runs in combat.
+function AurasAddon:REALUI_UNITFRAME_UPDATED(_, frame, _, reason)
+    if not Rows then return end
+
+    if not self:IsActive() then
+        -- The UnitFrames module was switched off in this session.
+        if Rows.HasLive() then
+            self:RequestRefresh()
+        end
+        return
+    end
+
+    -- RealUI core refreshes the unit frames at the end of every profile and
+    -- layout change, with RealUI.cLayout already set, and the player frame
+    -- always answers that with an update. So this notice is also how the
+    -- rows learn of a layout switch, a changed boss side or a resized host.
+    -- No profile callback is registered on RealUI's database
+    -- (realui-spec-swap-gotchas.md). The 0.5s poll of target of target is
+    -- left out of the check.
+    if reason ~= "OnUpdate" and Rows.NeedsRefresh() then
+        self:RequestRefresh()
+    end
+
+    Rows.OnHostUpdated(frame)
+end
 
 function AurasAddon:OnInitialize()
     self.db = LibStub("AceDB-3.0"):New("RealUI_AurasDB", self.defaults or {}, "RealUI")
+
+    -- 4.3.0: the HuD's aura settings move into the rows, once per account
+    -- (Migration.lua). Before OnEnable builds any row.
+    self.Migration.Run()
 
     -- Register with the install wizard (API defined by realui-display-wizard spec)
     if RealUI and RealUI.InstallWizard and RealUI.InstallWizard.RegisterStage then
@@ -37,79 +160,19 @@ function AurasAddon:OnInitialize()
 end
 
 function AurasAddon:OnEnable()
-    Groups = self.Groups
-    Icons = self.Icons
+    Rows = self.Rows
 
-    -- Spell lists match by ID on the aura engine (Containers.lua)
-    self.Containers.ConvertSpellListNames()
+    self:RegisterMessage("REALUI_UNITFRAMES_SPAWNED")
+    self:RegisterMessage("REALUI_UNITFRAME_UPDATED")
+    self:RegisterEvent("PLAYER_REGEN_ENABLED")
 
-    -- Determine if any aura group is enabled (i.e. the replacement system is active)
-    local anyGroupEnabled = false
-    for _, group in ipairs(Groups.All()) do
-        if not group.disabled then
-            anyGroupEnabled = true
-            break
-        end
-    end
-
-    -- 10.1: Detect Masque and create a skinning group before any icons are created.
-    -- Must happen before Groups.InitAll() since that triggers container creation
-    -- which may trigger icon creation.
-    if anyGroupEnabled then
-        local MSQ = LibStub and LibStub("Masque", true)
-        if MSQ then
-            Icons.MasqueGroup = MSQ:Group("RealUI", "Auras")
-
-            -- 10.4: Register Masque reskin callback for skin changes.
-            -- Note: SetCallback is deprecated in modern Masque; use RegisterCallback.
-            Icons.MasqueGroup:RegisterCallback(function()
-                Icons.MasqueGroup:ReSkin()
-            end)
-        end
-    end
-
-    -- Only hide Blizzard buff frames and register aura events when the
-    -- replacement aura system is active. When all groups are disabled
-    -- (the new default), Blizzard's native frames remain untouched and
-    -- no aura queries are made — eliminating the taint surface.
-    if anyGroupEnabled then
-        BuffFrame:Hide()
-        DebuffFrame:Hide()
-
-        -- 11.1: Permanently re-hide BuffFrame whenever Blizzard code shows it
-        if not self._buffFrameHooked then
-            BuffFrame:HookScript("OnShow", function(f) f:Hide() end)
-            self._buffFrameHooked = true
-        end
-
-        -- 11.2: Same for DebuffFrame
-        if not self._debuffFrameHooked then
-            DebuffFrame:HookScript("OnShow", function(f) f:Hide() end)
-            self._debuffFrameHooked = true
-        end
-
-        -- 6.2: UNIT_AURA (debounced redraw)
-        self:RegisterEvent("UNIT_AURA")
-
-        -- 6.3: PLAYER_TARGET_CHANGED → TargetBuffs, TargetDebuffs
-        self:RegisterEvent("PLAYER_TARGET_CHANGED")
-
-        -- 6.4: PLAYER_FOCUS_CHANGED → FocusBuffs, FocusDebuffs
-        self:RegisterEvent("PLAYER_FOCUS_CHANGED")
-
-        -- 6.5: UNIT_TARGET → ToTDebuffs (when target changes their target)
-        self:RegisterEvent("UNIT_TARGET")
-
-        -- 6.6: PLAYER_ENTERING_WORLD → full refresh after load screens
-        self:RegisterEvent("PLAYER_ENTERING_WORLD", "OnPlayerEnteringWorld")
-
-        Groups.InitAll()
-    else
-        -- When all aura groups are disabled, ensure the oUF unit frame aura
-        -- elements are enabled so users still see auras on their frames.
-        -- This covers the case where a user previously had RealUI_Auras groups
-        -- active (which disabled the oUF elements) and now has them off.
-        self:EnableOufAuraElements()
+    -- The HuD spawns its frames through oUF's factory, at once or on
+    -- PLAYER_LOGIN, so they may exist already. If they do not, the spawn
+    -- message builds the rows; no timer (Requirement 4.2).
+    local UnitFrames = GetUnitFrames()
+    if UnitFrames and UnitFrames.GetAuraHosts and UnitFrames:GetAuraHosts("player") then
+        hostsSpawned = true
+        self:RequestRefresh()
     end
 
     -- 4.1: PLAYER_LOGIN → first-login CooldownViewer preset check and
@@ -120,116 +183,18 @@ function AurasAddon:OnEnable()
     self:RegisterEvent("PLAYER_LOGIN")
 end
 
----------------------------------------------------------------------------
--- EnableOufAuraElements
--- When RealUI_Auras groups are all disabled, re-enable the oUF aura
--- elements on unit frames so target/focus/boss auras still display.
--- Deferred to after UnitFrames has spawned its frames.
----------------------------------------------------------------------------
-function AurasAddon:EnableOufAuraElements()
-    C_Timer.After(0, function()
-        local UnitFrames = RealUI and RealUI:GetModule("UnitFrames", true)
-        if not UnitFrames or not UnitFrames.db then return end
-
-        local db = UnitFrames.db.profile
-        local changed = false
-
-        -- Target debuffs/buffs
-        if db.units and db.units.target then
-            if db.units.target.showTargetDebuffs == false then
-                db.units.target.showTargetDebuffs = true
-                changed = true
-            end
-            if db.units.target.showTargetBuffs == false then
-                db.units.target.showTargetBuffs = true
-                changed = true
-            end
-        end
-
-        -- Boss debuffs/buffs
-        if db.boss then
-            if db.boss.showBossDebuffs == false then
-                db.boss.showBossDebuffs = true
-                changed = true
-            end
-            if db.boss.showBossBuffs == false then
-                db.boss.showBossBuffs = true
-                changed = true
-            end
-        end
-
-        if changed then
-            UnitFrames:RefreshUnits("AurasGroupsDisabled")
-        end
-    end)
-end
-
----------------------------------------------------------------------------
--- 6.2  UNIT_AURA — debounced handler
--- Marks affected groups dirty, then schedules a single end-of-frame
--- flush that redraws only the groups whose monitored unit changed.
----------------------------------------------------------------------------
-function AurasAddon:UNIT_AURA(_, unit)
-    for _, group in ipairs(Groups.All()) do
-        -- Engine-rendered groups update themselves (Containers.lua).
-        if Groups.MonitorsUnit(group, unit) and not self.Containers.UsesEngine(group) then
-            dirtyGroups[group.name] = true
-        end
-    end
-    if not self._updatePending then
-        self._updatePending = true
-        C_Timer.After(0, function()
-            self._updatePending = false
-            for name in pairs(dirtyGroups) do
-                Groups.Redraw(Groups.Get(name))
-            end
-            wipe(dirtyGroups)
+function AurasAddon:OnDisable()
+    -- AceEvent drops the registrations. The rows go now, or when combat
+    -- ends: the queue's frame event is gone, so ask once more then.
+    pending.all = true
+    if not Flush() then
+        local waiter = _G.CreateFrame("Frame")
+        waiter:RegisterEvent("PLAYER_REGEN_ENABLED")
+        waiter:SetScript("OnEvent", function(frame)
+            frame:UnregisterAllEvents()
+            Flush()
         end)
     end
-end
-
----------------------------------------------------------------------------
--- 6.3  PLAYER_TARGET_CHANGED
----------------------------------------------------------------------------
-function AurasAddon:PLAYER_TARGET_CHANGED()
-    local tb = Groups.Get("TargetBuffs")
-    if tb then Groups.Redraw(tb) end
-
-    local td = Groups.Get("TargetDebuffs")
-    if td then Groups.Redraw(td) end
-end
-
----------------------------------------------------------------------------
--- 6.4  PLAYER_FOCUS_CHANGED
----------------------------------------------------------------------------
-function AurasAddon:PLAYER_FOCUS_CHANGED()
-    local fb = Groups.Get("FocusBuffs")
-    if fb then Groups.Redraw(fb) end
-
-    local fd = Groups.Get("FocusDebuffs")
-    if fd then Groups.Redraw(fd) end
-end
-
----------------------------------------------------------------------------
--- 6.5  UNIT_TARGET — only care when the *target* changes their target
----------------------------------------------------------------------------
-function AurasAddon:UNIT_TARGET(_, unit)
-    if unit == "target" then
-        local tot = Groups.Get("ToTDebuffs")
-        if tot then Groups.Redraw(tot) end
-    end
-end
-
----------------------------------------------------------------------------
--- 6.6  PLAYER_ENTERING_WORLD
--- Re-hides Blizzard frames (they re-show after load screens) and does a
--- full refresh of all groups.
----------------------------------------------------------------------------
-function AurasAddon:OnPlayerEnteringWorld()
-    -- Only act when the replacement aura system is active
-    BuffFrame:Hide()
-    DebuffFrame:Hide()
-    Groups.RefreshAll()
 end
 
 ---------------------------------------------------------------------------

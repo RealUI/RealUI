@@ -1,0 +1,116 @@
+-- Filters.lua: filter presets, sort methods and the resolver that turns a
+-- row's settings into engine arguments (spec aura-setup-review, task 3.3).
+--
+-- Moved from the HuD (UnitFrames.auraFilterPresets, auraSortMethods and
+-- ResolveAuraFilter; B112, B163). The aura engine wants three separate
+-- things: a filter STRING, a candidate filter TABLE, and a sort method with a
+-- direction. A row stores one preset key, one sort key and an optional
+-- duration cut-off, and this file is the one place that resolves them.
+-- Nothing else builds a filter string.
+--
+-- Token names are the AuraUtil.AuraFilters enum (wow-ui-source
+-- Blizzard_FrameXMLUtil/AuraUtil.lua). The engine ASSERTS
+-- AuraUtil.IsValidFilterString, so an invented token is a hard error, not an
+-- empty row.
+
+local AurasAddon = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras")
+local Filters = {}
+AurasAddon.Filters = Filters
+
+-- kind -> the base filter. Never user-set.
+local BASE_FILTER = {
+    buff = "HELPFUL",
+    debuff = "HARMFUL",
+}
+
+-- `candidates` on a preset are merged with the row's own candidate settings.
+-- classImportant is Blizzard's nameplate rule (Blizzard_NamePlateAuras.lua,
+-- AddAura): only the spells Blizzard flags `nameplateShowPersonal` for the
+-- player's class, which drops the minor procs and secondary debuffs "Cast by
+-- me" lets through. Not an identity filter, so it works on any unit.
+--
+-- `owner` says whose auras the token already selects. "Grey out auras not
+-- cast by me" splits a row into mine and the others, which only means
+-- something when the preset has not picked a side.
+Filters.presets = {
+    all            = { order = 1, name = "Everything" },
+    classImportant = { order = 2, name = "Mine, important to my class", token = "PLAYER", owner = "mine",
+                       candidates = { nameplateShowPersonal = true } },
+    mine           = { order = 3, name = "Cast by me",     token = "PLAYER",  owner = "mine" },
+    notmine        = { order = 4, name = "Not cast by me", token = "!PLAYER", owner = "others" },
+    dispellable    = { order = 5, name = "Dispellable",    token = "DISPELLABLE" },
+    important      = { order = 6, name = "Important",      token = "IMPORTANT" },
+    crowd          = { order = 7, name = "Crowd control",  token = "CROWD_CONTROL" },
+}
+
+-- `method` is a key of the engine's AuraContainerSortMethod. "Default" maps
+-- to ExpirationOnly, not to the engine's Default: that is what the HuD rows
+-- showed, because oUF fills in ExpirationOnly where a group names no sort
+-- (addon-references/oUF/elements/auras.lua:250).
+Filters.sortMethods = {
+    default    = { order = 1, name = "Default",        method = "ExpirationOnly" },
+    expiration = { order = 2, name = "Time remaining", method = "Expiration" },
+    name       = { order = 3, name = "Name",           method = "Name" },
+}
+
+--- The base filter of a row kind.
+-- @param kind "buff" or "debuff"
+-- @return "HELPFUL" or "HARMFUL"
+function Filters.GetBaseFilter(kind)
+    return BASE_FILTER[kind] or BASE_FILTER.buff
+end
+
+--- Resolve a row's settings into engine arguments.
+-- @param kind      "buff" or "debuff"
+-- @param settings  the row's settings table (may be nil or partly filled)
+-- @return a new table:
+--   filter         filter string of the row's main aura group
+--   othersFilter   filter string of the greyed "not cast by me" group, or nil
+--                  when the row does not grey (greyOthers off, or the preset
+--                  already picks mine or the others)
+--   candidates     candidate filter table, or nil. A fresh table on every
+--                  call: the engine copies what it is given, and a preset's
+--                  own table must never pick up a row's cut-off.
+--   sortMethod, sortDirection   engine enum values, or nil when the engine's
+--                  enums are missing
+function Filters.Resolve(kind, settings)
+    settings = settings or {}
+    local base = Filters.GetBaseFilter(kind)
+    local preset = Filters.presets[settings.filterPreset or "all"] or Filters.presets.all
+
+    local resolved = {}
+    local token = preset.token and ("|" .. preset.token) or ""
+    if settings.greyOthers and not preset.owner then
+        resolved.filter = base .. token .. "|PLAYER"
+        resolved.othersFilter = base .. token .. "|!PLAYER"
+    else
+        resolved.filter = base .. token
+    end
+
+    local candidates
+    if preset.candidates then
+        candidates = {}
+        for key, value in _G.next, preset.candidates do
+            candidates[key] = value
+        end
+    end
+    -- A cut-off also drops permanent auras: the engine rejects a zero
+    -- duration whenever maxDuration is set
+    -- (Blizzard_AuraContainerUtil.lua:157-161).
+    local maxDuration = settings.maxDuration
+    if _G.type(maxDuration) == "number" and maxDuration > 0 then
+        candidates = candidates or {}
+        candidates.maxDuration = maxDuration
+    end
+    resolved.candidates = candidates
+
+    local sort = Filters.sortMethods[settings.sort or "default"] or Filters.sortMethods.default
+    local methods = _G.AuraContainerSortMethod
+    local directions = _G.AuraContainerSortDirection
+    if methods and directions then
+        resolved.sortMethod = methods[sort.method]
+        resolved.sortDirection = settings.sortReverse and directions.Reverse or directions.Normal
+    end
+
+    return resolved
+end
