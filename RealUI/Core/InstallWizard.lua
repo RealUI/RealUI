@@ -617,17 +617,6 @@ function InstallWizard:Complete()
         RealUI.SetupSystem:CompleteSetup()
     end
 
-    -- B126: land the defaults no other install-path code reliably applies, so
-    -- the new-defaults nudge eight seconds after the next login has nothing to
-    -- offer a character that just finished the wizard. Measured on a 3.4.0
-    -- profile: the bag frame sat at CENTER 139,-68 after wizard + reload,
-    -- despite Bags.lua:406 writing the correct anchor at OnInitialize.
-    if RealUI.NewDefaults then
-        -- X9 (task 9.5): account-scope items on a first-time account only.
-        local applied = RealUI.NewDefaults:ApplyInstallDefaults(isFirstTimeAccount)
-        debug("Applied install-owned defaults:", applied)
-    end
-
     debug("Installation completed")
 
     -- X9: the shared wizard choices below are written in a full run only, and
@@ -677,6 +666,22 @@ function InstallWizard:Complete()
         local display = RealUI.db.global.display
         local presetId = display and display.presetId or "standard"
         RealUI.EditModeManager:ApplyLayout(role, presetId)
+    end
+
+    -- B126: land the defaults no other install-path code reliably applies, so
+    -- the new-defaults nudge eight seconds after the next login has nothing to
+    -- offer a character that just finished the wizard. Measured on a 3.4.0
+    -- profile: the bag frame sat at CENTER 139,-68 after wizard + reload,
+    -- despite Bags.lua:406 writing the correct anchor at OnInitialize.
+    -- Review finding 5: after ApplyLayout, so an account-scope Edit Mode item
+    -- finds the RealUI layouts created and the character's one active; before
+    -- the tracker seed, so the player's stored tracker position keeps the last
+    -- word on that entry. The bar layout pass above does not see an item's bar
+    -- write; the reload that ends the wizard does.
+    if RealUI.NewDefaults then
+        -- X9 (task 9.5): account-scope items on a first-time account only.
+        local applied = RealUI.NewDefaults:ApplyInstallDefaults(isFirstTimeAccount)
+        debug("Applied install-owned defaults:", applied)
     end
 
     -- Seed the stored objective-tracker position into the freshly applied
