@@ -5,6 +5,7 @@ local _, private = ...
 
 -- RealUI --
 local RealUI = private.RealUI
+local L = RealUI.L
 local debug = RealUI.GetDebug("ActionBarStage") -- luacheck: ignore
 
 --[[ B04: "choose your action bar layout" wizard stage.
@@ -42,6 +43,10 @@ ActionBarStage.centerPositions = 2  -- shipped default: 1 center, 2 bottom
 ActionBarStage.sidePositions = 1    -- shipped default: 0 left, 2 right
 ActionBarStage.pageLayout = "bartender"
 ActionBarStage.reverseOrder = false
+
+-- X9: the three arrangement values as Show read them, so Apply can tell what
+-- the player changed.
+local seeded = {}
 
 local container          -- the frame holding everything (built lazily)
 local schematic          -- the preview box
@@ -378,7 +383,9 @@ local function Build(parent)
     intro:SetPoint("TOPLEFT", 0, 0)
     intro:SetPoint("TOPRIGHT", 0, 0)
     intro:SetJustifyH("LEFT")
-    intro:SetText("Choose how your action bars are arranged. Changeable later in HuD config > Other > Action Bars.")
+    -- X9 (layout-blueprint task 9.4): the scope, because these are profile
+    -- values every character on the profile shares.
+    intro:SetText(L["Install_ActionBarsIntro"])
 
     BuildSchematic(container)
     schematic:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, -30)
@@ -487,6 +494,9 @@ function ActionBarStage.Show(parentFrame)
     ActionBarStage.centerPositions = (settings and settings.centerPositions) or DEFAULT_CENTER
     ActionBarStage.sidePositions = (settings and settings.sidePositions) or DEFAULT_SIDE
     ActionBarStage.reverseOrder = (settings and settings.reverseCenterOrder) or DEFAULT_ORDER
+    seeded.centerPositions = ActionBarStage.centerPositions
+    seeded.sidePositions = ActionBarStage.sidePositions
+    seeded.reverseCenterOrder = ActionBarStage.reverseOrder
 
     local rab = GetRAB()
     ActionBarStage.pageLayout = (rab and rab:GetPageLayout()) or DEFAULT_PAGE
@@ -504,31 +514,53 @@ function ActionBarStage.Hide()
 end
 
 --- Write the chosen arrangement into RealUI's ActionBars module DB and
---- re-apply. Both layouts get the choice: the wizard is initial setup, and a
---- fresh character has customised neither. Per-layout tuning stays available
---- in HuD config afterwards.
+--- re-apply. Both layout keys of the active profile get a changed value; per-
+--- layout tuning stays available in HuD config afterwards.
+---
+--- X9 (layout-blueprint task 9.4): a value is written only when the player
+--- changed it on this step (it differs from what Show read), and then only
+--- into a layout key where it differs from the stored one. Next on an
+--- unchanged step writes nothing, even when the two layout keys hold
+--- different values.
 function ActionBarStage.Apply()
     local abModule = RealUI.GetModule and RealUI:GetModule("ActionBars", true)
     if not (abModule and abModule.db and abModule.db.profile) then
         debug("Apply: ActionBars module db not available")
         return false
     end
+    -- Nothing to compare with when Show did not get as far as reading the
+    -- stored values: write nothing rather than the file's defaults.
+    if seeded.centerPositions == nil then
+        debug("Apply: stage was never seeded, nothing written")
+        return false
+    end
 
+    local chosen = {
+        centerPositions = ActionBarStage.centerPositions,
+        sidePositions = ActionBarStage.sidePositions,
+        reverseCenterOrder = ActionBarStage.reverseOrder,
+    }
+    local wrote = false
     for _, layout in ipairs({1, 2}) do
         local settings = abModule.db.profile[layout]
         if settings then
-            settings.centerPositions = ActionBarStage.centerPositions
-            settings.sidePositions = ActionBarStage.sidePositions
-            settings.reverseCenterOrder = ActionBarStage.reverseOrder
+            for key, value in next, chosen do
+                if value ~= seeded[key] and settings[key] ~= value then
+                    settings[key] = value
+                    wrote = true
+                end
+            end
         end
     end
 
     -- Same refresh pair the config sliders use (ConfigBar center/side setters).
-    if abModule.ApplyABSettings then
-        _G.pcall(abModule.ApplyABSettings, abModule)
-    end
-    if RealUI.UpdatePositioners then
-        _G.pcall(RealUI.UpdatePositioners, RealUI)
+    if wrote then
+        if abModule.ApplyABSettings then
+            _G.pcall(abModule.ApplyABSettings, abModule)
+        end
+        if RealUI.UpdatePositioners then
+            _G.pcall(RealUI.UpdatePositioners, RealUI)
+        end
     end
 
     -- B151: only on a real change. Switching re-points every bar's slots, so
