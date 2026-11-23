@@ -107,6 +107,19 @@ RealUI.defaultPositions = {
     }
 }
 
+--- An account default for a layout choice (layout-blueprint 5.4):
+--- `db.global.layoutDefaults[key]`, written by the setup wizard (`group`:
+--- "bars" or "side"; `boss`, group 6). The table has no AceDB default and is
+--- read as empty when absent; the caller checks the value and falls back to
+--- its shipped default.
+function RealUI:GetLayoutDefault(key)
+    local global = self.db and self.db.global
+    local defaults = global and global.layoutDefaults
+    if type(defaults) == "table" then
+        return defaults[key]
+    end
+end
+
 -- Profile to Layout Mapping
 private.profileToLayout = {
     ["RealUI"] = 1,
