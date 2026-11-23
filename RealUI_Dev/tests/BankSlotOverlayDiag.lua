@@ -82,7 +82,8 @@ function ns.commands:bankdiag()
             tostring(icon:IsShown()), tostring(icon:IsVisible()), icon:GetAlpha()))
     end
 
-    if slot._auroraIconBorder then
+    local Skin = _G.Aurora and _G.Aurora.Skin
+    if Skin and Skin.GetItemButtonBorder and Skin.GetItemButtonBorder(slot) then
         local ok, r, g, b, a = pcall(slot.GetBackdropColor, slot)
         if ok and r then
             _G.print(("  backdropColor: %.2f, %.2f, %.2f, %.2f"):format(r, g, b, a or 1))
