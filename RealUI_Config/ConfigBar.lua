@@ -35,6 +35,12 @@ local ANCHOR_TO_VALUES = {
 }
 local ANCHOR_TO_ORDER = { "screen", "player", "target", "focus" }
 
+-- Where the aura rows of the HuD unit frames are set since 4.3.0 (spec
+-- aura-setup-review, task 4.6). The Advanced page has a stub that explains
+-- the case where RealUI_Auras is off.
+local AURAS_NOTE = "Buffs and debuffs on this frame are set on the Auras page:"
+    .. " the Auras button on this bar, or Auras in the advanced options."
+
 -- Safe position accessor: returns the positions table for the current layout,
 -- or nil if unavailable.
 local function safePositions()
@@ -1410,82 +1416,6 @@ do -- UnitFrames
             order = 50,
         }
     end
-    --[[ B112: filter/sort controls for one aura group.
-
-         Built by a factory rather than written out per group — there are three
-         groups already (player buffs, target buffs, target debuffs) and the
-         focus/ToT frames are next, so hand-copying four option blocks each is
-         how they drift apart.
-
-         These four are LIVE: RefreshAuraElement re-applies filter, candidate
-         filters and sort on the running container. The size slider sitting a
-         few rows above is not, so the descriptions say which is which — the
-         inconsistency is real and confuses people who assume one reload rule.
-
-         `getGroup` is a closure, not a resolved table: AceDB hands out a new
-         profile table on every profile switch, so a captured reference would
-         write into the old profile after a spec swap (the B103 shape). ]]
-    local function AddAuraFilterOptions(unit, getGroup, isEnabled, baseOrder, label, refreshEvent)
-        local function refresh()
-            UnitFrames:RefreshUnits(refreshEvent)
-        end
-        local function values(source)
-            local out = {}
-            for key, def in next, source do out[key] = def.name end
-            return out
-        end
-        local function sorting(source)
-            local keys = {}
-            for key in next, source do keys[#keys + 1] = key end
-            table.sort(keys, function(a, b) return source[a].order < source[b].order end)
-            return keys
-        end
-
-        unit.args[label .. "FilterPreset"] = {
-            name = "Show",
-            desc = "Which " .. label .. " appear. \"Mine, important to my class\" keeps the spells"
-                .. " Blizzard marks as worth tracking for your class and drops minor procs."
-                .. " Applies immediately — no reload needed.",
-            type = "select",
-            values = function() return values(UnitFrames.auraFilterPresets) end,
-            sorting = function() return sorting(UnitFrames.auraFilterPresets) end,
-            order = baseOrder,
-            disabled = function() return not isEnabled() end,
-            get = function() return getGroup().filterPreset or "all" end,
-            set = function(_, val) getGroup().filterPreset = val; refresh() end,
-        }
-        unit.args[label .. "Sort"] = {
-            name = "Sort by",
-            desc = "Order the icons are laid out in. Applies immediately.",
-            type = "select",
-            values = function() return values(UnitFrames.auraSortMethods) end,
-            sorting = function() return sorting(UnitFrames.auraSortMethods) end,
-            order = baseOrder + 1,
-            disabled = function() return not isEnabled() end,
-            get = function() return getGroup().sort or "default" end,
-            set = function(_, val) getGroup().sort = val; refresh() end,
-        }
-        unit.args[label .. "SortReverse"] = {
-            name = "Reverse order",
-            type = "toggle",
-            order = baseOrder + 2,
-            disabled = function() return not isEnabled() or (getGroup().sort or "default") == "default" end,
-            get = function() return getGroup().sortReverse and true or false end,
-            set = function(_, val) getGroup().sortReverse = val; refresh() end,
-        }
-        unit.args[label .. "MaxDuration"] = {
-            name = "Hide longer than",
-            desc = "Seconds. 0 shows everything. Any other value also hides permanent auras,"
-                .. " which is usually the point — it leaves only what is actually ticking.",
-            type = "range",
-            min = 0, max = 600, step = 5,
-            order = baseOrder + 3,
-            disabled = function() return not isEnabled() end,
-            get = function() return getGroup().maxDuration or 0 end,
-            set = function(_, val) getGroup().maxDuration = val; refresh() end,
-        }
-    end
-
     --[[ B122/B123: pin a secondary frame to the primary it belongs to.
 
          Only the SECONDARY frames get this. Anchoring the player frame to the
@@ -1630,347 +1560,15 @@ do -- UnitFrames
                 end,
             }
         end
-        if unitSlug == "player" then
-            unit.args.showPlayerBuffs = {
-                name = "Show Player Buffs",
-                type = "toggle",
+        -- spec aura-setup-review, task 4.6: the buff and debuff rows on the
+        -- unit frames are RealUI_Auras' since 4.3.0, set per layout on its page.
+        if unitSlug == "player" or unitSlug == "target" then
+            unit.args.aurasNote = {
+                name = AURAS_NOTE,
+                type = "description",
+                width = "full",
                 order = 35,
-                get = function() return UnitFrames.db.profile.units.player.showPlayerBuffs end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.player.showPlayerBuffs = val
-                    UnitFrames:RefreshUnits("PlayerAuras")
-                end,
             }
-            unit.args.buffCount = {
-                name = L["UnitFrames_BuffCount"],
-                type = "range",
-                min = 0, max = 40, step = 1,
-                order = 36,
-                disabled = function() return not UnitFrames.db.profile.units.player.showPlayerBuffs end,
-                get = function() return UnitFrames.db.profile.units.player.buffCount end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.player.buffCount = val
-                    UnitFrames:RefreshUnits("PlayerAuras")
-                end,
-            }
-            unit.args.buffSize = {
-                name = L["UnitFrames_BuffSize"],
-                type = "range",
-                min = 10, max = 60, step = 1,
-                order = 37,
-                disabled = function() return not UnitFrames.db.profile.units.player.showPlayerBuffs end,
-                get = function() return UnitFrames.db.profile.units.player.buffSize end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.player.buffSize = val
-                    UnitFrames:RefreshUnits("PlayerAuras")
-                end,
-            }
-            unit.args.buffLayoutHeader = {
-                name = "Buff Layout",
-                type = "header",
-                order = 38,
-            }
-            unit.args.buffAnchor = {
-                name = L["UnitFrames_AuraLayoutBuffAnchor"],
-                desc = L["UnitFrames_AuraLayoutBuffAnchorDesc"],
-                type = "select",
-                values = function() return {
-                    BOTTOMLEFT = "Bottom Left",
-                    BOTTOMRIGHT = "Bottom Right",
-                    TOPLEFT = "Top Left",
-                    TOPRIGHT = "Top Right",
-                    LEFTTOP = "Left Top",
-                    LEFTBOTTOM = "Left Bottom",
-                    RIGHTTOP = "Right Top",
-                    RIGHTBOTTOM = "Right Bottom",
-                    LEFT = "Left",
-                    RIGHT = "Right",
-                } end,
-                order = 39,
-                disabled = function() return not UnitFrames.db.profile.units.player.showPlayerBuffs end,
-                get = function() return UnitFrames.db.profile.units.player.auraLayout.buffs.anchor end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.player.auraLayout.buffs.anchor = val
-                    UnitFrames:RefreshUnits("PlayerAurasLayout")
-                end,
-            }
-            unit.args.buffGrowthX = {
-                name = L["UnitFrames_AuraLayoutBuffGrowthX"],
-                desc = L["UnitFrames_AuraLayoutBuffGrowthXDesc"],
-                type = "select",
-                values = function() return {
-                    LEFT = "Left",
-                    RIGHT = "Right",
-                } end,
-                order = 40,
-                disabled = function() return not UnitFrames.db.profile.units.player.showPlayerBuffs end,
-                get = function() return UnitFrames.db.profile.units.player.auraLayout.buffs.growthX end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.player.auraLayout.buffs.growthX = val
-                    UnitFrames:RefreshUnits("PlayerAurasLayout")
-                end,
-            }
-            unit.args.buffGrowthY = {
-                name = L["UnitFrames_AuraLayoutBuffGrowthY"],
-                desc = L["UnitFrames_AuraLayoutBuffGrowthYDesc"],
-                type = "select",
-                values = function() return {
-                    DOWN = "Down",
-                    UP = "Up",
-                } end,
-                order = 41,
-                disabled = function() return not UnitFrames.db.profile.units.player.showPlayerBuffs end,
-                get = function() return UnitFrames.db.profile.units.player.auraLayout.buffs.growthY end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.player.auraLayout.buffs.growthY = val
-                    UnitFrames:RefreshUnits("PlayerAurasLayout")
-                end,
-            }
-            unit.args.buffMaxWidth = {
-                name = L["UnitFrames_AuraLayoutBuffMaxWidth"],
-                desc = L["UnitFrames_AuraLayoutBuffMaxWidthDesc"],
-                type = "range",
-                min = 0, max = 400, step = 5,
-                order = 42,
-                disabled = function() return not UnitFrames.db.profile.units.player.showPlayerBuffs end,
-                get = function() return UnitFrames.db.profile.units.player.auraLayout.buffs.maxWidth end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.player.auraLayout.buffs.maxWidth = val
-                    UnitFrames:RefreshUnits("PlayerAurasLayout")
-                end,
-            }
-            AddAuraFilterOptions(unit,
-                function() return UnitFrames.db.profile.units.player.auraLayout.buffs end,
-                function() return UnitFrames.db.profile.units.player.showPlayerBuffs end,
-                43, "buff", "PlayerAurasLayout")
-        end
-        if unitSlug == "target" then
-            unit.args.showTargetDebuffs = {
-                name = "Show Target Debuffs",
-                type = "toggle",
-                order = 35,
-                get = function() return UnitFrames.db.profile.units.target.showTargetDebuffs end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.showTargetDebuffs = val
-                    UnitFrames:RefreshUnits("TargetAuras")
-                end,
-            }
-            unit.args.debuffCount = {
-                name = L["UnitFrames_DebuffCount"],
-                type = "range",
-                min = 0, max = 40, step = 1,
-                order = 36,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetDebuffs end,
-                get = function() return UnitFrames.db.profile.units.target.debuffCount end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.debuffCount = val
-                    UnitFrames:RefreshUnits("TargetAuras")
-                end,
-            }
-            unit.args.debuffSize = {
-                name = L["UnitFrames_DebuffSize"],
-                type = "range",
-                min = 10, max = 60, step = 1,
-                order = 37,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetDebuffs end,
-                get = function() return UnitFrames.db.profile.units.target.debuffSize end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.debuffSize = val
-                    UnitFrames:RefreshUnits("TargetAuras")
-                end,
-            }
-            unit.args.showTargetBuffs = {
-                name = "Show Target Buffs",
-                type = "toggle",
-                order = 38,
-                get = function() return UnitFrames.db.profile.units.target.showTargetBuffs end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.showTargetBuffs = val
-                    UnitFrames:RefreshUnits("TargetAuras")
-                end,
-            }
-            unit.args.buffCount = {
-                name = L["UnitFrames_BuffCount"],
-                type = "range",
-                min = 0, max = 40, step = 1,
-                order = 39,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetBuffs end,
-                get = function() return UnitFrames.db.profile.units.target.buffCount end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.buffCount = val
-                    UnitFrames:RefreshUnits("TargetAuras")
-                end,
-            }
-            unit.args.buffSize = {
-                name = L["UnitFrames_BuffSize"],
-                type = "range",
-                min = 10, max = 60, step = 1,
-                order = 40,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetBuffs end,
-                get = function() return UnitFrames.db.profile.units.target.buffSize end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.buffSize = val
-                    UnitFrames:RefreshUnits("TargetAuras")
-                end,
-            }
-            -- Debuff Layout Options
-            unit.args.debuffLayoutHeader = {
-                name = "Debuff Layout",
-                type = "header",
-                order = 41,
-            }
-            unit.args.debuffAnchor = {
-                name = L["UnitFrames_AuraLayoutDebuffAnchor"],
-                desc = L["UnitFrames_AuraLayoutDebuffAnchorDesc"],
-                type = "select",
-                values = function() return {
-                    BOTTOMLEFT = "Bottom Left",
-                    BOTTOMRIGHT = "Bottom Right",
-                    TOPLEFT = "Top Left",
-                    TOPRIGHT = "Top Right",
-                    LEFTTOP = "Left Top",
-                    LEFTBOTTOM = "Left Bottom",
-                    RIGHTTOP = "Right Top",
-                    RIGHTBOTTOM = "Right Bottom",
-                    LEFT = "Left",
-                    RIGHT = "Right",
-                } end,
-                order = 42,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetDebuffs end,
-                get = function() return UnitFrames.db.profile.units.target.auraLayout.debuffs.anchor end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.auraLayout.debuffs.anchor = val
-                    UnitFrames:RefreshUnits("TargetAurasLayout")
-                end,
-            }
-            unit.args.debuffGrowthX = {
-                name = L["UnitFrames_AuraLayoutDebuffGrowthX"],
-                desc = L["UnitFrames_AuraLayoutDebuffGrowthXDesc"],
-                type = "select",
-                values = function() return {
-                    LEFT = "Left",
-                    RIGHT = "Right",
-                } end,
-                order = 43,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetDebuffs end,
-                get = function() return UnitFrames.db.profile.units.target.auraLayout.debuffs.growthX end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.auraLayout.debuffs.growthX = val
-                    UnitFrames:RefreshUnits("TargetAurasLayout")
-                end,
-            }
-            unit.args.debuffGrowthY = {
-                name = L["UnitFrames_AuraLayoutDebuffGrowthY"],
-                desc = L["UnitFrames_AuraLayoutDebuffGrowthYDesc"],
-                type = "select",
-                values = function() return {
-                    DOWN = "Down",
-                    UP = "Up",
-                } end,
-                order = 44,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetDebuffs end,
-                get = function() return UnitFrames.db.profile.units.target.auraLayout.debuffs.growthY end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.auraLayout.debuffs.growthY = val
-                    UnitFrames:RefreshUnits("TargetAurasLayout")
-                end,
-            }
-            unit.args.debuffMaxWidth = {
-                name = L["UnitFrames_AuraLayoutDebuffMaxWidth"],
-                desc = L["UnitFrames_AuraLayoutDebuffMaxWidthDesc"],
-                type = "range",
-                min = 0, max = 400, step = 5,
-                order = 45,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetDebuffs end,
-                get = function() return UnitFrames.db.profile.units.target.auraLayout.debuffs.maxWidth end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.auraLayout.debuffs.maxWidth = val
-                    UnitFrames:RefreshUnits("TargetAurasLayout")
-                end,
-            }
-            -- Buff Layout Options
-            unit.args.buffLayoutHeader = {
-                name = "Buff Layout",
-                type = "header",
-                order = 46,
-            }
-            unit.args.buffAnchor = {
-                name = L["UnitFrames_AuraLayoutBuffAnchor"],
-                desc = L["UnitFrames_AuraLayoutBuffAnchorDesc"],
-                type = "select",
-                values = function() return {
-                    BOTTOMLEFT = "Bottom Left",
-                    BOTTOMRIGHT = "Bottom Right",
-                    TOPLEFT = "Top Left",
-                    TOPRIGHT = "Top Right",
-                    LEFTTOP = "Left Top",
-                    LEFTBOTTOM = "Left Bottom",
-                    RIGHTTOP = "Right Top",
-                    RIGHTBOTTOM = "Right Bottom",
-                    LEFT = "Left",
-                    RIGHT = "Right",
-                } end,
-                order = 47,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetBuffs end,
-                get = function() return UnitFrames.db.profile.units.target.auraLayout.buffs.anchor end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.auraLayout.buffs.anchor = val
-                    UnitFrames:RefreshUnits("TargetAurasLayout")
-                end,
-            }
-            unit.args.buffGrowthX = {
-                name = L["UnitFrames_AuraLayoutBuffGrowthX"],
-                desc = L["UnitFrames_AuraLayoutBuffGrowthXDesc"],
-                type = "select",
-                values = function() return {
-                    LEFT = "Left",
-                    RIGHT = "Right",
-                } end,
-                order = 48,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetBuffs end,
-                get = function() return UnitFrames.db.profile.units.target.auraLayout.buffs.growthX end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.auraLayout.buffs.growthX = val
-                    UnitFrames:RefreshUnits("TargetAurasLayout")
-                end,
-            }
-            unit.args.buffGrowthY = {
-                name = L["UnitFrames_AuraLayoutBuffGrowthY"],
-                desc = L["UnitFrames_AuraLayoutBuffGrowthYDesc"],
-                type = "select",
-                values = function() return {
-                    DOWN = "Down",
-                    UP = "Up",
-                } end,
-                order = 49,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetBuffs end,
-                get = function() return UnitFrames.db.profile.units.target.auraLayout.buffs.growthY end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.auraLayout.buffs.growthY = val
-                    UnitFrames:RefreshUnits("TargetAurasLayout")
-                end,
-            }
-            unit.args.buffMaxWidth = {
-                name = L["UnitFrames_AuraLayoutBuffMaxWidth"],
-                desc = L["UnitFrames_AuraLayoutBuffMaxWidthDesc"],
-                type = "range",
-                min = 0, max = 400, step = 5,
-                order = 50,
-                disabled = function() return not UnitFrames.db.profile.units.target.showTargetBuffs end,
-                get = function() return UnitFrames.db.profile.units.target.auraLayout.buffs.maxWidth end,
-                set = function(_, val)
-                    UnitFrames.db.profile.units.target.auraLayout.buffs.maxWidth = val
-                    UnitFrames:RefreshUnits("TargetAurasLayout")
-                end,
-            }
-            AddAuraFilterOptions(unit,
-                function() return UnitFrames.db.profile.units.target.auraLayout.debuffs end,
-                function() return UnitFrames.db.profile.units.target.showTargetDebuffs end,
-                51, "debuff", "TargetAurasLayout")
-            AddAuraFilterOptions(unit,
-                function() return UnitFrames.db.profile.units.target.auraLayout.buffs end,
-                function() return UnitFrames.db.profile.units.target.showTargetBuffs end,
-                55, "buff", "TargetAurasLayout")
         end
         -- The anchor-width slider drives the shared UFHorizontal position key
         -- (the gap between the player and target frames), so it only belongs
@@ -2109,83 +1707,13 @@ do -- UnitFrames
                         UnitFrames:RefreshUnits("BossAltPower")
                     end,
                 }
-                args.showBossDebuffs = {
-                    name = "Show Boss Debuffs",
-                    type = "toggle",
+                -- spec aura-setup-review, task 4.6: the boss rows are RealUI_Auras'.
+                args.aurasNote = {
+                    name = AURAS_NOTE,
+                    type = "description",
+                    width = "full",
                     order = 10,
-                    get = function() return UnitFrames.db.profile.boss.showBossDebuffs end,
-                    set = function(_, val)
-                        UnitFrames.db.profile.boss.showBossDebuffs = val
-                        UnitFrames:RefreshUnits("BossAuras")
-                    end,
                 }
-                args.debuffCount = {
-                    name = L["UnitFrames_DebuffCount"],
-                    type = "range",
-                    min = 0, max = 40, step = 1,
-                    order = 11,
-                    disabled = function() return not UnitFrames.db.profile.boss.showBossDebuffs end,
-                    get = function() return UnitFrames.db.profile.boss.debuffCount end,
-                    set = function(_, val)
-                        UnitFrames.db.profile.boss.debuffCount = val
-                        UnitFrames:RefreshUnits("BossAuras")
-                    end,
-                }
-                args.debuffSize = {
-                    name = L["UnitFrames_DebuffSize"],
-                    type = "range",
-                    min = 10, max = 60, step = 1,
-                    order = 12,
-                    disabled = function() return not UnitFrames.db.profile.boss.showBossDebuffs end,
-                    get = function() return UnitFrames.db.profile.boss.debuffSize end,
-                    set = function(_, val)
-                        UnitFrames.db.profile.boss.debuffSize = val
-                        UnitFrames:RefreshUnits("BossAuras")
-                    end,
-                }
-                args.showBossBuffs = {
-                    name = "Show Boss Buffs",
-                    type = "toggle",
-                    order = 20,
-                    get = function() return UnitFrames.db.profile.boss.showBossBuffs end,
-                    set = function(_, val)
-                        UnitFrames.db.profile.boss.showBossBuffs = val
-                        UnitFrames:RefreshUnits("BossAuras")
-                    end,
-                }
-                args.buffCount = {
-                    name = L["UnitFrames_BuffCount"],
-                    type = "range",
-                    min = 0, max = 40, step = 1,
-                    order = 21,
-                    disabled = function() return not UnitFrames.db.profile.boss.showBossBuffs end,
-                    get = function() return UnitFrames.db.profile.boss.buffCount end,
-                    set = function(_, val)
-                        UnitFrames.db.profile.boss.buffCount = val
-                        UnitFrames:RefreshUnits("BossAuras")
-                    end,
-                }
-                args.buffSize = {
-                    name = L["UnitFrames_BuffSize"],
-                    type = "range",
-                    min = 10, max = 60, step = 1,
-                    order = 22,
-                    disabled = function() return not UnitFrames.db.profile.boss.showBossBuffs end,
-                    get = function() return UnitFrames.db.profile.boss.buffSize end,
-                    set = function(_, val)
-                        UnitFrames.db.profile.boss.buffSize = val
-                        UnitFrames:RefreshUnits("BossAuras")
-                    end,
-                }
-                -- B56: the same filter presets as the target frame
-                AddAuraFilterOptions({args = args},
-                    function() return UnitFrames.db.profile.boss.auraLayout.debuffs end,
-                    function() return UnitFrames.db.profile.boss.showBossDebuffs end,
-                    13, "debuff", "BossAuras")
-                AddAuraFilterOptions({args = args},
-                    function() return UnitFrames.db.profile.boss.auraLayout.buffs end,
-                    function() return UnitFrames.db.profile.boss.showBossBuffs end,
-                    23, "buff", "BossAuras")
                 args.showCastbar = {
                     name = "Show Cast Bars",
                     desc = "A cast bar under each boss frame. Tinted dark red while the cast cannot be interrupted.",
@@ -2370,6 +1898,19 @@ do -- CastBars
             nameplateOpts.icon = "crosshairs"
             nameplateOpts.order = 5 -- must be unique and contiguous; drives the HuD bar button slot
             optArgs.nameplates = nameplateOpts
+        end
+    end
+    do -- Auras (RealUI_Auras standalone addon; spec aura-setup-review, task 4.5, AS-D14 a)
+        -- A fresh table per call, so the Advanced page's copy keeps its own order.
+        local Auras = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras", true)
+        if Auras and Auras.GetConfigOptions then
+            local aurasOpts = Auras:GetConfigOptions()
+            aurasOpts.icon = "magic"
+            -- The slot after Nameplates, or its slot when RealUI_Nameplates is
+            -- not loaded: the bar's button orders must be unique and contiguous
+            -- (InitializeOptions inserts each button at order + 2).
+            aurasOpts.order = optArgs.nameplates and 6 or 5
+            optArgs.auras = aurasOpts
         end
     end
     optArgs.castbars = {
