@@ -349,8 +349,8 @@ end
 -- Test 5: Working config options preservation
 -- Validates: Requirements 3.8
 --
--- Class color bars, class color names, focus click modifier, boss/arena
--- aura counts, cast bar scale/position/text config options continue to
+-- Class color bars, class color names, focus click modifier, the target
+-- and boss aura rows (RealUI_Auras), cast bar scale/position/text config options continue to
 -- apply correctly.
 -- ============================================================================
 local function TestConfigOptionsPreservation()
@@ -394,56 +394,21 @@ local function TestConfigOptionsPreservation()
     end
     checkedCount = checkedCount + 1
 
-    -- 5d: Boss/arena aura counts exist and are numbers
-    if db.boss then
-        if _G.type(db.boss.buffCount) ~= "number" then
-            failures = failures + 1
-            _G.print("|cffff0000[FAIL]|r boss.buffCount is not a number")
+    -- 5d-5g: the target and boss aura rows. Since 4.3.0 they are RealUI_Auras'
+    -- (spec aura-setup-review, task 4.4): their count and icon size, for the
+    -- current layout, are numbers. Skipped when RealUI_Auras is not loaded.
+    local Auras = _G.RealUI_Auras
+    if Auras and Auras.Rows then
+        for _, rowKey in _G.ipairs({"targetDebuffs", "targetBuffs", "bossDebuffs", "bossBuffs"}) do
+            local row = Auras.Rows.GetSettings(rowKey)
+            for _, key in _G.ipairs({"count", "size"}) do
+                if _G.type(row and row[key]) ~= "number" then
+                    failures = failures + 1
+                    _G.print(("|cffff0000[FAIL]|r RealUI_Auras row %s.%s is not a number"):format(rowKey, key))
+                end
+                checkedCount = checkedCount + 1
+            end
         end
-        if _G.type(db.boss.debuffCount) ~= "number" then
-            failures = failures + 1
-            _G.print("|cffff0000[FAIL]|r boss.debuffCount is not a number")
-        end
-        checkedCount = checkedCount + 2
-    end
-
-    -- 5e: Boss/arena aura sizes exist and are numbers
-    if db.boss then
-        if _G.type(db.boss.buffSize) ~= "number" then
-            failures = failures + 1
-            _G.print("|cffff0000[FAIL]|r boss.buffSize is not a number")
-        end
-        if _G.type(db.boss.debuffSize) ~= "number" then
-            failures = failures + 1
-            _G.print("|cffff0000[FAIL]|r boss.debuffSize is not a number")
-        end
-        checkedCount = checkedCount + 2
-    end
-
-    -- 5f: Target aura counts
-    if db.units and db.units.target then
-        if _G.type(db.units.target.debuffCount) ~= "number" then
-            failures = failures + 1
-            _G.print("|cffff0000[FAIL]|r units.target.debuffCount is not a number")
-        end
-        if _G.type(db.units.target.buffCount) ~= "number" then
-            failures = failures + 1
-            _G.print("|cffff0000[FAIL]|r units.target.buffCount is not a number")
-        end
-        checkedCount = checkedCount + 2
-    end
-
-    -- 5g: Target aura sizes
-    if db.units and db.units.target then
-        if _G.type(db.units.target.debuffSize) ~= "number" then
-            failures = failures + 1
-            _G.print("|cffff0000[FAIL]|r units.target.debuffSize is not a number")
-        end
-        if _G.type(db.units.target.buffSize) ~= "number" then
-            failures = failures + 1
-            _G.print("|cffff0000[FAIL]|r units.target.buffSize is not a number")
-        end
-        checkedCount = checkedCount + 2
     end
 
     -- 5h: Cast bar config exists
