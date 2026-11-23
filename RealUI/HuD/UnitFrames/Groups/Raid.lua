@@ -8,32 +8,66 @@ local RealUI = private.RealUI
 local UnitFrames = RealUI:GetModule("UnitFrames")
 local FramePoint = RealUI:GetModule("FramePoint")
 
--- Default anchor per layout (1 = DPS/Tank, 2 = Healing), mirroring the presets
--- in Modules/GridLayout.lua. Kept in UIParent coordinates: GridLayout scales
--- these by the effective scale because Grid2 stores UI-root-scaled values —
--- our headers are plain UIParent children, so no scaling applies here.
--- B10 reference layout, measured from Arnvid's hand placement via
--- /realdev layoutdump (2026-08-22): left edge, first cell just above vertical
--- centre — the grid grows down/right from there, clear of chat, HuD and bars.
--- Healing keeps the centre-bottom convention pending a healer-layout session.
-local DEFAULT_POSITIONS = {
-    [1] = { point = "LEFT",   x = 25,   y = 17 },   -- DPS/Tank: left edge, mid-height
-    -- Healing: measured from Arnvid's hand-placement 2026-08-22
-    -- (/realdev layoutdump), sitting in the gap between bars 1 and 2 where a
-    -- healer's eyes already are. Replaces a never-tuned centre-bottom
-    -- placeholder that overlapped the bars.
-    [2] = { point = "BOTTOM", x = -146, y = 241 },
+--[[ The group link (spec layout-blueprint, group 5). The whole anchor chain of
+     the raid and party blocks is in this file:
+
+       RealUI_AB_LayoutBand  (RealUI_ActionBars; moved only in its own queued
+           |                  layout pass, out of combat)
+       RealUIGroupLink       covers the band, or FALLBACK_BAND when there is none
+           |                  (UpdateGroupLink)
+       mover (FramePoint)    one per anchor; the default from GROUP_DEFAULTS or
+           |                  the drag saved for the current layout
+       RealUIRaidAnchor / RealUIPartyAnchor   CENTER on the mover
+           |
+       RealUIRaid / RealUIParty   the secure headers; BOTTOM on BOTTOM when the
+                                  block is linked, TOPLEFT on TOPLEFT otherwise
+                                  (AnchorHeaders)
+
+     Every SetPoint, ClearAllPoints, SetSize, Show and Hide on a frame of the
+     chain runs through QueueSecure (FramePoint's movers through the queue they
+     were registered with). In combat the client refuses those calls without
+     an error (task 3.1), so nothing here is tried in combat: the change waits
+     for PLAYER_REGEN_ENABLED. The band moves the chain by itself; a bar layout
+     change needs no call on this side (Requirement 2.2).
+
+     Centring (LB-D2 b): the header hangs BOTTOM on the anchor's BOTTOM, and
+     the anchor's BOTTOM is 4 above the band's lower edge. The secure header
+     sizes itself to its buttons on every roster change, in combat too, so the
+     block stays centred on the band and grows up by itself. No code here
+     centres it. ]]
+
+-- The link frame. Created at load, also when Grid2 is loaded or the raid
+-- frames are off (design.md, "Error handling"), so FramePoint's "bars" anchor
+-- always resolves. Plain frame, child of UIParent, never hidden, no mouse. Its
+-- name must not start with "RealUIPositioners": FramePoint treats frames hung
+-- from a positioner as followers of the HuD sliders.
+local link = _G.CreateFrame("Frame", "RealUIGroupLink", _G.UIParent)
+
+-- The band at the shipped bar arrangement (1+2), per layout, used only when
+-- RealUI_ActionBars gives no band frame: not loaded, disabled, standing down
+-- for Bartender4, or not laid out yet (Requirement 11.3). Session A's values
+-- (tasks.md 2.10, M4, the daily preset with the Large HuD): until session B
+-- bakes M4 (task 8.2). After LB-D19 (group 14) both heights become 166.
+local FALLBACK_BAND = {
+    [1] = { bottom = 82.16, height = 133.59, width = 368 },
+    [2] = { bottom = 82.16, height = 197.10, width = 368 },
 }
 
--- B31/B10: party shares the raid REGION by design — the two headers are
--- mutually exclusive ([group:raid] hides party), so the group block stays in
--- one place as the group grows. Per-layout since 2026-08-22: healing wants the
--- block between the bars, and a shared value would have left party on the left
--- edge while raid sat centre — the same job in two different places depending
--- on group size. Each profile still remembers its own position once moved.
-local PARTY_DEFAULT_POSITIONS = {
-    [1] = { point = "LEFT",   x = 25, y = 17 },  -- DPS/Tank: matches raid
-    [2] = { point = "BOTTOM", x = -2, y = 240 }, -- Healing: measured 2026-08-22
+-- The defaults, per position choice, anchor and layout (design.md, "The
+-- defaults"). "bars": offsets from RealUIGroupLink, BOTTOM on both frames;
+-- x 0 is the band's centre (LB-D2 b), y 4 the margin under the block (LB-D19).
+-- Computed 2026-11-22, not measured; session B confirms M2 and M3 (task 8.2).
+-- "side": B10's left edge, offsets from UIParent; the Healing value is
+-- confirmed by M11.
+local GROUP_DEFAULTS = {
+    bars = {
+        raid  = { [1] = { point = "BOTTOM", x = 0, y = 4 }, [2] = { point = "BOTTOM", x = 0, y = 4 } },
+        party = { [1] = { point = "BOTTOM", x = 0, y = 4 }, [2] = { point = "BOTTOM", x = 0, y = 4 } },
+    },
+    side = {
+        raid  = { [1] = { point = "LEFT", x = 25, y = 17 }, [2] = { point = "LEFT", x = 25, y = 17 } },
+        party = { [1] = { point = "LEFT", x = 25, y = 17 }, [2] = { point = "LEFT", x = 25, y = 17 } },
+    },
 }
 
 --[[ RealUI raid/party frames (spec: realui-raidframes).
@@ -54,16 +88,111 @@ local function GetRaidDB()
     return UnitFrames.db.profile.units.raid
 end
 
--- B31: party sub-settings. Lazily initialized because the AceDB defaults table
--- lives in UnitFrames.lua (owned elsewhere); once `party = { horizontal = false,
--- framePoint = {} }` is added to the `units.raid` defaults there, this collapses
--- to a plain accessor. `horizontal` = party cells in a row instead of a column.
+-- B31: party sub-settings. `horizontal` = party cells in a row instead of a
+-- column. The party anchor's saved position is per layout since 4.3.0
+-- (GetGroupLayoutDB below).
 local function GetPartyDB()
     local rdb = GetRaidDB()
     if not rdb.party then rdb.party = {} end
     if rdb.party.horizontal == nil then rdb.party.horizontal = false end
-    if not rdb.party.framePoint then rdb.party.framePoint = {} end
     return rdb.party
+end
+
+--[[ Per-layout group data (LB-D17 a, Requirement 4.3). Inside the profile:
+     units.raid.layouts[1|2] = {
+         position = "bars" | "side" | nil,  -- the choice (written by the config, task 5.8)
+         raid  = { ... },                   -- the raid anchor's saved position (FramePoint)
+         party = { ... },                   -- the party anchor's saved position
+     }
+     The layout is RealUI.cLayout, read each time; nothing here stores one. ]]
+local function GetLayoutId()
+    return RealUI.cLayout == 2 and 2 or 1
+end
+
+-- Creates what is missing: a sparse profile is a normal state, never a reason
+-- to skip (realui-spec-swap-gotchas.md, "absent value treated as do nothing").
+local function GetGroupLayoutDB(layoutId)
+    local rdb = GetRaidDB()
+    if _G.type(rdb.layouts) ~= "table" then rdb.layouts = {} end
+    layoutId = layoutId or GetLayoutId()
+    local ldb = rdb.layouts[layoutId]
+    if _G.type(ldb) ~= "table" then
+        ldb = {}
+        rdb.layouts[layoutId] = ldb
+    end
+    if _G.type(ldb.raid) ~= "table" then ldb.raid = {} end
+    if _G.type(ldb.party) ~= "table" then ldb.party = {} end
+    return ldb
+end
+
+-- FramePoint's option paths: functions, so the table is resolved for the
+-- current layout at every read and save (FramePoint GetConfig).
+local GROUP_PATHS = {
+    raid = function() return GetGroupLayoutDB().raid end,
+    party = function() return GetGroupLayoutDB().party end,
+}
+
+-- A saved FramePoint position: any key in the table. The same test FramePoint
+-- uses to choose between a saved position and the default (PlaceFrame).
+local function HoldsPosition(saved)
+    return _G.type(saved) == "table" and _G.next(saved) ~= nil
+end
+
+--- The position choice for the current layout: the profile's own value, then
+--- the account default (`db.global.layoutDefaults.group`, written by the
+--- wizard), then "bars". An unknown value at either step counts as absent
+--- (design.md, "Error handling"); nothing reads `info.placement`, the band is
+--- valid in both bar modes.
+local VALID_POSITION = { bars = true, side = true }
+function UnitFrames:GetGroupPosition()
+    local own = GetGroupLayoutDB().position
+    if VALID_POSITION[own] then return own end
+    local account = RealUI:GetLayoutDefault("group")
+    if VALID_POSITION[account] then return account end
+    return "bars"
+end
+
+--- Move the pre-4.3.0 saved positions (`units.raid.framePoint`,
+--- `units.raid.party.framePoint`) into the per-layout tables (LB-D17 a).
+--- Decided by the data's shape, with no flag: an old key that holds a
+--- position is copied into each target layout that holds none, then cleared.
+--- Targets: "RealUI" → layout 1, "RealUI-Healing" → layout 2, any other
+--- profile → both (it starts with the one position it had, on both). Clearing
+--- the old key is what makes a second pass a no-op; keeping it would undo a
+--- later "Reset position" on the next pass. The coordinates are copied as
+--- they are, so a hand-dragged block stays exactly where it was (LB-D5).
+function UnitFrames:MoveOldGroupPositions()
+    if not self.db then return end
+    local rdb = GetRaidDB()
+    -- The root database: a namespace has no GetCurrentProfile (AceDB copies
+    -- that method onto root databases only) and always runs its parent's
+    -- profile.
+    local layoutId = private.profileToLayout[RealUI.db:GetCurrentProfile()]
+    local targets = layoutId and { layoutId } or { 1, 2 }
+
+    local party = _G.type(rdb.party) == "table" and rdb.party or nil
+    local old = {
+        raid = rdb.framePoint,
+        party = party and party.framePoint,
+    }
+    for which, saved in _G.next, old do
+        if HoldsPosition(saved) then
+            for _, target in _G.ipairs(targets) do
+                local ldb = GetGroupLayoutDB(target)
+                if not HoldsPosition(ldb[which]) then
+                    local copy = {}
+                    for key, value in _G.next, saved do copy[key] = value end
+                    ldb[which] = copy
+                end
+            end
+        end
+        -- Cleared also when empty, so the old key is gone for good.
+        if which == "raid" then
+            rdb.framePoint = nil
+        elseif party then
+            party.framePoint = nil
+        end
+    end
 end
 
 -- Secure header attributes for the two party orientations. Applied at spawn and
@@ -132,22 +261,80 @@ function UnitFrames:RestoreBlizzardGroupFrames()
     end
 end
 
---[[ Out-of-combat queue for secure header changes (spec req: combat lockdown) ]]--
+--[[ Out-of-combat queue for secure header changes (spec req: combat lockdown).
+     A list (layout-blueprint 5.3): a call made in combat waits for
+     PLAYER_REGEN_ENABLED and keeps its place behind earlier ones, so a
+     visibility change and an anchor change made in the same fight both run,
+     in the order they were asked for. Out of combat a call runs at once. ]]--
 
-local pendingApply
+local pendingApply = {}
 local regenWatcher
 local function QueueSecure(fn)
     if not _G.InCombatLockdown() then return fn() end
-    pendingApply = fn
+    pendingApply[#pendingApply + 1] = fn
     if not regenWatcher then
         regenWatcher = _G.CreateFrame("Frame")
         regenWatcher:RegisterEvent("PLAYER_REGEN_ENABLED")
         regenWatcher:SetScript("OnEvent", function()
-            local apply = pendingApply
-            pendingApply = nil
-            if apply then apply() end
+            local list = pendingApply
+            pendingApply = {}
+            -- One failing call must not drop the ones behind it (review
+            -- finding 4): each runs under the error handler, so the error is
+            -- still reported (BugSack) and the rest still run. This hides no
+            -- blocked call: a refused SetPoint raises nothing (task 3.1).
+            local handler = _G.geterrorhandler()
+            for i = 1, #list do
+                _G.xpcall(list[i], handler)
+            end
         end)
     end
+end
+UnitFrames.QueueSecure = QueueSecure
+
+--[[ The link frame ]]--
+
+local function GetBand()
+    local AB = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+    if AB and AB.GetLayoutBand then
+        -- The frame, stack or virtual; nil before the first pass, while the
+        -- addon is disabled or standing down (contract, Requirement 11.1).
+        return (AB:GetLayoutBand())
+    end
+end
+
+local linkSource -- the band frame the link covers, or false for the fallback
+local function PlaceLink(band)
+    link:ClearAllPoints()
+    if band then
+        link:SetAllPoints(band)
+    else
+        local fb = FALLBACK_BAND[GetLayoutId()] or FALLBACK_BAND[1]
+        link:SetPoint("BOTTOM", _G.UIParent, "BOTTOM", 0, fb.bottom)
+        link:SetSize(fb.width, fb.height)
+    end
+    linkSource = band or false
+end
+-- At load nothing hangs from the link yet, so this first placement is not
+-- refused in combat either (a frame is protected only through a secure frame
+-- anchored to it, task 3.1); every later one goes through the queue.
+PlaceLink(nil)
+
+--- Point the link frame at the band, or at the fallback rectangle for the
+--- current layout when RealUI_ActionBars gives no band. Called at spawn, from
+--- RefreshMod (every layout and profile switch: the fallback depends on the
+--- layout) and on REALUI_ACTIONBARS_LAYOUT_CHANGED. Once the link covers the
+--- band frame, the band carries it; a later message changes nothing here.
+function UnitFrames:UpdateGroupLink()
+    QueueSecure(function()
+        local band = GetBand()
+        if band and band == linkSource then return end
+        PlaceLink(band)
+    end)
+end
+
+function UnitFrames:REALUI_ACTIONBARS_LAYOUT_CHANGED()
+    if linkSource then return end -- already on the band frame
+    self:UpdateGroupLink()
 end
 
 --[[ Style ]]--
@@ -383,6 +570,174 @@ local function BuildInitialConfig(rdb)
 end
 
 local anchorHolder, partyAnchor
+
+--- The default for one anchor on the current layout, under the current choice:
+--- the GROUP_DEFAULTS entry, and the frame it is measured from.
+local function GetGroupDefault(which)
+    local choice = UnitFrames:GetGroupPosition()
+    local byLayout = GROUP_DEFAULTS[choice][which]
+    local default = byLayout[GetLayoutId()] or byLayout[1]
+    local relativeTo = choice == "bars" and link or _G.UIParent
+    return default, relativeTo
+end
+
+--- Does this anchor's block hang from the link (BOTTOM rule) or sit on the
+--- screen (TOPLEFT rule)? A saved position decides by its kind: a drag under
+--- the linked position carries anchorTo = "bars"; any other saved position is
+--- a screen position, including every drag saved before 4.3.0, which keeps
+--- the TOPLEFT rule and so stays exactly where it was (Requirement 4.6). With
+--- no saved position the choice decides.
+local function IsLinked(which)
+    local saved = GetGroupLayoutDB()[which]
+    if HoldsPosition(saved) then
+        return saved.anchorTo == "bars"
+    end
+    return UnitFrames:GetGroupPosition() == "bars"
+end
+
+-- The header anchor rule (design.md, decision 7; LB-D2 b).
+local function AnchorHeader(header, holder, linked)
+    header:ClearAllPoints()
+    if linked then
+        header:SetPoint("BOTTOM", holder, "BOTTOM", 0, 0)
+    else
+        header:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+    end
+end
+
+--- Bring the group anchors and headers in line with the current layout's data:
+--- each mover gets the default for the layout and choice (and goes there if it
+--- holds no saved position), and each header gets its anchor rule. Called at
+--- spawn, from RefreshMod (layout and profile switches, Requirement 3.1 to
+--- 3.3), after a drag and after a reset. The rule is applied here rather than
+--- once at spawn because the two layouts can hold different kinds of position
+--- (a pre-4.3.0 screen drag on one, the linked default on the other), and a
+--- layout switch must not leave a linked block on the TOPLEFT rule.
+function UnitFrames:UpdateGroupAnchors()
+    if not (anchorHolder and partyAnchor) then return end
+    for which, holder in _G.next, { raid = anchorHolder, party = partyAnchor } do
+        local default, relativeTo = GetGroupDefault(which)
+        -- Queued inside FramePoint (the movers were registered with QueueSecure).
+        FramePoint:SetDefaultAnchor(UnitFrames, holder, default.point, relativeTo,
+            default.point, default.x, default.y)
+    end
+    QueueSecure(function()
+        if UnitFrames.raidHeader then
+            AnchorHeader(UnitFrames.raidHeader, anchorHolder, IsLinked("raid"))
+        end
+        if UnitFrames.partyHeader then
+            AnchorHeader(UnitFrames.partyHeader, partyAnchor, IsLinked("party"))
+        end
+    end)
+    UnitFrames:LayoutGroupPreviews()
+end
+
+--- Clear the current layout's saved raid and party positions; both anchors go
+--- back to the default of the current choice (Requirement 4.7; the config's
+--- "Reset position" button, task 5.8). Applies at once out of combat, queued
+--- in combat (UpdateGroupAnchors).
+function UnitFrames:ResetGroupPositions()
+    local ldb = GetGroupLayoutDB()
+    ldb.raid = {}
+    ldb.party = {}
+    self:UpdateGroupAnchors()
+end
+
+--- Write the current layout's position choice ("bars" or "side") and apply
+--- it (task 5.8: the "Raid and party position" select). A saved drag on this
+--- layout keeps winning over the choice until it is reset (IsLinked).
+function UnitFrames:SetGroupPosition(value)
+    if not VALID_POSITION[value] then return end
+    GetGroupLayoutDB().position = value
+    self:UpdateGroupAnchors()
+end
+
+--- Does the current layout hold a dragged raid or party position?
+function UnitFrames:HasGroupDrag()
+    local ldb = GetGroupLayoutDB()
+    return HoldsPosition(ldb.raid) or HoldsPosition(ldb.party)
+end
+
+--- The band against the raid block (task 5.9, LB-D3 a). The block is a full
+--- raid column (5 rows) at the current cell size and spacing, standing the
+--- linked default's margin above the band's lower edge.
+--- @return bandHeight, neededHeight; nil when RealUI_ActionBars gives no band
+function UnitFrames:GetGroupBandFit()
+    local AB = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+    if not (AB and AB.GetLayoutBand) then return end
+    local _, info = AB:GetLayoutBand()
+    if not (info and _G.type(info.height) == "number") then return end
+    local rdb = GetRaidDB()
+    local spacing = rdb.spacing or 2
+    local rows = 5 -- unitsPerColumn of the raid header
+    local block = (rdb.size.y + spacing) * rows - spacing
+    local margin = GROUP_DEFAULTS.bars.raid[GetLayoutId()].y
+    return info.height, margin + block
+end
+
+local function IsValidNumber(value)
+    return value ~= nil and not _G.issecretvalue(value)
+end
+
+--- Save a group mover's drag (UnitFrames.lua's drag handler, 5.6; runs out of
+--- combat, through the queue). Under the linked position the drag becomes an
+--- offset from the link frame at the default's point (Requirement 4.4);
+--- under "Left side" a screen position, as before (Requirement 4.5).
+---
+--- Nothing is written before the save has valid coordinates (review finding
+--- 2): FramePoint.OnDragStop writes anchorTo, point, x and y together, also on
+--- its retry, and the anchors are re-applied only after that.
+---
+--- A drag that changes how the block hangs (TOPLEFT on a screen position,
+--- BOTTOM when linked) keeps the block where it was dropped (review finding
+--- 6): the mover stands for one corner of the block before the save and for
+--- another after it, so the save measures the block itself when it is shown
+--- (the live header, or the test mode preview).
+--- @return true when dragFrame is a group anchor's mover
+function UnitFrames:SaveGroupDrag(dragFrame)
+    local which
+    if dragFrame == self.raidMover then
+        which = "raid"
+    elseif dragFrame == self.partyMover then
+        which = "party"
+    end
+    if not which then return false end
+
+    local wasLinked = IsLinked(which)
+    local block = self:GetGroupBlockFrame(which)
+    local function Reanchor()
+        UnitFrames:UpdateGroupAnchors()
+    end
+
+    if self:GetGroupPosition() == "bars" then
+        FramePoint.OnDragStop(dragFrame, nil, {
+            anchorTo = "bars",
+            point = GetGroupDefault(which).point,
+            -- Until now the block hung by its top-left corner from the mover:
+            -- measure the block's bottom centre, where it will hang from.
+            measure = (not wasLinked) and block or nil,
+            onSaved = Reanchor,
+        })
+    else
+        dragFrame:StopMovingOrSizing()
+        if wasLinked and block then
+            -- Until now the block hung by its bottom centre: put the mover's
+            -- top-left on the block's top-left, which is what it will hang
+            -- from, before LibWindow saves the mover.
+            local left, top = block:GetLeft(), block:GetTop()
+            if IsValidNumber(left) and IsValidNumber(top) then
+                local ratio = block:GetEffectiveScale() / dragFrame:GetEffectiveScale()
+                dragFrame:ClearAllPoints()
+                dragFrame:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", left * ratio, top * ratio)
+            end
+        end
+        GetGroupLayoutDB()[which].anchorTo = nil
+        _G.LibStub("LibWindow-1.1").OnDragStop(dragFrame)
+        Reanchor()
+    end
+    return true
+end
+
 _G.tinsert(UnitFrames.units, function()
     local rdb = GetRaidDB()
     if not rdb or rdb.enabled == false then return end
@@ -393,18 +748,13 @@ _G.tinsert(UnitFrames.units, function()
         return
     end
 
-    -- B31: extend the registered AceDB defaults with the party sub-table so
-    -- every profile activated after this point (switch / new / reset) resolves
-    -- units.raid.party.framePoint BEFORE FramePoint:RefreshMod re-reads the
-    -- option path on profile-change (AceDB copies defaults into the new
-    -- profile before firing its callbacks). The proper home for this is the
-    -- defaults table in UnitFrames.lua — this is runtime-equivalent and keeps
-    -- the change local to this file; GetPartyDB() covers the active profile.
+    -- B31: extend the registered AceDB defaults with the party sub-table. A
+    -- no-op since the defaults in UnitFrames.lua carry it; kept as a guard.
     local defaults = UnitFrames.db.defaults
     local defRaid = defaults and defaults.profile and defaults.profile.units
         and defaults.profile.units.raid
     if defRaid and not defRaid.party then
-        defRaid.party = { horizontal = false, framePoint = {} }
+        defRaid.party = { horizontal = false }
     end
 
     oUF:RegisterStyle("RealUI-Raid", RaidStyle)
@@ -412,28 +762,26 @@ _G.tinsert(UnitFrames.units, function()
 
     local spacing = rdb.spacing or 2
 
-    -- Separate movable anchors per header (B31): party and raid live in
-    -- different screen regions, so sharing one anchor forced a compromise
-    -- position on both. Saved FramePoint positions are per-profile, so the
-    -- DPS and Healing layouts remember their own spots once moved; these are
-    -- only the defaults.
-    --
-    -- Raid defaults come from GridLayout.lua's presets, which the raidframes
-    -- spec names as the source of truth (req 3.2). The previous default hung
-    -- 150px below the HuD centre positioner, which put the frames on top of
-    -- the action bars on a fresh install.
-    local layout = RealUI.cLayout or 1
-    local default = DEFAULT_POSITIONS[layout] or DEFAULT_POSITIONS[1]
+    -- The saved positions of a profile from before 4.3.0 move to the
+    -- per-layout tables before FramePoint first reads them (LB-D17 a).
+    UnitFrames:MoveOldGroupPositions()
 
+    -- Separate movable anchors per header (B31), one mover each. Nothing hangs
+    -- from these two frames yet, so their first point is set directly; from
+    -- PositionFrame on, every move of the chain goes through QueueSecure.
+    -- The headers are anchored last, in UpdateGroupAnchors.
     anchorHolder = _G.CreateFrame("Frame", "RealUIRaidAnchor", _G.UIParent)
-    anchorHolder:SetSize(rdb.size.x, rdb.size.y)
-    anchorHolder:SetPoint(default.point, _G.UIParent, default.point, default.x, default.y)
-
     partyAnchor = _G.CreateFrame("Frame", "RealUIPartyAnchor", _G.UIParent)
-    partyAnchor:SetSize(rdb.size.x, rdb.size.y)
-    local partyDefault = PARTY_DEFAULT_POSITIONS[layout] or PARTY_DEFAULT_POSITIONS[1]
-    partyAnchor:SetPoint(partyDefault.point, _G.UIParent,
-        partyDefault.point, partyDefault.x, partyDefault.y)
+    for which, holder in _G.next, { raid = anchorHolder, party = partyAnchor } do
+        local default, relativeTo = GetGroupDefault(which)
+        holder:SetSize(rdb.size.x, rdb.size.y)
+        holder:SetPoint(default.point, relativeTo, default.point, default.x, default.y)
+        -- B101: FramePoint raises every mover to HIGH, so registering before
+        -- the headers no longer buries the movers under the cells.
+        FramePoint:PositionFrame(UnitFrames, holder, GROUP_PATHS[which], QueueSecure)
+    end
+    UnitFrames.raidMover = FramePoint:GetMover(UnitFrames, anchorHolder)
+    UnitFrames.partyMover = FramePoint:GetMover(UnitFrames, partyAnchor)
 
     -- oUF 14: SpawnHeader takes (name, template, ...attribute pairs) — NO
     -- visibility parameter (removed from oUF 13); visibility is driven below
@@ -448,7 +796,6 @@ _G.tinsert(UnitFrames.units, function()
         "xOffset", pXOff,
         "yOffset", pYOff,
         "oUF-initialConfigFunction", BuildInitialConfig(rdb))
-    party:SetPoint("TOPLEFT", partyAnchor, "TOPLEFT", 0, 0)
     _G.RegisterStateDriver(party, "visibility", "[group:raid] hide; [group:party] show; hide")
 
     local raid = oUF:SpawnHeader("RealUIRaid", nil,
@@ -463,19 +810,25 @@ _G.tinsert(UnitFrames.units, function()
         "columnAnchorPoint", "LEFT",
         "columnSpacing", spacing,
         "oUF-initialConfigFunction", BuildInitialConfig(rdb))
-    raid:SetPoint("TOPLEFT", anchorHolder, "TOPLEFT", 0, 0)
     _G.RegisterStateDriver(raid, "visibility", "[group:raid] show; hide")
 
     UnitFrames.partyHeader = party
     UnitFrames.raidHeader = raid
+
+    -- The link on the band (or the fallback), the movers on the defaults or
+    -- the saved positions, the headers on their rule. Queued.
+    UnitFrames:UpdateGroupLink()
+    UnitFrames:UpdateGroupAnchors()
 
     -- A secure header can reconfigure its buttons in combat but cannot create
     -- new ones, so a member joining mid-fight got no frame until combat ended.
     -- Build every button now (Grid2's ForceFramesCreation trick): a negative
     -- startingIndex makes the header lay out maxFrames buttons. Restore the
     -- shown state afterwards instead of hiding — the visibility state driver
-    -- owns it and only re-evaluates on a state change.
-    if not _G.InCombatLockdown() then
+    -- owns it and only re-evaluates on a state change. Through the queue (it
+    -- was skipped in combat): after a /reload in combat it now runs when
+    -- combat ends, behind the anchoring above.
+    QueueSecure(function()
         for _, header in _G.ipairs({ party, raid }) do
             local maxFrames = (header:GetAttribute("maxColumns") or 1)
                 * (header:GetAttribute("unitsPerColumn") or 5)
@@ -486,18 +839,7 @@ _G.tinsert(UnitFrames.units, function()
             header:SetAttribute("startingIndex", startingIndex)
             if not shown then header:Hide() end
         end
-    end
-
-    -- Register the movers AFTER the headers exist (Boss.lua order). Header
-    -- CHILDREN are created later still, which buried the movers under the
-    -- cells; FramePoint now raises every mover to HIGH itself (B101).
-    GetPartyDB()  -- ensure the party.framePoint table exists before FramePoint reads it
-    for holder, path in _G.next, {
-        [anchorHolder] = {"profile", "units", "raid", "framePoint"},
-        [partyAnchor]  = {"profile", "units", "raid", "party", "framePoint"},
-    } do
-        FramePoint:PositionFrame(UnitFrames, holder, path)
-    end
+    end)
 
     -- Hand the style token back for anything spawned later.
     oUF:SetActiveStyle("RealUI")
@@ -532,10 +874,13 @@ local function LayoutPartyTest(rdb)
     local spacing = rdb.spacing or 2
     local horizontal = GetPartyDB().horizontal
     local cellW, cellH = rdb.size.x, rdb.size.y
+    -- Sized to the cells, with no spacing after the last (review finding 5):
+    -- under the BOTTOM rule the frame's edges are what is centred and
+    -- aligned, so they must be the cells' edges, as the live header's are.
     if horizontal then
-        partyTestFrame:SetSize((cellW + spacing) * TEST_PER_GROUP, cellH)
+        partyTestFrame:SetSize((cellW + spacing) * TEST_PER_GROUP - spacing, cellH)
     else
-        partyTestFrame:SetSize(cellW, (cellH + spacing) * TEST_PER_GROUP)
+        partyTestFrame:SetSize(cellW, (cellH + spacing) * TEST_PER_GROUP - spacing)
     end
     for i, cell in _G.ipairs(partyTestCells) do
         cell:ClearAllPoints()
@@ -556,8 +901,10 @@ function UnitFrames:ToggleRaidTestMode(show)
             local spacing = rdb.spacing or 2
             local cellW, cellH = rdb.size.x, rdb.size.y
             testFrame = _G.CreateFrame("Frame", nil, _G.UIParent)
-            testFrame:SetPoint("TOPLEFT", anchorHolder, "TOPLEFT", 0, 0)
-            testFrame:SetSize((cellW + spacing) * TEST_GROUPS, (cellH + spacing) * TEST_PER_GROUP)
+            -- Sized to the cells (review finding 5), as the live header sizes
+            -- itself: 286 x 158 for four groups at the default cell.
+            testFrame:SetSize((cellW + spacing) * TEST_GROUPS - spacing,
+                (cellH + spacing) * TEST_PER_GROUP - spacing)
             -- Columns mirror the live raid header: cells stack downward, groups
             -- extend rightward (point TOP / columnAnchorPoint LEFT). In a real
             -- group the live cells simply cover preview column 1.
@@ -589,7 +936,6 @@ function UnitFrames:ToggleRaidTestMode(show)
         if partyAnchor then
             if not partyTestFrame then
                 partyTestFrame = _G.CreateFrame("Frame", nil, _G.UIParent)
-                partyTestFrame:SetPoint("TOPLEFT", partyAnchor, "TOPLEFT", 0, 0)
                 partyTestCells = {}
                 for i = 1, TEST_PER_GROUP do
                     local cell = partyTestFrame:CreateTexture(nil, "ARTWORK")
@@ -608,9 +954,40 @@ function UnitFrames:ToggleRaidTestMode(show)
             LayoutPartyTest(rdb)
             partyTestFrame:Show()
         end
+        UnitFrames:LayoutGroupPreviews()
     else
         if testFrame then testFrame:Hide() end
         if partyTestFrame then partyTestFrame:Hide() end
+    end
+end
+
+--- The block a group anchor stands for, when it is shown: the live header
+--- while it has members, else the test mode preview. nil when neither is.
+--- Used by SaveGroupDrag to keep a block where it was dropped.
+function UnitFrames:GetGroupBlockFrame(which)
+    local header = which == "raid" and self.raidHeader or self.partyHeader
+    if header and header:IsShown() then
+        local height = header:GetHeight()
+        if height and not _G.issecretvalue(height) and height > 1 then
+            return header
+        end
+    end
+    local preview = which == "raid" and testFrame or partyTestFrame
+    if preview and preview:IsShown() then
+        return preview
+    end
+end
+
+--- The previews hang from the anchors by the same rule as the headers
+--- (design.md, "The header anchor rule"), so config mode shows the block where
+--- it will be: centred on the band and growing up under the linked position.
+--- Plain frames that nothing secure hangs from, so no queue.
+function UnitFrames:LayoutGroupPreviews()
+    if testFrame and anchorHolder then
+        AnchorHeader(testFrame, anchorHolder, IsLinked("raid"))
+    end
+    if partyTestFrame and partyAnchor then
+        AnchorHeader(partyTestFrame, partyAnchor, IsLinked("party"))
     end
 end
 
