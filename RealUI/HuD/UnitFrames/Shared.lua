@@ -851,6 +851,7 @@ local function Shared(self, unit)
 
     local unitData = UnitFrames[unit]
     local unitDB = db.units[unit]
+    local isAuraHost = UnitFrames:IsAuraHost(unit)
     local sizeMod = UnitFrames.layoutSize == 1 and 0.85 or 1
 
     local width, height = round(unitDB.size.x * sizeMod), round(unitDB.size.y * sizeMod)
@@ -1010,6 +1011,15 @@ local function Shared(self, unit)
         if unitData.PostUpdate then
             unitData.PostUpdate(frame, event)
         end
+
+        -- Aura host notice (AuraHost.lua). This runs inside oUF's update on a
+        -- secure frame, in combat too, so it only sends: the frame, the
+        -- constant unit key and oUF's reason string, no unit data. Held back
+        -- until the spawn functions have run, so a frame shown during its own
+        -- Spawn is not announced before REALUI_UNITFRAMES_SPAWNED.
+        if isAuraHost and UnitFrames.auraHostsSpawned then
+            UnitFrames:SendMessage("REALUI_UNITFRAME_UPDATED", frame, unit, event)
+        end
     end
 
     -- Deferred color kick: the native StatusBar engine for secret values (player
@@ -1031,5 +1041,9 @@ function UnitFrames:InitializeLayout()
         for i = 1, #UnitFrames.units do
             UnitFrames.units[i]()
         end
+
+        -- Aura host notice (AuraHost.lua): every frame that will exist does.
+        UnitFrames.auraHostsSpawned = true
+        UnitFrames:SendMessage("REALUI_UNITFRAMES_SPAWNED")
     end)
 end
