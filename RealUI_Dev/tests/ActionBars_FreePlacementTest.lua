@@ -1,0 +1,306 @@
+-- ActionBars_FreePlacementTest.lua
+-- B239 (spec actionbars-free-placement, task 3.7): the data rules of Free
+-- bar placement in RealUI_ActionBars.
+-- Usage: /realdev abfreeplacement
+--
+-- Checks: the default mode; switching to Free seeds bars 1-5 with a copy of
+-- the five engine fields and moves no bar; a missing record and a missing
+-- field fall back to the engine's; the first options edit completes a
+-- partial record; reset (one bar, all bars, refused ids); the Scale
+-- conversion (bars 1-5 in Free, bar 6 once placed by hand, none in the HuD
+-- layout); AB:GetLayoutBand()'s info in both modes.
+--
+-- Not covered here (CHECKPOINT C's manual part): the copy action and the
+-- all-layouts bar switch, which write ANOTHER profile's saved variables.
+--
+-- It writes the ACTIVE bars profile only, and puts back what it changed when
+-- it finishes, also after an error: the mode, bars 1-5's `free` records, the
+-- scale of bars 1-6 and bar 6's position. It refuses to start in combat.
+-- Bars are re-applied while it runs (out of combat), so they may flicker.
+
+local _, ns = ... -- luacheck: ignore
+
+local EPSILON = 0.01
+
+local function GetAB()
+    local AceAddon = _G.LibStub("AceAddon-3.0", true)
+    local AB = AceAddon and AceAddon:GetAddon("RealUIActionBars", true)
+    if AB and AB:IsEnabled() and AB.SetPlacement and AB.GetGeometry then
+        return AB
+    end
+end
+
+local function DeepCopy(value)
+    if type(value) ~= "table" then return value end
+    local copy = {}
+    for k, v in _G.next, value do copy[k] = DeepCopy(v) end
+    return copy
+end
+
+local function Near(a, b)
+    return type(a) == "number" and type(b) == "number" and _G.math.abs(a - b) < EPSILON
+end
+
+--- The bar's grow-origin corner in UIParent units (the point its saved
+--- offsets anchor), from its on-screen rect.
+local function CornerOf(bar, geometry)
+    local left, bottom, width, height = bar:GetRect()
+    if not left then return nil end
+    local ratio = bar:GetEffectiveScale() / _G.UIParent:GetEffectiveScale()
+    local x = (geometry.growHorizontal == "LEFT") and (left + width) or left
+    local y = (geometry.growVertical == "UP") and bottom or (bottom + height)
+    return x * ratio, y * ratio
+end
+
+local GEOMETRY_FIELDS = { "rows", "growHorizontal", "growVertical", "flyoutDirection" }
+local POSITION_FIELDS = { "point", "x", "y" }
+
+--- Snapshot of everything the test may change, raw (no AceDB defaults).
+local function Snapshot(AB)
+    local bars = AB.dbActionBars.profile.actionbars
+    local saved = {
+        placement = _G.rawget(AB.db.profile, "placement"),
+        mode = AB:GetPlacement(),
+        free = {},
+        scale = {},
+        naga = DeepCopy(_G.rawget(bars[6], "position")),
+    }
+    for id = 1, 6 do
+        if id <= 5 then saved.free[id] = DeepCopy(_G.rawget(bars[id], "free")) end
+        saved.scale[id] = _G.rawget(bars[id], "scale")
+    end
+    return saved
+end
+
+local function PutBack(AB, saved)
+    local bars = AB.dbActionBars.profile.actionbars
+    AB.db.profile.placement = saved.placement
+    for id = 1, 6 do
+        if id <= 5 then bars[id].free = DeepCopy(saved.free[id]) end
+        bars[id].scale = saved.scale[id]
+    end
+    bars[6].position = DeepCopy(saved.naga)
+end
+
+local function Restore(AB, saved)
+    -- 1. The raw values first, so the layout pass below computes the engine
+    --    offsets for the original scales (Integration.lua divides by scale),
+    --    also after an error thrown between a scale change and its reset.
+    PutBack(AB, saved)
+    -- 2. The mode through the setter: its pass leaves the band's info in the
+    --    original mode. Switching to Free may seed records...
+    AB:SetPlacement(saved.mode)
+    -- 3. ...so put the raw values back once more, and redraw every bar.
+    PutBack(AB, saved)
+    for id = 1, 6 do AB:RefreshBar(id) end
+end
+
+local function RunChecks(AB, fail)
+    local bars = AB.dbActionBars.profile.actionbars
+    local options = AB:GetConfigOptions()
+
+    -- 1. Default mode, and the reading of a value that is not "free".
+    if AB.db.defaults.profile.placement ~= "layout" then
+        fail("default placement is %s, expected layout", _G.tostring(AB.db.defaults.profile.placement))
+    end
+    AB.db.profile.placement = nil
+    if AB:GetPlacement() ~= "layout" then fail("no stored mode does not read as layout") end
+    AB.db.profile.placement = "bogus"
+    if AB:GetPlacement() ~= "layout" then fail("an unknown mode does not read as layout") end
+    AB:SetPlacement("layout")
+    if AB:SetPlacement("bogus") ~= false then fail("SetPlacement accepted an unknown mode") end
+
+    -- 2. Switching to Free seeds bars 1-5 from the engine fields, moves no
+    --    bar, and the band reports the virtual stack.
+    -- The engine fields are read BEFORE the switch: the switch's own layout
+    -- pass may rewrite them after the seed.
+    local before, engineBefore = {}, {}
+    for id = 1, 5 do
+        bars[id].free = nil
+        engineBefore[id] = DeepCopy(bars[id])
+        local bar = AB.bars[id]
+        before[id] = bar and { bar:GetRect() }
+    end
+    local _, infoLayout = AB:GetLayoutBand()
+    AB:SetPlacement("free")
+    for id = 1, 5 do
+        local db, free, engine = bars[id], bars[id].free, engineBefore[id]
+        if type(free) ~= "table" then
+            fail("bar %d: no free record after switching to Free", id)
+        else
+            if free.position == db.position then fail("bar %d: free.position is the engine table, not a copy", id) end
+            for _, key in _G.ipairs(POSITION_FIELDS) do
+                if free.position[key] ~= engine.position[key] then
+                    fail("bar %d: seeded position.%s %s, engine %s", id, key,
+                        _G.tostring(free.position[key]), _G.tostring(engine.position[key]))
+                end
+            end
+            for _, key in _G.ipairs(GEOMETRY_FIELDS) do
+                if free[key] ~= engine[key] then
+                    fail("bar %d: seeded %s %s, engine %s", id, key, _G.tostring(free[key]), _G.tostring(engine[key]))
+                end
+            end
+            local _, userOwned = AB:GetGeometry(id)
+            if not userOwned then fail("bar %d: not user-owned in Free with a record", id) end
+        end
+        local bar = AB.bars[id]
+        if bar and before[id] and before[id][1] and db.enabled then
+            local after = { bar:GetRect() }
+            for i = 1, 4 do
+                if not Near(before[id][i], after[i]) then
+                    fail("bar %d: rect value %d moved from %s to %s on the switch to Free", id, i,
+                        _G.tostring(before[id][i]), _G.tostring(after[i]))
+                end
+            end
+        end
+    end
+    local _, infoFree = AB:GetLayoutBand()
+    if not (infoLayout and infoFree) then
+        _G.print("|cffffcc00[SKIP]|r band info: no layout band (RealUI core not loaded, or no pass yet)")
+    else
+        if infoLayout.placement ~= "layout" or infoLayout.virtual ~= false then
+            fail("band info in the HuD layout: placement=%s virtual=%s", _G.tostring(infoLayout.placement),
+                _G.tostring(infoLayout.virtual))
+        end
+        if infoFree.placement ~= "free" or infoFree.virtual ~= true then
+            fail("band info in Free: placement=%s virtual=%s", _G.tostring(infoFree.placement),
+                _G.tostring(infoFree.virtual))
+        end
+        if not (Near(infoLayout.height, infoFree.height) and Near(infoLayout.width, infoFree.width)) then
+            fail("band size differs between the modes: %s x %s, then %s x %s",
+                _G.tostring(infoLayout.width), _G.tostring(infoLayout.height),
+                _G.tostring(infoFree.width), _G.tostring(infoFree.height))
+        end
+    end
+
+    -- 3. A missing record falls back to the engine record itself.
+    bars[2].free = nil
+    local geometry, userOwned = AB:GetGeometry(2)
+    if geometry ~= bars[2] or userOwned then
+        fail("bar 2 with no record: not drawn from its engine record (userOwned=%s)", _G.tostring(userOwned))
+    end
+
+    -- 4. A missing field falls back to the engine's field of the same name.
+    bars[2].free = { position = { point = "CENTER" }, rows = 2 }
+    geometry, userOwned = AB:GetGeometry(2)
+    if not userOwned then fail("bar 2 with a partial record: not user-owned") end
+    if geometry.position.point ~= "CENTER" or geometry.rows ~= 2 then
+        fail("bar 2 partial record: its own fields not used (point=%s rows=%s)",
+            _G.tostring(geometry.position.point), _G.tostring(geometry.rows))
+    end
+    if geometry.position.x ~= bars[2].position.x or geometry.position.y ~= bars[2].position.y then
+        fail("bar 2 partial record: x/y did not fall back to the engine's")
+    end
+    for _, key in _G.ipairs({ "growHorizontal", "growVertical", "flyoutDirection" }) do
+        if geometry[key] ~= bars[2][key] then fail("bar 2 partial record: %s did not fall back", key) end
+    end
+
+    -- 4b. The first options edit completes the partial record, keeping the
+    --     fields it had, and writes no engine field.
+    local engineX = bars[2].position.x
+    options.args.bar2.args.position.args.y.set(nil, 10)
+    local free = bars[2].free
+    if free.position.y ~= 10 then fail("bar 2: the Y option did not write free.position.y") end
+    if free.position.point ~= "CENTER" or free.rows ~= 2 then fail("bar 2: the edit overwrote existing free fields") end
+    if free.position.x ~= engineX or free.growHorizontal ~= bars[2].growHorizontal
+        or free.growVertical ~= bars[2].growVertical or free.flyoutDirection ~= bars[2].flyoutDirection then
+        fail("bar 2: the edit did not complete the record from the engine fields")
+    end
+    if bars[2].position.x ~= engineX then fail("bar 2: the Y option wrote the engine position") end
+
+    -- 5. Reset: one bar, all bars, refused ids.
+    bars[3].free.position.x = bars[3].position.x + 50
+    bars[4].free.position.x = bars[4].position.x + 50
+    if not AB:ResetFreePositions(3) then fail("ResetFreePositions(3) refused") end
+    if bars[3].free.position.x ~= bars[3].position.x then fail("bar 3: reset did not restore the engine x") end
+    if bars[4].free.position.x ~= bars[4].position.x + 50 then fail("bar 4: reset of bar 3 touched bar 4") end
+    AB:ResetFreePositions()
+    for id = 1, 5 do
+        for _, key in _G.ipairs(POSITION_FIELDS) do
+            if bars[id].free.position[key] ~= bars[id].position[key] then
+                fail("bar %d: reset all left position.%s off the engine's", id, key)
+            end
+        end
+        for _, key in _G.ipairs(GEOMETRY_FIELDS) do
+            if bars[id].free[key] ~= bars[id][key] then fail("bar %d: reset all left %s off the engine's", id, key) end
+        end
+    end
+    if AB:ResetFreePositions(6) ~= false or AB:ResetFreePositions(0) ~= false then
+        fail("ResetFreePositions accepted a bar outside 1-5")
+    end
+
+    -- 6. Scale conversion. Bar 3 in Free: offsets scale by old over new and
+    --    the anchored corner stays on screen. The new scale is SMALLER, so
+    --    the Free screen clamp cannot move the bar and fake a failure.
+    local scaleSet = options.args.bar3.args.scale.set
+    local oldScale = bars[3].scale or 1
+    local newScale = (_G.math.abs(oldScale - 0.8) < EPSILON) and 0.7 or 0.8
+    local x0, y0 = bars[3].free.position.x, bars[3].free.position.y
+    local cornerX, cornerY = CornerOf(AB.bars[3], AB:GetGeometry(3))
+    scaleSet(nil, newScale)
+    if not (Near(bars[3].free.position.x, x0 * oldScale / newScale)
+        and Near(bars[3].free.position.y, y0 * oldScale / newScale)) then
+        fail("bar 3 Free: scale %.2f -> %.2f gave x,y %s,%s, expected %.2f,%.2f", oldScale, newScale,
+            _G.tostring(bars[3].free.position.x), _G.tostring(bars[3].free.position.y),
+            x0 * oldScale / newScale, y0 * oldScale / newScale)
+    end
+    if cornerX and bars[3].enabled then
+        local afterX, afterY = CornerOf(AB.bars[3], AB:GetGeometry(3))
+        if not (afterX and _G.math.abs(afterX - cornerX) < 0.5 and _G.math.abs(afterY - cornerY) < 0.5) then
+            fail("bar 3 Free: anchored corner moved from %.2f,%.2f to %s,%s", cornerX, cornerY,
+                _G.tostring(afterX), _G.tostring(afterY))
+        end
+    end
+    scaleSet(nil, oldScale)
+
+    -- Bar 6 placed by hand: its own position converts.
+    bars[6].position = { point = "BOTTOM", x = 300, y = 120, auto = false }
+    local naga = options.args.bar6.args.scale.set
+    local nagaScale = bars[6].scale or 1
+    local nagaNew = (_G.math.abs(nagaScale - 0.8) < EPSILON) and 0.7 or 0.8
+    naga(nil, nagaNew)
+    if not (Near(bars[6].position.x, 300 * nagaScale / nagaNew) and Near(bars[6].position.y, 120 * nagaScale / nagaNew)) then
+        fail("bar 6 placed by hand: scale gave x,y %s,%s", _G.tostring(bars[6].position.x), _G.tostring(bars[6].position.y))
+    end
+
+    -- HuD layout: bars 1-5 are the engine's, nothing converts.
+    AB:SetPlacement("layout")
+    local freeX, engX = bars[3].free.position.x, bars[3].position.x
+    scaleSet(nil, newScale)
+    if bars[3].free.position.x ~= freeX or bars[3].position.x ~= engX then
+        fail("bar 3 in the HuD layout: the Scale option converted an offset")
+    end
+    scaleSet(nil, oldScale)
+end
+
+function ns.commands:abfreeplacement()
+    if _G.InCombatLockdown() then
+        _G.print("|cffff0000[FAIL]|r abfreeplacement: refused in combat; run it out of combat.")
+        return false
+    end
+    local AB = GetAB()
+    if not AB then
+        _G.print("|cffff0000[FAIL]|r abfreeplacement: RealUI_ActionBars (with Free placement) not loaded or not enabled.")
+        return false
+    end
+
+    local failures = 0
+    local function fail(fmt, ...)
+        failures = failures + 1
+        _G.print("|cffff0000[FAIL]|r " .. fmt:format(...))
+    end
+
+    local saved = Snapshot(AB)
+    local ok, err = _G.pcall(RunChecks, AB, fail)
+    Restore(AB, saved)
+    if not ok then
+        fail("abfreeplacement stopped on an error: %s", _G.tostring(err))
+    end
+
+    if failures == 0 then
+        _G.print(("|cff00ff00[PASS]|r B239 free placement: data rules correct (mode restored: %s)"):format(AB:GetPlacement()))
+    else
+        _G.print(("|cffff0000[FAIL]|r B239 free placement: %d failures (mode restored: %s)"):format(failures, AB:GetPlacement()))
+    end
+    return failures == 0
+end
