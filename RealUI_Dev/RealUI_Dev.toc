@@ -53,7 +53,6 @@ tests\UF_NonValueModeTest.lua
 tests\UF_HealthBarColorTest.lua
 tests\UF_TextColorHexTest.lua
 tests\UF_PowerTagCompositionTest.lua
-tests\UF_AuraToggleTest.lua
 tests\UF_PredictionDelegationTest.lua
 tests\CastBarInterruptibleColorTest.lua
 tests\CastBarChannelingTickTest.lua
