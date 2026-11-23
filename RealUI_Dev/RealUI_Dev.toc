@@ -132,6 +132,7 @@ tests\ActionBars_FreePlacementTest.lua
 tests\ActionBars_KeybindWarningTest.lua
 tests\LayoutBandOutline.lua
 tests\GroupAnchorSpike.lua
+tests\GroupLink_Test.lua
 
 EditModeDump.lua
 
