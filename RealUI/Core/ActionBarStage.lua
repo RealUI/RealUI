@@ -31,7 +31,12 @@ local debug = RealUI.GetDebug("ActionBarStage") -- luacheck: ignore
 
      B240: the order of the three main bars (`reverseCenterOrder`): 1-2-3 from
      the top, or 3-2-1 with bar 1 lowest. It does change the geometry, so the
-     preview numbers its main bars. ]]--
+     preview numbers its main bars.
+
+     layout-blueprint group 10 (X6): the raid and party frames' place, an
+     ACCOUNT default (`db.global.layoutDefaults.group`, "bars" or "side"),
+     seeded from that default (GroupSeed); and one line about Bar
+     Placement (AF-D10 a, AF-D13 a). ]]--
 
 local ActionBarStage = {}
 RealUI.ActionBarStage = ActionBarStage
@@ -43,9 +48,10 @@ ActionBarStage.centerPositions = 2  -- shipped default: 1 center, 2 bottom
 ActionBarStage.sidePositions = 1    -- shipped default: 0 left, 2 right
 ActionBarStage.pageLayout = "bartender"
 ActionBarStage.reverseOrder = false
+ActionBarStage.groupPosition = nil  -- "bars" / "side"; nil while the choice is unavailable
 
--- X9: the three arrangement values as Show read them, so Apply can tell what
--- the player changed.
+-- X9: the arrangement values as Show read them, so Apply can tell what the
+-- player changed.
 local seeded = {}
 
 local container          -- the frame holding everything (built lazily)
@@ -54,7 +60,11 @@ local centerButtons = {}
 local sideButtons = {}
 local pageButtons = {}
 local orderButtons = {}
+local groupButtons = {}
 local pageRow            -- label + buttons, hidden without RealUI_ActionBars
+local groupRow           -- the raid and party choice, hidden without the group link
+local groupNote          -- under its label: the scope, or why it is unavailable
+local placementLine      -- the Bar Placement line, hidden without RealUI_ActionBars
 
 ---------------------------------------------------------------------------
 -- Constants
@@ -65,15 +75,25 @@ local HOVER_BG  = {r = 0.2, g = 0.2, b = 0.2, a = 0.9}
 
 -- The wizard's content frame is only 510x240 (InstallUI: 550x500 window,
 -- content inset TOPLEFT 20,-200 / BOTTOMRIGHT -20,60), so everything here is
--- budgeted against that: a 262px left column of single-line options (~220px
--- tall) and a 230px column beside it: the schematic (120px, from -30), the
--- bar-order buttons under it (-156 to -182), then the page-numbering row
--- (label + one row of buttons, down to ~-232).
+-- budgeted against that. The intro spans both columns (two lines, 0 to -24).
+-- Left column, 262 wide (layout-blueprint 10.1; label lines ~12 tall):
+--   "Main bars"            -30 to -42, then two rows of two  -46 to -102
+--   "Side bars"           -108 to -120, then one row of three -124 to -150
+--   "Raid and party frames" -156 to -168, its scope or reason line to -180,
+--                           then two buttons                  -184 to -210
+--   the Bar Placement line, two lines                         -214 to -238
+-- Right column, 230 wide: the schematic (120, from -30), the bar-order
+-- buttons under it (-156 to -182), then the page-numbering row (to ~-232).
+-- The wizard's own scale (1 to 1.6) is uniform, so these units hold at every
+-- scale. Two-by-two buttons are 127 wide: 9 left inset, 16 right with the
+-- default badge, so 102 for the label ("1 centre, 2 bottom" is 81 in Roboto 10).
 local LEFT_WIDTH = 262
 local OPTION_HEIGHT = 26
 local OPTION_GAP = 4
 local SIDE_OPTION_WIDTH = 82
 local SIDE_OPTION_GAP = 8
+local HALF_OPTION_WIDTH = 127   -- two buttons + SIDE_OPTION_GAP = LEFT_WIDTH
+local ROW_GAP = 6               -- between a row of buttons and the next label
 
 local SCHEMATIC_WIDTH = 230
 local SCHEMATIC_HEIGHT = 120
@@ -114,6 +134,15 @@ local ORDER_OPTIONS = {
 }
 local DEFAULT_ORDER = false
 
+-- (db.global.layoutDefaults.group) -> where the raid and party block sits
+-- (layout-blueprint 10.2; the value names of Groups/Raid.lua, GROUP_DEFAULTS)
+local GROUP_OPTIONS = {
+    {value = "bars", labelKey = "Install_GroupWithBars"},
+    {value = "side", labelKey = "Install_GroupLeftSide"},
+}
+local DEFAULT_GROUP = "bars"
+local GROUP_COLOR = {r = 0.45, g = 0.8, b = 0.45}
+
 ---------------------------------------------------------------------------
 -- Helpers
 ---------------------------------------------------------------------------
@@ -133,6 +162,53 @@ local function GetOption(list, value)
         if option.value == value then return option end
     end
     return list[1]
+end
+
+--- The raid and party choice (layout-blueprint 10.2). Returns:
+---   nil                 the build has no group link (UnitFrames lacks
+---                       GetGroupPosition): the row is not shown at all;
+---   false, reason       RealUI's group frames are not in use (Grid2 loaded,
+---                       or the raid frames or the UnitFrames module off);
+---   "bars" | "side"     the choice's seed, GroupSeed below.
+local VALID_GROUP = { bars = true, side = true }
+
+--- The value the choice starts from (owner decision LB-D23 a, 2026-11-24):
+--- the account default this step writes (`RealUI:GetLayoutDefault`, else
+--- "bars"), so the control shows what it writes. A layout with its own
+--- position (the Party / Raid tab) or a drag keeps it; those win over the
+--- account default (Groups/Raid.lua).
+local function GroupSeed()
+    local account = RealUI.GetLayoutDefault and RealUI:GetLayoutDefault("group")
+    return VALID_GROUP[account] and account or DEFAULT_GROUP
+end
+
+local function GetGroupState()
+    local UnitFrames = RealUI:GetModule("UnitFrames", true)
+    if not (UnitFrames and UnitFrames.GetGroupPosition) then
+        return nil
+    end
+    -- Review note 9: the config's test (ConfigBar.lua GroupsOff), and the
+    -- spawn's (Groups/Raid.lua), so all three agree.
+    if _G.Grid2 ~= nil or _G.C_AddOns.IsAddOnLoaded("Grid2") then
+        return false, L["Install_GroupFramesGrid2"]
+    end
+    local raid = UnitFrames.db and UnitFrames.db.profile.units and UnitFrames.db.profile.units.raid
+    if not (RealUI:GetModuleEnabled("UnitFrames") and raid and raid.enabled ~= false) then
+        return false, L["Install_GroupFramesOff"]
+    end
+    return GroupSeed()
+end
+
+--- Which Bar Placement line to show (layout-blueprint 10.3): "free", "layout",
+--- or nil without RealUI_ActionBars as the active bar addon. Review finding 4:
+--- `GetRAB` also returns the addon while it stands down for Bartender4 (its db
+--- exists from OnInitialize; the stand-down is a Disable in OnEnable), so the
+--- line asks whether it is enabled.
+local function GetBarPlacement()
+    local rab = GetRAB()
+    if rab and rab.GetPlacement and rab:IsEnabled() then
+        return rab:GetPlacement()
+    end
 end
 
 --- Notify the wizard that stage state changed (mirrors DisplayStage).
@@ -189,6 +265,28 @@ local function BuildSchematic(parent)
         number:Hide()
         schematic.numbers[i] = number
     end
+
+    -- The raid and party block (layout-blueprint 10.2): an outlined
+    -- rectangle, placed by RefreshSchematic.
+    local group = _G.CreateFrame("Frame", nil, schematic)
+    group:SetFrameLevel(schematic:GetFrameLevel() + 1)
+    local fill = group:CreateTexture(nil, "ARTWORK")
+    fill:SetAllPoints()
+    fill:SetColorTexture(GROUP_COLOR.r, GROUP_COLOR.g, GROUP_COLOR.b, 0.2)
+    local edges = {
+        {"TOPLEFT", "TOPRIGHT", nil, 1}, {"BOTTOMLEFT", "BOTTOMRIGHT", nil, 1},
+        {"TOPLEFT", "BOTTOMLEFT", 1, nil}, {"TOPRIGHT", "BOTTOMRIGHT", 1, nil},
+    }
+    for _, edge in ipairs(edges) do
+        local line = group:CreateTexture(nil, "OVERLAY")
+        line:SetColorTexture(GROUP_COLOR.r, GROUP_COLOR.g, GROUP_COLOR.b, 0.9)
+        line:SetPoint(edge[1])
+        line:SetPoint(edge[2])
+        if edge[3] then line:SetWidth(edge[3]) end
+        if edge[4] then line:SetHeight(edge[4]) end
+    end
+    group:Hide()
+    schematic.group = group
 end
 
 --- Draw the currently selected arrangement into the schematic.
@@ -282,6 +380,31 @@ local function RefreshSchematic()
 
     DrawSideColumn(side.left, "LEFT", 1)
     DrawSideColumn(side.right, "RIGHT", -1)
+
+    --[[ The raid and party block (layout-blueprint 10.2). "bars": in the band,
+         the strip the main bars leave free at bottom centre (design.md, key
+         decision 1): over the stack with 0 centre bars, between the groups
+         with 1 or 2, under the stack with 3; on the band's lower edge,
+         growing up (LB-D1 a). "side": at the left edge, mid height, right of
+         a left side bar when there is one. Offsets from the schematic's
+         CENTER, in the units the bars above use. ]]
+    local group = schematic.group
+    group:ClearAllPoints()
+    if ActionBarStage.groupPosition == "bars" then
+        local bandTop = center.top > 0 and (-8 - (center.top - 1) * (barH + gap) - barH / 2) or -5
+        local bandBottom = center.bottom > 0
+            and (-SCHEMATIC_HEIGHT / 2 + 8 + (center.bottom - 1) * (barH + gap) + barH) or -52
+        local height = _G.math.min(14, bandTop - bandBottom - 4)
+        group:SetSize(36, height)
+        group:SetPoint("BOTTOM", schematic, "CENTER", 0, bandBottom + 2)
+        group:Show()
+    elseif ActionBarStage.groupPosition == "side" then
+        group:SetSize(18, 30)
+        group:SetPoint("LEFT", schematic, "LEFT", side.left > 0 and 18 or 8, 0)
+        group:Show()
+    else
+        group:Hide()
+    end
 end
 
 ---------------------------------------------------------------------------
@@ -291,6 +414,7 @@ end
 -- Which stage field each option row edits.
 local AXIS_FIELDS = {
     center = "centerPositions", side = "sidePositions", page = "pageLayout", order = "reverseOrder",
+    group = "groupPosition",
 }
 
 local function IsSelected(btn)
@@ -298,7 +422,7 @@ local function IsSelected(btn)
 end
 
 local function RefreshHighlights()
-    for _, buttons in ipairs({centerButtons, sideButtons, pageButtons, orderButtons}) do
+    for _, buttons in ipairs({centerButtons, sideButtons, pageButtons, orderButtons, groupButtons}) do
         for _, btn in ipairs(buttons) do
             local selected = IsSelected(btn)
             btn.bg:SetColorTexture(
@@ -346,7 +470,7 @@ local function CreateOptionButton(parent, width, labelText, value, isDefault, on
     end
 
     btn:SetScript("OnEnter", function(self)
-        if not IsSelected(self) then
+        if self:IsEnabled() and not IsSelected(self) then
             self.bg:SetColorTexture(HOVER_BG.r, HOVER_BG.g, HOVER_BG.b, HOVER_BG.a)
         end
         if self.tip then
@@ -390,28 +514,31 @@ local function Build(parent)
     BuildSchematic(container)
     schematic:SetPoint("TOPRIGHT", container, "TOPRIGHT", 0, -30)
 
-    -- Main-bar options: single column down the left
+    -- Main-bar options: two by two down the left (layout-blueprint 10.1),
+    -- in reading order: 0/3 and 1/2 on the first row, 2/1 and 3/0 below.
     local centerLabel = container:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     centerLabel:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -30)
     centerLabel:SetText("Main bars")
 
     for i, option in ipairs(CENTER_OPTIONS) do
-        local btn = CreateOptionButton(container, LEFT_WIDTH,
+        local btn = CreateOptionButton(container, HALF_OPTION_WIDTH,
             ("%d centre, %d bottom"):format(option.top, option.bottom),
             option.value, option.value == DEFAULT_CENTER,
             function(value) ActionBarStage.centerPositions = value end)
         btn.axis = "center"
         if i == 1 then
             btn:SetPoint("TOPLEFT", centerLabel, "BOTTOMLEFT", 0, -4)
+        elseif i % 2 == 0 then
+            btn:SetPoint("LEFT", centerButtons[i - 1], "RIGHT", SIDE_OPTION_GAP, 0)
         else
-            btn:SetPoint("TOPLEFT", centerButtons[i - 1], "BOTTOMLEFT", 0, -OPTION_GAP)
+            btn:SetPoint("TOPLEFT", centerButtons[i - 2], "BOTTOMLEFT", 0, -OPTION_GAP)
         end
         centerButtons[i] = btn
     end
 
     -- Side-bar options: one row underneath
     local sideLabel = container:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-    sideLabel:SetPoint("TOPLEFT", centerButtons[#CENTER_OPTIONS], "BOTTOMLEFT", 0, -8)
+    sideLabel:SetPoint("TOPLEFT", centerButtons[#CENTER_OPTIONS - 1], "BOTTOMLEFT", 0, -ROW_GAP)
     sideLabel:SetText("Side bars")
 
     for i, option in ipairs(SIDE_OPTIONS) do
@@ -427,6 +554,42 @@ local function Build(parent)
         end
         sideButtons[i] = btn
     end
+
+    -- Raid and party frames (layout-blueprint 10.2): an account default, so
+    -- its own scope line, which shows the reason instead while the choice is
+    -- unavailable. The whole row hides in a build without the group link.
+    groupRow = _G.CreateFrame("Frame", nil, container)
+    groupRow:SetPoint("TOPLEFT", sideButtons[1], "BOTTOMLEFT", 0, -ROW_GAP)
+    groupRow:SetSize(LEFT_WIDTH, 54)
+
+    local groupLabel = groupRow:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    groupLabel:SetPoint("TOPLEFT", 0, 0)
+    groupLabel:SetText(L["Install_GroupFrames"])
+
+    groupNote = groupRow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    groupNote:SetPoint("TOPLEFT", groupLabel, "BOTTOMLEFT", 0, 0)
+    groupNote:SetWidth(LEFT_WIDTH)
+    groupNote:SetJustifyH("LEFT")
+
+    for i, option in ipairs(GROUP_OPTIONS) do
+        local btn = CreateOptionButton(groupRow, HALF_OPTION_WIDTH, L[option.labelKey],
+            option.value, option.value == DEFAULT_GROUP,
+            function(value) ActionBarStage.groupPosition = value end)
+        btn.axis = "group"
+        if i == 1 then
+            btn:SetPoint("TOPLEFT", groupNote, "BOTTOMLEFT", 0, -4)
+        else
+            btn:SetPoint("LEFT", groupButtons[i - 1], "RIGHT", SIDE_OPTION_GAP, 0)
+        end
+        groupButtons[i] = btn
+    end
+
+    -- Bar Placement (layout-blueprint 10.3; AF-D10 a, AF-D13 a): one line in
+    -- the same slot, its text chosen in Show. Small grey text, two lines.
+    placementLine = container:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    placementLine:SetPoint("TOPLEFT", groupButtons[1], "BOTTOMLEFT", 0, -4)
+    placementLine:SetWidth(LEFT_WIDTH)
+    placementLine:SetJustifyH("LEFT")
 
     -- B240 bar order: right under the preview, next to the numbers it
     -- changes. The button labels say what they are; no heading fits.
@@ -502,6 +665,29 @@ function ActionBarStage.Show(parentFrame)
     ActionBarStage.pageLayout = (rab and rab:GetPageLayout()) or DEFAULT_PAGE
     pageRow:SetShown(rab ~= nil)
 
+    -- Raid and party frames: start from GroupSeed (the account default); disabled with
+    -- the reason while RealUI's group frames are not in use.
+    local group, reason = GetGroupState()
+    ActionBarStage.groupPosition = group or nil
+    seeded.groupPosition = ActionBarStage.groupPosition
+    groupRow:SetShown(group ~= nil)
+    groupNote:SetText(reason or L["Install_ScopeAccount"])
+    for _, btn in ipairs(groupButtons) do
+        btn:SetEnabled(group and true or false)
+        btn:SetAlpha(group and 1 or 0.4)
+    end
+
+    -- Bar Placement: the line for the mode the bars are in now. In Free the
+    -- choices stay enabled: they move the virtual stack, and with it the
+    -- linked raid block.
+    local placement = GetBarPlacement()
+    if placement == "free" then
+        placementLine:SetText(L["ActionBars_FreeActiveNote"])
+    elseif placement then
+        placementLine:SetText(L["ActionBars_FreeHint"])
+    end
+    placementLine:SetShown(placement ~= nil)
+
     RefreshHighlights()
     RefreshSchematic()
     container:Show()
@@ -522,7 +708,34 @@ end
 --- into a layout key where it differs from the stored one. Next on an
 --- unchanged step writes nothing, even when the two layout keys hold
 --- different values.
+--- Raid and party frames (layout-blueprint 10.2): the account default, written
+--- only when the player changed the choice on this step and it differs from
+--- the stored default. The stage is shown in a full run only (X9), so a later
+--- character's automatic run never gets here.
+local function ApplyGroupChoice()
+    local group = ActionBarStage.groupPosition
+    if not (group and seeded.groupPosition and group ~= seeded.groupPosition) then
+        return
+    end
+    local global = RealUI.db and RealUI.db.global
+    if not global then return end
+    if type(global.layoutDefaults) ~= "table" then
+        global.layoutDefaults = {}
+    end
+    if global.layoutDefaults.group ~= group then
+        global.layoutDefaults.group = group
+        local UnitFrames = RealUI:GetModule("UnitFrames", true)
+        if UnitFrames and UnitFrames.UpdateGroupAnchors then
+            _G.pcall(UnitFrames.UpdateGroupAnchors, UnitFrames)
+        end
+    end
+end
+
 function ActionBarStage.Apply()
+    -- Review note 8: first, so neither early return below (the bar choices'
+    -- own preconditions) drops a group choice the player made.
+    ApplyGroupChoice()
+
     local abModule = RealUI.GetModule and RealUI:GetModule("ActionBars", true)
     if not (abModule and abModule.db and abModule.db.profile) then
         debug("Apply: ActionBars module db not available")
@@ -572,7 +785,7 @@ function ActionBarStage.Apply()
 
     debug("Applied centerPositions", ActionBarStage.centerPositions,
         "sidePositions", ActionBarStage.sidePositions, "pageLayout", ActionBarStage.pageLayout,
-        "reverseOrder", ActionBarStage.reverseOrder)
+        "reverseOrder", ActionBarStage.reverseOrder, "groupPosition", ActionBarStage.groupPosition)
     return true
 end
 
