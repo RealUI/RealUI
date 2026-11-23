@@ -143,10 +143,10 @@ local function RowBlocked(rowKey)
     if not AurasAddon:IsActive() then
         return "RealUI_Auras is not active: the HuD unit frames are off."
     end
-    if AurasAddon.rowDefs[rowKey].host == "player" and AurasAddon.db.profile.placement ~= "hud" then
+    if AurasAddon.rowDefs[rowKey].host == "player" and AurasAddon.Placement.Get() ~= "hud" then
         return "Blizzard's buff and debuff frames at the top right show your auras now."
-            .. " These rows are drawn only when your buffs and debuffs are placed around"
-            .. " the player frame."
+            .. " These rows are drawn only when \"Your buffs and debuffs\" is set to"
+            .. " \"Above the player frame\"."
     end
 end
 
@@ -166,6 +166,31 @@ function BuildUnitOptions(tab, order)
         },
     }
     if tab.key == "player" then
+        -- Task 5.5: the placement switch (Placement.lua). Applies at once out
+        -- of combat, without a reload; in combat Placement.Set refuses with a
+        -- line in chat.
+        args.placement = {
+            name = "Your buffs and debuffs",
+            desc = "Above the player frame: RealUI draws your debuffs and buffs above the player"
+                .. " frame, and Blizzard's buff and debuff frames at the top right are made"
+                .. " invisible (their icons still show a tooltip and take a right-click there)."
+                .. " Blizzard's frames: they show your auras at the top right and the two rows"
+                .. " below are not drawn. Applies to all characters, at once.",
+            type = "select",
+            values = {
+                hud = "Above the player frame",
+                corner = "Blizzard's frames at the top right",
+            },
+            sorting = { "hud", "corner" },
+            width = "double",
+            order = 1.5,
+            disabled = function() return not AurasAddon:IsActive() end,
+            get = function() return AurasAddon.Placement.Get() end,
+            set = function(_, value)
+                AurasAddon.Placement.Set(value)
+                NotifyChange()
+            end,
+        }
         args.placementNote = {
             name = function() return RowBlocked("playerDebuffs") or "" end,
             type = "description",
