@@ -114,6 +114,13 @@ private.defaults = {
         -- "blizzard" = Blizzard's Action Bars 1-6 pages. Not `layout`: that
         -- word already means the HuD geometry everywhere in this addon.
         pageLayout = "bartender",
+        -- B239 (actionbars-free-placement): who owns the geometry of bars
+        -- 1-5. "layout" = the HuD layout engine (Integration.lua), as in
+        -- every 4.x release; "free" = the user, from actionbars[id].free.
+        -- Placement.lua reads it. There is deliberately NO default for
+        -- actionbars[id].free in nsDefaults: an absent record is the signal
+        -- to fall back to the engine's fields.
+        placement = "layout",
     },
     global = {
         importedBT4 = false,
