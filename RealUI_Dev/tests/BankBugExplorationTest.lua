@@ -338,23 +338,21 @@ local function RunBankBugExplorationTest()
             if menu.GetBackdrop and menu:GetBackdrop() then
                 hasSkinning = true
             end
-            -- Also check if nameBox has been skinned (Aurora adds _auroraHighlight or similar)
+            -- Also check if nameBox has been skinned
             local nameBoxSkinned = false
             if menu.nameBox then
-                -- Aurora's Skin.InputBoxTemplate adds backdrop elements
-                if menu.nameBox._auroraBDFrame or menu.nameBox.GetBackdrop then
-                    -- Check if it actually has a backdrop set
-                    local bd = menu.nameBox.GetBackdrop and menu.nameBox:GetBackdrop()
-                    if bd then
-                        nameBoxSkinned = true
-                    end
+                -- Aurora's Skin.InputBoxTemplate gives it a backdrop
+                local bd = menu.nameBox.GetBackdrop and menu.nameBox:GetBackdrop()
+                if bd then
+                    nameBoxSkinned = true
                 end
             end
-            -- Check OK/Cancel button skinning
-            -- Aurora's Skin.UIPanelButtonTemplate -> FrameTypeButton adds
-            -- GetButtonColor method and sets backdrop directly on the button
+            -- Check OK/Cancel button skinning: Skin.GetButtonColor returns
+            -- the colours only for a button Skin.FrameTypeButton skinned
             local btnSkinned = false
-            if menu.okBtn and menu.okBtn.GetButtonColor then
+            local Skin = _G.Aurora and _G.Aurora.Skin
+            if menu.okBtn and Skin and Skin.GetButtonColor
+                and Skin.GetButtonColor(menu.okBtn) then
                 btnSkinned = true
             end
 
