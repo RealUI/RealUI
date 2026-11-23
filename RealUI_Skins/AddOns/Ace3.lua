@@ -435,7 +435,7 @@ local function SkinAceGUI()
                 arrow:SetPoint("TOPLEFT", 4, -7)
                 arrow:SetPoint("BOTTOMRIGHT", -5, 6)
                 Base.SetTexture(arrow, "arrowDown")
-                button._auroraTextures = {arrow}
+                Skin.SetButtonTextures(button, {arrow})
 
                 Base.SetBackdrop(button, Aurora.Color.button)
                 Base.SetHighlight(button)
