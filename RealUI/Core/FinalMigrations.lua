@@ -430,5 +430,110 @@ function FinalMigrations:Initialize()
     debug("Final migrations initialized")
 end
 
+--[[ 4.3.0: the HuD's aura settings, for RealUI_Auras (spec aura-setup-review,
+     task 4.3).
+
+     The aura rows on the player, target and boss frames moved from the HuD
+     (the UnitFrames namespace, per core profile) to RealUI_Auras (one profile,
+     rows per layout). This collects what the player saved in the HuD, for
+     RealUI_Auras/Migration.lua to write. RealUI_Auras loads after RealUI, so
+     it asks for the values from its own OnInitialize; nothing here writes.
+
+     Only what the player saved is in the raw tables: AceDB strips values equal
+     to the defaults when it saves, and since 4.3.0 the HuD has no aura
+     defaults that AceDB could copy back in while loaded. So a profile that
+     never changed an aura setting gives an empty table, and its rows keep
+     RealUI_Auras' defaults.
+
+     Which core profile a layout's values come from: "RealUI" for DPS/Tank (1)
+     and "RealUI-Healing" for Healing (2) (private.layoutToProfile), whichever
+     character runs the import. A custom core profile's aura settings are not
+     carried (owner decision AS-D20, 2026-11-23): the rows are account-wide,
+     and the import runs once per account. All HuD values stay in RealUIDB,
+     unread.
+
+     "Reverse order" is carried only together with a sort other than
+     "default": the HuD ignored it while the sort was Default but kept it
+     saved, and the rows apply it to every sort. ]]
+
+-- HuD key -> row setting, for the keys whose names differ. The auraLayout
+-- sub-tables use the row's names already.
+local HUD_AURA_ROWS = {
+    player = {
+        { row = "playerBuffs", show = "showPlayerBuffs", count = "buffCount", size = "buffSize", layout = "buffs" },
+    },
+    target = {
+        { row = "targetDebuffs", show = "showTargetDebuffs", count = "debuffCount", size = "debuffSize", layout = "debuffs" },
+        { row = "targetBuffs", show = "showTargetBuffs", count = "buffCount", size = "buffSize", layout = "buffs" },
+    },
+    boss = {
+        { row = "bossDebuffs", show = "showBossDebuffs", count = "debuffCount", size = "debuffSize", layout = "debuffs" },
+        { row = "bossBuffs", show = "showBossBuffs", count = "buffCount", size = "buffSize", layout = "buffs" },
+    },
+}
+local AURA_LAYOUT_KEYS = { "anchor", "growthX", "growthY", "maxWidth", "filterPreset", "sort", "sortReverse", "maxDuration" }
+-- The boss rows took their side and growth from code, never from these.
+local BOSS_SKIPPED_KEYS = { anchor = true, growthX = true, growthY = true }
+
+-- One unit's saved aura values, in the rows' shape. `unitTable` is the raw
+-- saved table (`units.player`, `units.target` or `boss`), or nil.
+local function CollectUnit(rows, unitKey, unitTable)
+    if type(unitTable) ~= "table" then return end
+    local auraLayout = type(unitTable.auraLayout) == "table" and unitTable.auraLayout or {}
+    for _, map in ipairs(HUD_AURA_ROWS[unitKey]) do
+        local values = {}
+        if unitTable[map.show] ~= nil then values.enabled = unitTable[map.show] end
+        if unitTable[map.count] ~= nil then values.count = unitTable[map.count] end
+        if unitTable[map.size] ~= nil then values.size = unitTable[map.size] end
+        local layout = auraLayout[map.layout]
+        if type(layout) == "table" then
+            for _, key in ipairs(AURA_LAYOUT_KEYS) do
+                if layout[key] ~= nil and not (unitKey == "boss" and BOSS_SKIPPED_KEYS[key]) then
+                    values[key] = layout[key]
+                end
+            end
+            -- A saved "Reverse order" did nothing under the Default sort.
+            if values.sortReverse ~= nil and (values.sort == nil or values.sort == "default") then
+                values.sortReverse = nil
+            end
+        end
+        if next(values) then
+            rows[map.row] = values
+        end
+    end
+end
+
+local function CollectProfile(profileTable)
+    local rows = {}
+    if type(profileTable) ~= "table" then return rows end
+    local units = type(profileTable.units) == "table" and profileTable.units or {}
+    CollectUnit(rows, "player", units.player)
+    CollectUnit(rows, "target", units.target)
+    CollectUnit(rows, "boss", profileTable.boss)
+    return rows
+end
+
+--- The HuD's saved aura values, one table per layout.
+-- @return {
+--     layouts = { [1] = rows, [2] = rows },   rows: rowKey -> { setting = value }
+--     sources = { [1] = profileName, [2] = profileName },
+-- }
+-- Values are as saved, not checked; RealUI_Auras checks them. Empty tables
+-- when nothing was saved, or when RealUIDB has no UnitFrames data.
+function FinalMigrations:CollectHuDAuraSettings()
+    local result = { layouts = { {}, {} }, sources = {} }
+
+    local sv = _G.RealUIDB
+    local namespace = type(sv) == "table" and type(sv.namespaces) == "table" and sv.namespaces.UnitFrames
+    local profiles = type(namespace) == "table" and type(namespace.profiles) == "table" and namespace.profiles or {}
+
+    for layoutId, profileName in ipairs(private.layoutToProfile) do
+        result.sources[layoutId] = profileName
+        result.layouts[layoutId] = CollectProfile(profiles[profileName])
+        debug("HuD aura settings from", profileName, "for layout", layoutId)
+    end
+    return result
+end
+
 -- Expose FinalMigrations to RealUI
 RealUI.FinalMigrations = FinalMigrations
