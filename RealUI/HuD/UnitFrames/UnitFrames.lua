@@ -16,35 +16,15 @@ local refreshRetryPending = false
 
 UnitFrames.units = {}
 
--- Maps position anchor to {dialog-side anchor, offsetX, offsetY}
-local auraPositionMap = {
-    TOPLEFT = {"TOPLEFT", 0, 20},
-    TOPRIGHT = {"TOPRIGHT", 0, 20},
-    BOTTOMLEFT = {"BOTTOMLEFT", 0, -20},
-    BOTTOMRIGHT = {"BOTTOMRIGHT", 0, -20},
-    LEFT = {"LEFT", -10, 0},
-    RIGHT = {"RIGHT", 10, 0},
-    LEFTTOP = {"TOPLEFT", -10, 0},
-    LEFTBOTTOM = {"BOTTOMLEFT", -10, 0},
-    RIGHTTOP = {"TOPRIGHT", 10, 0},
-    RIGHTBOTTOM = {"BOTTOMRIGHT", 10, 0},
-}
-
 function UnitFrames.GetInitialAnchor(growthX, growthY)
     return ((growthY == "DOWN") and "TOP" or "BOTTOM") .. ((growthX == "LEFT") and "RIGHT" or "LEFT")
 end
 
-function UnitFrames.SetAuraPosition(auraFrame, parent, posAnchor, initialAnchor)
-    local pos = auraPositionMap[posAnchor] or auraPositionMap.TOPLEFT
-    auraFrame:ClearAllPoints()
-    auraFrame:SetPoint(initialAnchor, parent, pos[1], pos[2], pos[3])
-end
-
--- oUF 14: aura containers are AuraContainer intrinsics built via
--- frame:CreateAurasElement() (CreateAuras before oUF 14.3) + AddGroup, replacing the old widget-based
--- Buffs/Debuffs element. One element per legacy container; positioning on
--- the parent stays the caller's job (Player/Target use SetAuraPosition,
--- Boss anchors directly).
+-- The raid and party cells' mini aura icons (Groups/Raid.lua): oUF 14 aura
+-- elements built via frame:CreateAurasElement() + AddGroup. The aura rows on
+-- the player, target, focus, target of target, boss and arena frames are
+-- RealUI_Auras' (spec aura-setup-review, task 4.1); they reach the frames
+-- through AuraHost.lua. Positioning stays the caller's job.
 -- The look of every aura button (icon crop, borders, count, time, the
 -- duration format) lives in AuraStyle.lua; this hands it the oUF widgets.
 local StyleAuraButton = RealUI.StyleAuraButton
@@ -61,103 +41,18 @@ local function AuraPostCreateButton(element, button)
         time = button.Time,
         border = button.Border,
     }, {
-        pandemic = element._ruiPandemic,
         small = element._ruiSmall,
         size = element._ruiSize,
     })
 end
 
---[[ B112: aura filtering and sorting.
-
-     The engine wants three separate things — a filter STRING, a candidate
-     filter TABLE, and a sort method + direction. Exposing those raw would be
-     several controls per group, so the DB carries one preset key plus an
-     optional duration cutoff, and this resolves them in ONE place. Nothing
-     else builds a filter string by hand; the hardcoded "HARMFUL"/"HELPFUL" at
-     the seven call sites is exactly how the groups came to be unfilterable.
-
-     Token names are the AuraUtil.AuraFilters enum (verified against
-     wow-ui-source Blizzard_FrameXMLUtil/AuraUtil.lua:270-288). This matters:
-     SetFilterString ASSERTS IsValidFilterString, so an invented token is a
-     hard error, not a silently empty row.
-
-     All three are live-mutable (SetAuraGroupFilterString /
-     SetAuraGroupCandidateFilters / SetAuraGroupSortMethod), so unlike button
-     size these take effect without a reload — see RefreshAuraElement. ]]
---
--- B163: `candidates` on a preset are merged with the group's own candidate
--- settings. classImportant is Blizzard's nameplate rule (Blizzard_NamePlate-
--- Auras.lua AddAura): only the spells Blizzard flags `nameplateShowPersonal`
--- for the player's class, which drops the minor procs and secondary debuffs
--- "Cast by me" lets through. Not an identity filter, so it works on any unit.
-UnitFrames.auraFilterPresets = {
-    all            = { order = 1, name = "Everything" },
-    classImportant = { order = 2, name = "Mine, important to my class", token = "PLAYER",
-                       candidates = { nameplateShowPersonal = true } },
-    mine           = { order = 3, name = "Cast by me",     token = "PLAYER" },
-    notmine        = { order = 4, name = "Not cast by me", token = "!PLAYER" },
-    dispellable    = { order = 5, name = "Dispellable",    token = "DISPELLABLE" },
-    important      = { order = 6, name = "Important",      token = "IMPORTANT" },
-    crowd          = { order = 7, name = "Crowd control",  token = "CROWD_CONTROL" },
-}
-
-UnitFrames.auraSortMethods = {
-    default    = { order = 1, name = "Default",        method = "Default" },
-    expiration = { order = 2, name = "Time remaining", method = "Expiration" },
-    name       = { order = 3, name = "Name",           method = "Name" },
-}
-
---- Resolve a group's stored aura settings into engine arguments.
--- @param baseFilter  "HELPFUL" or "HARMFUL" — the group's kind, never user-set
--- @param groupDB     auraLayout sub-table (may be nil or partly populated)
--- @return filterString, candidateFilters|nil, sortMethod|nil, sortDirection|nil
-function UnitFrames.ResolveAuraFilter(baseFilter, groupDB)
-    groupDB = groupDB or {}
-
-    local preset = UnitFrames.auraFilterPresets[groupDB.filterPreset or "all"]
-                or UnitFrames.auraFilterPresets.all
-    local filterString = preset.token and (baseFilter .. "|" .. preset.token) or baseFilter
-
-    -- maxDuration implicitly drops permanent auras too (auraData.duration == 0
-    -- is rejected outright — Blizzard_AuraContainerUtil.lua:159), which is
-    -- usually the actual intent behind "only show me things that are ticking".
-    -- A fresh table every time: the engine keeps the reference it is handed,
-    -- and the preset's own table must never pick up a group's maxDuration.
-    local candidates
-    if preset.candidates then
-        candidates = {}
-        for key, value in _G.next, preset.candidates do
-            candidates[key] = value
-        end
-    end
-    local maxDuration = groupDB.maxDuration
-    if maxDuration and maxDuration > 0 then
-        candidates = candidates or {}
-        candidates.maxDuration = maxDuration
-    end
-
-    local sortMethod, sortDirection
-    local sort = UnitFrames.auraSortMethods[groupDB.sort or "default"]
-    if sort and sort.method ~= "Default" then
-        local methods = _G.AuraContainerSortMethod
-        local directions = _G.AuraContainerSortDirection
-        if methods and directions then
-            sortMethod = methods[sort.method]
-            sortDirection = groupDB.sortReverse and directions.Reverse or directions.Normal
-        end
-    end
-
-    return filterString, candidates, sortMethod, sortDirection
-end
-
--- settings = {filter, count, size, spacing, growthX, growthY, maxWidth,
---             candidates, sortMethod, sortDirection (from ResolveAuraFilter),
---             cancelButton (RegisterForClicks string, e.g. "RightButtonUp" —
---             combat-legal cancel; player buffs),
+-- settings = {filter, count, size, spacing, growthX, growthY,
 --             showDebuffBorder (dispel-type coloring from colors.dispel),
---             pandemic (B193: border turns white in the pandemic window)}
+--             disableCooldown (the cells' mini icons: no swipe, no countdown)}
+-- The two callers are Groups/Raid.lua's cells. Sort is oUF's default,
+-- ExpirationOnly (addon-references/oUF/elements/auras.lua:250).
 function UnitFrames.CreateAuraElement(dialog, settings)
-    local frameWidth = (settings.maxWidth and settings.maxWidth > 0 and settings.maxWidth) or dialog:GetWidth()
+    local frameWidth = dialog:GetWidth()
     local element = dialog:CreateAurasElement({
         initialAnchor = UnitFrames.GetInitialAnchor(settings.growthX, settings.growthY),
         growthX = settings.growthX,
@@ -165,15 +60,11 @@ function UnitFrames.CreateAuraElement(dialog, settings)
         layoutLimit = frameWidth,
     })
     element.PostCreateButton = AuraPostCreateButton
-    -- B193: read by AuraPostCreateButton, which AddGroup's pre-created pool
-    -- already runs, so it is set before AddGroup below.
-    element._ruiPandemic = settings.pandemic
-    -- AS-D6 a moves the count to the top right on the HuD rows only. The raid
-    -- cells' mini icons are the only callers without a cooldown, and they keep
-    -- the count where oUF puts it (bottom right), so they look as before.
+    -- Read by AuraPostCreateButton, which AddGroup's pre-created pool already
+    -- runs, so they are set before AddGroup below. The cells' mini icons have
+    -- no cooldown and keep the count where oUF puts it (bottom right), as
+    -- before AS-D6 a; with `small` set the look ignores `size`.
     element._ruiSmall = settings.disableCooldown
-    -- AS-D19 a: the same number AddGroup sizes the buttons to (below), so the
-    -- look can pick the tiny font for icons under 24 (the boss rows' 20).
     element._ruiSize = settings.size
     -- Every aura button carries a 1px black border 1px OUTSIDE its own rect
     -- (Base.CropIcon, in AuraStyle.lua), but the flow layout
@@ -210,7 +101,6 @@ function UnitFrames.CreateAuraElement(dialog, settings)
         showDuration = true,
         durationFormat = RealUI.GetAuraDurationTextFormat(),
         durationFormatter = RealUI.GetAuraDurationFormatter(),
-        cancelButton = settings.cancelButton,
         showDebuffBorder = settings.showDebuffBorder,
         -- B19: PreserveAsset = the engine colors button.Border but never
         -- replaces its asset (see RealUI.StyleAuraButton in AuraStyle.lua).
@@ -222,70 +112,7 @@ function UnitFrames.CreateAuraElement(dialog, settings)
         disableCooldown = settings.disableCooldown,
     })
 
-    -- B112: candidate filters and sort are separate setters, not AddGroup
-    -- options. Wrapped because these are secure-environment frames — a refused
-    -- call must not take the whole element down with it.
-    if settings.candidates then
-        _G.pcall(element.SetAuraGroupCandidateFilters, element, element._ruiGroupKey, settings.candidates)
-    end
-    if settings.sortMethod then
-        _G.pcall(element.SetAuraGroupSortMethod, element, element._ruiGroupKey,
-            settings.sortMethod, settings.sortDirection)
-    end
-
     return element
-end
-
--- Runtime config refresh. Everything except button size is live-mutable on
--- the intrinsic (SetAuraGroupMaxFrameCount, the SetFlowLayout* family, and
--- the B112 filter/candidate/sort setters); size is resolved at button creation
--- and needs a /reload to change.
--- opts = {show, count, layout (auraLayout sub-table), baseFilter, defaultAnchor,
---         defaultGrowthX, defaultGrowthY}; defaultAnchor nil = caller owns
---         positioning (boss frames).
-function UnitFrames.RefreshAuraElement(element, frame, opts)
-    element:SetEnabled(opts.show and true or false)
-    if not opts.show then return end
-
-    if element._ruiGroupKey then
-        element:SetAuraGroupMaxFrameCount(element._ruiGroupKey, opts.count or 16)
-
-        -- B112: re-resolve filter/candidates/sort from the DB. Only when the
-        -- caller declares its base filter — a group that does not pass one
-        -- keeps whatever it was created with, so boss/raid callers that have
-        -- no filter settings yet are unaffected.
-        if opts.baseFilter then
-            local filterString, candidates, sortMethod, sortDirection =
-                UnitFrames.ResolveAuraFilter(opts.baseFilter, opts.layout)
-            _G.pcall(element.SetAuraGroupFilterString, element, element._ruiGroupKey, filterString)
-            -- nil clears a previously set cutoff, so this is passed unconditionally.
-            _G.pcall(element.SetAuraGroupCandidateFilters, element, element._ruiGroupKey, candidates)
-            if sortMethod then
-                _G.pcall(element.SetAuraGroupSortMethod, element, element._ruiGroupKey,
-                    sortMethod, sortDirection)
-            end
-        end
-    end
-
-    local layout = opts.layout or {}
-    local growthX = layout.growthX or opts.defaultGrowthX
-    local growthY = layout.growthY or opts.defaultGrowthY
-    local initialAnchor = UnitFrames.GetInitialAnchor(growthX, growthY)
-    element:SetFlowLayoutAnchorPoint(initialAnchor)
-    element:SetFlowLayoutGrowthDirection(growthX == "LEFT" and -1 or 1, growthY == "DOWN" and -1 or 1)
-    -- B19 note: target buffs and debuffs share the frame's top edge and grow
-    -- toward each other (debuffs TOPLEFT→right, buffs TOPRIGHT→left), so with
-    -- many of both they meet in the middle and overlap. Capping each at half the
-    -- frame width was tried 2026-08-19 and is WORSE — they wrap after ~3 icons
-    -- into a tall narrow block. The real fix is separate anchors for the two
-    -- groups, which is a layout decision, not a line-size tweak.
-    local maxWidth = layout.maxWidth
-    element:SetFlowLayoutMaximumLineSize((maxWidth and maxWidth > 0 and maxWidth) or frame:GetWidth())
-    if opts.defaultAnchor then
-        UnitFrames.SetAuraPosition(element, frame, layout.anchor or opts.defaultAnchor, initialAnchor)
-    end
-
-    element:ForceUpdate()
 end
 
 local units = {
@@ -487,48 +314,6 @@ function UnitFrames:RefreshUnits(event) --luacheck: ignore 561
                 end
             end
 
-            -- Update aura toggles/counts on target frame (oUF 14: live
-            -- intrinsic mutation via RefreshAuraElement; size needs /reload)
-            if unitKey == "target" then
-                if frame.Debuffs then
-                    UnitFrames.RefreshAuraElement(frame.Debuffs, frame, {
-                        show = db.units.target.showTargetDebuffs,
-                        count = db.units.target.debuffCount,
-                        layout = db.units.target.auraLayout and db.units.target.auraLayout.debuffs,
-                        baseFilter = "HARMFUL",
-                        defaultAnchor = "TOPLEFT",
-                        defaultGrowthX = "RIGHT",
-                        defaultGrowthY = "UP",
-                    })
-                end
-                if frame.Buffs then
-                    UnitFrames.RefreshAuraElement(frame.Buffs, frame, {
-                        show = db.units.target.showTargetBuffs,
-                        count = db.units.target.buffCount,
-                        layout = db.units.target.auraLayout and db.units.target.auraLayout.buffs,
-                        baseFilter = "HELPFUL",
-                        defaultAnchor = "TOPRIGHT",
-                        defaultGrowthX = "LEFT",
-                        defaultGrowthY = "UP",
-                    })
-                end
-            end
-
-            -- Update aura toggles/counts on player frame
-            if unitKey == "player" then
-                if frame.Buffs then
-                    UnitFrames.RefreshAuraElement(frame.Buffs, frame, {
-                        show = db.units.player.showPlayerBuffs,
-                        count = db.units.player.buffCount,
-                        layout = db.units.player.auraLayout and db.units.player.auraLayout.buffs,
-                        baseFilter = "HELPFUL",
-                        defaultAnchor = "TOPLEFT",
-                        defaultGrowthX = "RIGHT",
-                        defaultGrowthY = "UP",
-                    })
-                end
-            end
-
             -- Toggle Private Auras
             if frame._privateAurasFrame then
                 if db.misc.showPrivateAuras then
@@ -594,32 +379,6 @@ function UnitFrames:RefreshUnits(event) --luacheck: ignore 561
                     frame:Untag(frame.Health.text)
                     frame:Tag(frame.Health.text, UnitFrames.GetHealthTagString(db.misc.statusText))
                 end
-            end
-
-            -- oUF 14: boss anchors are fixed (no defaultAnchor = caller-owned
-            -- positioning); growth defaults mirror the create site
-            -- (B34: debuffs anchor to the frame's left edge and grow LEFT)
-            local bossLayout = db.boss and db.boss.auraLayout or {}
-            if frame.Debuffs and db.boss then
-                UnitFrames.RefreshAuraElement(frame.Debuffs, frame, {
-                    show = db.boss.showBossDebuffs,
-                    count = db.boss.debuffCount,
-                    layout = bossLayout.debuffs,
-                    baseFilter = "HARMFUL",
-                    defaultGrowthX = "LEFT",
-                    defaultGrowthY = "UP",
-                })
-            end
-            if frame.Buffs and db.boss then
-                -- B56: left of the debuffs, growing left (see Boss.lua)
-                UnitFrames.RefreshAuraElement(frame.Buffs, frame, {
-                    show = db.boss.showBossBuffs,
-                    count = db.boss.buffCount,
-                    layout = bossLayout.buffs,
-                    baseFilter = "HELPFUL",
-                    defaultGrowthX = "LEFT",
-                    defaultGrowthY = "UP",
-                })
             end
 
             -- B56: cast bar and target highlight toggles, live
@@ -946,21 +705,6 @@ function UnitFrames:OnInitialize()
                     reverseMissing = false,
                     reversePercent = false,
                     framePoint = {},
-                    buffCount = 16,
-                    buffSize = 28,
-                    showPlayerBuffs = true,
-                    auraLayout = {
-                        buffs = {
-                            anchor = "TOPLEFT",
-                            growthX = "RIGHT",
-                            growthY = "UP",
-                            maxWidth = 0,
-                            filterPreset = "all",
-                            sort = "default",
-                            sortReverse = false,
-                            maxDuration = 0,
-                        },
-                    },
                     healthBar = {
                         foreground = {0.08, 0.08, 0.08},
                         foregroundOpacity = 0.8,
@@ -976,64 +720,6 @@ function UnitFrames:OnInitialize()
                     healthHeight = 0.6, --percentage of the unit height used by the healthbar
                     reverseFill = false,
                     framePoint = {},
-                    debuffCount = 16,
-                    debuffSize = 28,
-                    buffCount = 16,
-                    buffSize = 28,
-                    showTargetDebuffs = true,
-                    showTargetBuffs = true,
-                    auraLayout = {
-                        debuffs = {
-                            anchor = "TOPLEFT",
-                            growthX = "RIGHT",
-                            growthY = "UP",
-                            maxWidth = 0,
-                            --[[ B112 task 5, 2026-08-24: target debuffs default
-                                 to the player's OWN debuffs.
-
-                                 This is the change that actually answers "buffs
-                                 and debuffs are a bit of a mess". The row used
-                                 to show every debuff on the target from every
-                                 source, which on any group target is dozens of
-                                 icons carrying no information the player can
-                                 act on. Their own dots are the thing they need
-                                 to see, and it is what every serious unit frame
-                                 ships as the default.
-
-                                 Only this ONE group changes. Target buffs stay
-                                 unfiltered (a buff cast by someone else is
-                                 exactly what you want to see on a target) and
-                                 player buffs stay unfiltered for the same
-                                 reason. Sort is left alone: oUF already
-                                 defaults to ExpirationOnly
-                                 (oUF/elements/auras.lua:250), so the row is
-                                 sorted by time remaining today.
-
-                                 B163, 2026-10-04: narrowed again to
-                                 classImportant, the same rule as the nameplate
-                                 debuff row. "Cast by me" still showed every
-                                 minor proc and secondary debuff.
-
-                                 Existing profiles keep their saved value — the
-                                 `targetDebuffsImportant` item in Core/NewDefaults.lua
-                                 offers it, the same B47 treatment every other
-                                 shipped default change has had. ]]
-                            filterPreset = "classImportant",
-                            sort = "default",
-                            sortReverse = false,
-                            maxDuration = 0,
-                        },
-                        buffs = {
-                            anchor = "TOPRIGHT",
-                            growthX = "LEFT",
-                            growthY = "UP",
-                            maxWidth = 0,
-                            filterPreset = "all",
-                            sort = "default",
-                            sortReverse = false,
-                            maxDuration = 0,
-                        },
-                    },
                     healthBar = {
                         foreground = {0.08, 0.08, 0.08},
                         foregroundOpacity = 0.8,
@@ -1130,19 +816,9 @@ function UnitFrames:OnInitialize()
                 -- B56: hide the boss power strip unless the encounter provides
                 -- alt power. Default off = current always-visible behaviour.
                 altPowerOnly = false,
-                debuffCount = 16,
-                debuffSize = 20,
-                buffCount = 16,
-                buffSize = 20,
-                showBossDebuffs = true,
-                showBossBuffs = true,
                 -- B56
                 showCastbar = true,
                 targetHighlight = true,
-                auraLayout = {
-                    debuffs = { filterPreset = "mine" },
-                    buffs = { filterPreset = "dispellable" },
-                },
             },
             -- TODO: Convert to FramePoint
             -- B47/B12 reference layout: layout 1 measured from Arnvid's
@@ -1210,9 +886,11 @@ function UnitFrames:OnEnable()
     oUF.colors.power.TIP_OF_THE_SPEAR = RealUI.ColorDesaturate(0.15, oUF.colors.power.TIP_OF_THE_SPEAR)
     self:InitializeLayout()
 
-    -- Apply saved aura toggle state after frames are spawned.
-    -- Without this, frames created visible by default ignore Show/Hide settings until
-    -- a config change triggers RefreshUnits.
+    -- Apply the saved toggles after the frames are spawned (prediction
+    -- widgets, private auras, boss cast bar and highlight). Without this,
+    -- frames created visible by default ignore them until a config change
+    -- triggers RefreshUnits. The aura rows are RealUI_Auras' since 4.3.0; the
+    -- reason string stays, AuraHost.lua documents it.
     _G.C_Timer.After(0, function()
         self:RefreshUnits("InitAuraState")
     end)

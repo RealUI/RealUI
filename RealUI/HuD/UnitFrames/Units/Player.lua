@@ -142,34 +142,9 @@ UnitFrames.player = {
         --[[ Class Resource ]]--
         RealUI:GetModule("ClassResource"):Setup(dialog, "player")
 
-        --[[ Player Buffs ]]--
-        -- oUF 14: AuraContainer element via the shared helper
-        local buffLayout = (db.units.player and db.units.player.auraLayout and db.units.player.auraLayout.buffs) or {}
-        local buffGrowthX = buffLayout.growthX or "RIGHT"
-        local buffGrowthY = buffLayout.growthY or "UP"
-
-        -- B112: filter/candidates/sort from the group's settings (shared resolver).
-        local buffFilter, buffCandidates, buffSort, buffSortDir =
-            UnitFrames.ResolveAuraFilter("HELPFUL", buffLayout)
-
-        local Buffs = UnitFrames.CreateAuraElement(dialog, {
-            filter = buffFilter,
-            candidates = buffCandidates,
-            sortMethod = buffSort,
-            sortDirection = buffSortDir,
-            count = (db.units.player and db.units.player.buffCount) or 16,
-            size = (db.units.player and db.units.player.buffSize) or 20,
-            spacing = 2,
-            growthX = buffGrowthX,
-            growthY = buffGrowthY,
-            maxWidth = buffLayout.maxWidth or 0,
-            -- combat-legal right-click cancel (oUF 14); a
-            -- RegisterForClicks-style string, not a boolean
-            cancelButton = "RightButtonUp",
-        })
-        UnitFrames.SetAuraPosition(Buffs, dialog, buffLayout.anchor or "TOPLEFT",
-            UnitFrames.GetInitialAnchor(buffGrowthX, buffGrowthY))
-        dialog.Buffs = Buffs
+        -- The player's aura rows are RealUI_Auras' (spec aura-setup-review,
+        -- task 4.1), drawn in its HuD placement; they reach this frame through
+        -- AuraHost.lua.
     end,
     health = {
         leftVertex = 1,

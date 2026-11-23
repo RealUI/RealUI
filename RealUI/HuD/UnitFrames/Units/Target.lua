@@ -35,57 +35,8 @@ UnitFrames.target = {
         -- units ("target", "focus", "boss") crash Blizzard's aura code since
         -- the 2026-07-21 client patch — see known-wow-ui-bugs.md #5.
 
-        -- Target Debuffs (oUF 14: AuraContainer elements via the shared helper)
-        local debuffLayout = (db.units.target and db.units.target.auraLayout and db.units.target.auraLayout.debuffs) or {}
-        local debuffGrowthX = debuffLayout.growthX or "RIGHT"
-        local debuffGrowthY = debuffLayout.growthY or "UP"
-
-        -- B112: filter/candidates/sort come from the group's own settings via
-        -- the shared resolver, never a hardcoded string.
-        local debuffFilter, debuffCandidates, debuffSort, debuffSortDir =
-            UnitFrames.ResolveAuraFilter("HARMFUL", debuffLayout)
-
-        local Debuffs = UnitFrames.CreateAuraElement(dialog, {
-            filter = debuffFilter,
-            candidates = debuffCandidates,
-            sortMethod = debuffSort,
-            sortDirection = debuffSortDir,
-            count = (db.units.target and db.units.target.debuffCount) or 16,
-            size = (db.units.target and db.units.target.debuffSize) or 20,
-            spacing = 2,
-            growthX = debuffGrowthX,
-            growthY = debuffGrowthY,
-            maxWidth = debuffLayout.maxWidth or 0,
-            showDebuffBorder = true, -- dispel-type coloring (oUF 14)
-            pandemic = true, -- B193: border turns white when a refresh would carry over
-        })
-        UnitFrames.SetAuraPosition(Debuffs, dialog, debuffLayout.anchor or "TOPLEFT",
-            UnitFrames.GetInitialAnchor(debuffGrowthX, debuffGrowthY))
-        dialog.Debuffs = Debuffs
-
-        -- Target Buffs
-        local buffLayout = (db.units.target and db.units.target.auraLayout and db.units.target.auraLayout.buffs) or {}
-        local buffGrowthX = buffLayout.growthX or "LEFT"
-        local buffGrowthY = buffLayout.growthY or "UP"
-
-        local buffFilter, buffCandidates, buffSort, buffSortDir =
-            UnitFrames.ResolveAuraFilter("HELPFUL", buffLayout)
-
-        local Buffs = UnitFrames.CreateAuraElement(dialog, {
-            filter = buffFilter,
-            candidates = buffCandidates,
-            sortMethod = buffSort,
-            sortDirection = buffSortDir,
-            count = (db.units.target and db.units.target.buffCount) or 16,
-            size = (db.units.target and db.units.target.buffSize) or 20,
-            spacing = 2,
-            growthX = buffGrowthX,
-            growthY = buffGrowthY,
-            maxWidth = buffLayout.maxWidth or 0,
-        })
-        UnitFrames.SetAuraPosition(Buffs, dialog, buffLayout.anchor or "TOPRIGHT",
-            UnitFrames.GetInitialAnchor(buffGrowthX, buffGrowthY))
-        dialog.Buffs = Buffs
+        -- The target's aura rows are RealUI_Auras' (spec aura-setup-review,
+        -- task 4.1); they reach this frame through AuraHost.lua.
     end,
     health = {
         leftVertex = 2,

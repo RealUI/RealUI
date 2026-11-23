@@ -119,48 +119,10 @@ UnitFrames.boss = {
         dialog.RaidTargetIndicator:SetSize(20, 20)
         dialog.RaidTargetIndicator:SetPoint("CENTER", dialog)
 
-        -- Boss Debuffs (oUF 14: AuraContainer elements; boss anchors are
-        -- fixed, so positioning stays a direct SetPoint here)
-        -- B34: boss frames sit at the right screen edge, so debuffs hang off
-        -- the frame's LEFT edge and grow LEFT (toward screen center). The
-        -- container auto-sizes to content with its RIGHT edge pinned, and
-        -- wrapped rows stay vertically centered on the frame.
+        -- The boss frames' aura rows are RealUI_Auras' (spec aura-setup-review,
+        -- task 4.1). They hang on the side UnitFrames:GetAuraSide reports
+        -- (AuraHost.lua), left of the frame today (B34, B56).
         bossDB = bossDB or {}
-        local layout = bossDB.auraLayout or {}
-
-        -- B56: filter/sort/cutoff from the same presets as the target frame
-        -- (default "Cast by me" — plain HARMFUL was every raider's debuffs).
-        local filter, candidates, sortMethod, sortDirection =
-            UnitFrames.ResolveAuraFilter("HARMFUL", layout.debuffs)
-        local Debuffs = UnitFrames.CreateAuraElement(dialog, {
-            filter = filter, candidates = candidates,
-            sortMethod = sortMethod, sortDirection = sortDirection,
-            count = bossDB.debuffCount or 16,
-            size = bossDB.debuffSize or 20,
-            spacing = 2,
-            growthX = "LEFT",
-            growthY = "UP",
-        })
-        Debuffs:SetPoint("RIGHT", dialog, "LEFT", -4, 0)
-        dialog.Debuffs = Debuffs
-
-        -- Boss Buffs. B56: these hung below the frame and grew DOWN into the
-        -- next boss frame 3px away. They now sit left of the debuffs, growing
-        -- left, so the column of five frames stays clear. Default filter
-        -- "Dispellable": the buffs you can act on.
-        filter, candidates, sortMethod, sortDirection =
-            UnitFrames.ResolveAuraFilter("HELPFUL", layout.buffs)
-        local Buffs = UnitFrames.CreateAuraElement(dialog, {
-            filter = filter, candidates = candidates,
-            sortMethod = sortMethod, sortDirection = sortDirection,
-            count = bossDB.buffCount or 16,
-            size = bossDB.buffSize or 20,
-            spacing = 2,
-            growthX = "LEFT",
-            growthY = "UP",
-        })
-        Buffs:SetPoint("RIGHT", Debuffs, "LEFT", -4, 0)
-        dialog.Buffs = Buffs
 
         -- B56: boss cast bar under the frame (the gap default makes room).
         -- oUF enables elements after this style function, so a disabled bar is
