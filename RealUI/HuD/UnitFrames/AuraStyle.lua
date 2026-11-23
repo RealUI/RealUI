@@ -16,7 +16,15 @@ local RealUI = private.RealUI
 
      Moved from UnitFrames.lua (AuraPostCreateButton and the duration format)
      with one change, AS-D6 a: the stack count sits at the top right; the time
-     stays at the bottom centre. ]]
+     stays at the bottom centre.
+
+     AS-D19 a: on icons under 24 units (the boss rows' 20) both texts use the
+     10px NumberFont_Shadow_Tiny, so the count and a "59m" fit one above the
+     other. Icons of 24 and over keep NumberFont_Outline_Med for the count and
+     NumberFont_Shadow_Small for the time. The anchors are the same for both. ]]
+
+-- AS-D19 a: icons with an edge below this use the tiny number font.
+local SMALL_ICON_SIZE = 24
 
 -- B19/B45: the timer text we could never restyle is the COOLDOWN WIDGET's
 -- built-in countdown (CooldownFrameTemplate draws it by default), not something
@@ -106,12 +114,22 @@ end
 --                         style PreserveAsset (the dispel colour)
 -- @param opts    table or nil:
 --                pandemic  add the white pandemic border (B193)
---                small     leave the count where the caller put it (the raid
---                          cells' mini icons keep their look)
+--                small     the raid cells' mini icons keep their look: the
+--                          count stays where the caller put it and `size`
+--                          is ignored, so the fonts stay as below
+--                size      the icon's edge in units, the number the row's
+--                          buttons are sized to (AddGroup's `size`). Under
+--                          24, the count and the time both use
+--                          NumberFont_Shadow_Tiny (AS-D19 a). Nil or not a
+--                          number: the 24-and-over fonts.
 -- Writes no field on the button or its widgets and reads no aura data.
 function RealUI.StyleAuraButton(button, widgets, opts)
     opts = opts or {}
     local icon = widgets.icon
+
+    -- AS-D19 a. `size` is a profile setting, never aura data.
+    local size = opts.size
+    local tiny = not opts.small and _G.type(size) == "number" and size < SMALL_ICON_SIZE
 
     if icon then
         _G.Aurora.Base.CropIcon(icon, button)
@@ -148,7 +166,7 @@ function RealUI.StyleAuraButton(button, widgets, opts)
     -- which that frame covers exactly.
     local count = widgets.count
     if count then
-        count:SetFontObject("NumberFont_Outline_Med")
+        count:SetFontObject(tiny and "NumberFont_Shadow_Tiny" or "NumberFont_Outline_Med")
         if not opts.small then
             count:ClearAllPoints()
             count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
@@ -178,8 +196,9 @@ function RealUI.StyleAuraButton(button, widgets, opts)
     local time = widgets.time
     if time then
         -- NumberFont_Outline_Small does NOT exist; the outline family is only
-        -- Med/Large/Huge. Shadow_Small is the smallest number font available.
-        time:SetFontObject("NumberFont_Shadow_Small")
+        -- Med/Large/Huge. Shadow_Small (12px) is the time font on icons of
+        -- 24 and over; Shadow_Tiny (10px) on smaller ones, AS-D19 a.
+        time:SetFontObject(tiny and "NumberFont_Shadow_Tiny" or "NumberFont_Shadow_Small")
         time:ClearAllPoints()
         time:SetPoint("BOTTOM", button, "BOTTOM", 0, 1)
     end
