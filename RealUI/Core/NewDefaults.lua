@@ -33,28 +33,59 @@ RealUI.NewDefaults = NewDefaults
 -- twice. See Core/Positioners.lua.
 local B102_KEYS = { "ActionBarsY", "CastBarPlayerY", "CastBarTargetY" }
 
+-- The aura rows (RealUI_Auras, spec aura-setup-review). The two aura items
+-- are available only while RealUI_Auras is active: loaded, enabled, the HuD's
+-- UnitFrames module on and its frames spawned.
+local AURA_SIZE_ROWS = { "playerBuffs", "targetBuffs", "targetDebuffs" }
+
+local function AuraRowsAvailable()
+    local Auras = _G.RealUI_Auras
+    if not (Auras and Auras.IsActive and Auras.Rows) then
+        return false, "RealUI_Auras is not loaded"
+    end
+    if not Auras:IsActive() then
+        return false, "RealUI_Auras is not active (the HuD unit frames are off)"
+    end
+    return true
+end
+
+-- The live settings table of a row in the current layout, or nil.
+local function GetAuraRow(rowKey)
+    local Auras = _G.RealUI_Auras
+    return Auras and Auras.Rows and Auras.Rows.GetSettings(rowKey)
+end
+
 local items = {
     {
+        -- 4.3.0 (spec aura-setup-review, task 4.2): the aura rows are
+        -- RealUI_Auras'. Both aura items read and write the rows of the
+        -- current layout (the one this core profile maps to), as they acted on
+        -- the current core profile before, and ask RealUI_Auras to refresh.
         id = "auraSize",
         label = "Larger aura icons on unit frames (28px)",
         desc = "Buff/debuff icons on the player and target frames were 20px; timers were unreadable.",
         changed = "beta 4",
-        needsReload = true,
         available = function()
-            local UnitFrames = RealUI:GetModule("UnitFrames", true)
-            return UnitFrames and UnitFrames.db and UnitFrames.db.profile.units
+            return AuraRowsAvailable()
         end,
         isApplied = function()
-            local units = RealUI:GetModule("UnitFrames", true).db.profile.units
-            return units.player.buffSize == 28
-                and units.target.buffSize == 28
-                and units.target.debuffSize == 28
+            for _, rowKey in ipairs(AURA_SIZE_ROWS) do
+                local row = GetAuraRow(rowKey)
+                if not row then return nil end
+                if row.size ~= 28 then return false end
+            end
+            return true
         end,
         apply = function()
-            local units = RealUI:GetModule("UnitFrames", true).db.profile.units
-            units.player.buffSize = 28
-            units.target.buffSize = 28
-            units.target.debuffSize = 28
+            -- A size change rebuilds the rows' containers; RequestRefresh does
+            -- it now out of combat, or when combat ends. No reload.
+            for _, rowKey in ipairs(AURA_SIZE_ROWS) do
+                local row = GetAuraRow(rowKey)
+                if row then
+                    row.size = 28
+                    _G.RealUI_Auras:RequestRefresh(rowKey)
+                end
+            end
         end,
     },
     {
@@ -63,24 +94,22 @@ local items = {
         -- for your class, the same rule the nameplates use.
         id = "targetDebuffsImportant",
         label = "Target debuffs show only your important ones",
-        desc = "The target debuff row showed every debuff you cast, minor procs included. It now shows the ones Blizzard marks as important for your class, sorted by time remaining. \"Cast by me\" is still there under HuD \226\134\146 Units \226\134\146 Target.",
+        desc = "The target debuff row showed every debuff you cast, minor procs included. It now shows the ones Blizzard marks as important for your class, sorted by time remaining. \"Cast by me\" is still there on the Auras page, Target tab.",
         changed = "4.2.0",
         available = function()
-            local UnitFrames = RealUI:GetModule("UnitFrames", true)
-            local units = UnitFrames and UnitFrames.db and UnitFrames.db.profile.units
-            return units and units.target and units.target.auraLayout
-                and units.target.auraLayout.debuffs
+            return AuraRowsAvailable()
         end,
         isApplied = function()
-            local units = RealUI:GetModule("UnitFrames", true).db.profile.units
-            return units.target.auraLayout.debuffs.filterPreset == "classImportant"
+            local row = GetAuraRow("targetDebuffs")
+            if not row then return nil end
+            return row.filterPreset == "classImportant"
         end,
         apply = function()
-            local UnitFrames = RealUI:GetModule("UnitFrames", true)
-            UnitFrames.db.profile.units.target.auraLayout.debuffs.filterPreset = "classImportant"
-            -- Filter is live-mutable on the container, so no reload is needed —
-            -- RefreshUnits re-resolves it through ResolveAuraFilter.
-            UnitFrames:RefreshUnits("NewDefaults")
+            local row = GetAuraRow("targetDebuffs")
+            if not row then return end
+            row.filterPreset = "classImportant"
+            -- The filter is live on the container: no reload.
+            _G.RealUI_Auras:RequestRefresh("targetDebuffs")
         end,
     },
     {
