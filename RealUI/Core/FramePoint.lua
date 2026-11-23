@@ -30,8 +30,37 @@ local ANCHOR_FRAMES = {
     player = "RealUIPlayerFrame",
     target = "RealUITargetFrame",
     focus  = "RealUIFocusFrame",
+    -- layout-blueprint 5.1: the raid and party anchors under "With the action
+    -- bars" store offsets from the group link frame (HuD/UnitFrames/Groups/
+    -- Raid.lua). It exists from load, so anchor-relative offsets are never
+    -- handed to LibWindow as screen coordinates. The name must not start with
+    -- "RealUIPositioners" (WasPositionerAnchored below).
+    bars   = "RealUIGroupLink",
 }
 FramePoint.ANCHOR_FRAMES = ANCHOR_FRAMES
+
+--- A frame's saved-position table. The option path is a list of keys under
+--- the module's db, or (layout-blueprint 5.5) a function that returns the
+--- table, resolved at every read so a per-layout table follows the layout.
+local function GetConfig(mod, optionPath)
+    if type(optionPath) == "function" then
+        return optionPath()
+    end
+    return RealUI.GetOptions(mod.moduleName, optionPath)
+end
+
+--- Run a geometry change on a registered frame. A frame registered with a
+--- queue (the group anchors' movers, which secure headers hang from) is only
+--- moved, shown or hidden through that queue: in combat the client refuses
+--- the call silently (layout-blueprint 3.1), so the change waits for the end
+--- of combat instead. Other frames run at once, as before.
+local function RunFor(meta, fn)
+    if meta.queue then
+        meta.queue(fn)
+    else
+        fn()
+    end
+end
 
 --- Resolve a config's `anchorTo` to a live frame, or nil for screen-anchored.
 local function GetAnchorFrame(config)
@@ -90,7 +119,7 @@ function FramePoint:LockMod(mod)
     local module = modules[mod]
 
     for frame, meta in next, module.frames do
-        meta.dragFrame:Hide()
+        RunFor(meta, function() meta.dragFrame:Hide() end)
     end
 
     if mod.ToggleConfigMode then
@@ -104,7 +133,7 @@ function FramePoint:UnlockMod(mod)
     local module = modules[mod]
 
     for frame, meta in next, module.frames do
-        meta.dragFrame:Show()
+        RunFor(meta, function() meta.dragFrame:Show() end)
     end
 
     if mod.ToggleConfigMode then
@@ -158,7 +187,8 @@ function FramePoint:SetAnchorTo(mod, optionPath, anchorTo)
     -- holder and the rune frame under "class.points.position"); matching the
     -- first is enough because RestorePosition below re-applies to all of them.
     local function PathsMatch(a, b)
-        if not a or not b or #a ~= #b then return false end
+        if a == b then return true end
+        if type(a) ~= "table" or type(b) ~= "table" or #a ~= #b then return false end
         for i = 1, #a do
             if a[i] ~= b[i] then return false end
         end
@@ -168,7 +198,7 @@ function FramePoint:SetAnchorTo(mod, optionPath, anchorTo)
     for _, meta in next, module.frames do
         if PathsMatch(meta.optionPath, optionPath) then
             local dragFrame = meta.dragFrame
-            local config = RealUI.GetOptions(mod.moduleName, meta.optionPath)
+            local config = GetConfig(mod, meta.optionPath)
             if not config then return end
 
             local point = config.point or "CENTER"
@@ -209,25 +239,27 @@ function FramePoint:RestorePosition(mod)
     local module = modules[mod]
     if not module then return end
     for frame, meta in next, module.frames do
-        local config = RealUI.GetOptions(mod.moduleName, meta.optionPath)
-        if config and config.x then
-            frame:ClearAllPoints()
-            frame:SetPoint("CENTER", meta.dragFrame)
+        RunFor(meta, function()
+            local config = GetConfig(mod, meta.optionPath)
+            if config and config.x then
+                frame:ClearAllPoints()
+                frame:SetPoint("CENTER", meta.dragFrame)
 
-            -- Profile/layout switches swap the options table out from under
-            -- LibWindow: the dragFrame was registered against the OLD
-            -- profile's framePoint table at spawn, so RestorePosition would
-            -- re-apply the old profile's coordinates and strand the frame
-            -- (B43: focus/focustarget orphaned after a layout switch).
-            -- Re-register against the table the CURRENT profile resolves to
-            -- before restoring.
-            LibWin.RegisterConfig(meta.dragFrame, config)
-            meta.dragFrame._framePointConfig = config
+                -- Profile/layout switches swap the options table out from under
+                -- LibWindow: the dragFrame was registered against the OLD
+                -- profile's framePoint table at spawn, so RestorePosition would
+                -- re-apply the old profile's coordinates and strand the frame
+                -- (B43: focus/focustarget orphaned after a layout switch).
+                -- Re-register against the table the CURRENT profile resolves to
+                -- before restoring.
+                LibWin.RegisterConfig(meta.dragFrame, config)
+                meta.dragFrame._framePointConfig = config
 
-            if not ApplyAnchor(meta.dragFrame, config) then
-                LibWin.RestorePosition(meta.dragFrame)
+                if not ApplyAnchor(meta.dragFrame, config) then
+                    LibWin.RestorePosition(meta.dragFrame)
+                end
             end
-        end
+        end)
     end
 end
 
@@ -273,7 +305,7 @@ function FramePoint:ShiftScreenAnchored(dx, dy)
     for mod, module in next, modules do
         local moved = false
         for _, meta in next, module.frames do
-            local config = RealUI.GetOptions(mod.moduleName, meta.optionPath)
+            local config = GetConfig(mod, meta.optionPath)
             if config and config.x and config.y
                 and not GetAnchorFrame(config)
                 and WasPositionerAnchored(meta.dragFrame) then
@@ -322,7 +354,7 @@ end
 function FramePoint:UndoReattach()
     local count = 0
     for _, entry in next, detachedBackup do
-        local config = RealUI.GetOptions(entry.mod.moduleName, entry.optionPath)
+        local config = GetConfig(entry.mod, entry.optionPath)
         if config then
             config.x, config.y = entry.x, entry.y
             config.point, config.scale = entry.point, entry.scale
@@ -346,7 +378,7 @@ function FramePoint:ReattachToPositioners()
     _G.wipe(detachedBackup)
     for mod, module in next, modules do
         for _, meta in next, module.frames do
-            local config = RealUI.GetOptions(mod.moduleName, meta.optionPath)
+            local config = GetConfig(mod, meta.optionPath)
             if config and config.x
                 and not GetAnchorFrame(config)
                 and WasPositionerAnchored(meta.dragFrame) then
@@ -423,7 +455,18 @@ function FramePoint.OnDragStart(frame)
         frame.dragBG:Show()
     end
 end
-function FramePoint.OnDragStop(frame, retries)
+--- Stop a drag and save it.
+---@param frame table    the mover
+---@param retries number|nil  internal: the secret/nil-point retry count
+---@param want table|nil  (layout-blueprint 5.6, review finding 2) the anchor the
+---       drag is to be saved against: `anchorTo` (an ANCHOR_FRAMES key) and
+---       `point`; optionally `measure`, a frame whose `point` is measured
+---       instead of the mover's (so the block it stands for stays where it was
+---       dropped), and `onSaved`, called after the save. Nothing is written to
+---       the config until valid coordinates are read: `anchorTo`, `point`, `x`
+---       and `y` are written together, also on a retry. Without `want` the
+---       config's own anchor is used, as before.
+function FramePoint.OnDragStop(frame, retries, want)
     -- Stop the move IMMEDIATELY and unconditionally. The anchored branch
     -- below never called StopMovingOrSizing at all (LibWin.OnDragStop only
     -- ran for screen-anchored frames), so dragging a PINNED frame could stay
@@ -438,7 +481,7 @@ function FramePoint.OnDragStop(frame, retries)
         retries = retries or 0
         if retries < 10 then
             _G.C_Timer.After(0, function ()
-                FramePoint.OnDragStop(frame, retries + 1)
+                FramePoint.OnDragStop(frame, retries + 1, want)
             end)
         elseif frame.dragBG then
             -- Give up on saving this drag; the frame is already released.
@@ -465,19 +508,35 @@ function FramePoint.OnDragStop(frame, retries)
     -- re-apply, keeping drag working the same as for screen-anchored
     -- frames.
     local config = frame._framePointConfig
-    local anchorFrame = GetAnchorFrame(config)
-    if anchorFrame then
-        local anchorPoint = config.point or "CENTER"
+    local anchorFrame, anchorPoint
+    if want then
+        anchorFrame = GetAnchorFrame({ anchorTo = want.anchorTo })
+        anchorPoint = want.point or "CENTER"
+    else
+        anchorFrame = GetAnchorFrame(config)
+        anchorPoint = config and config.point or "CENTER"
+    end
+    if anchorFrame and config then
+        local measure = want and want.measure or frame
         local scale = frame:GetEffectiveScale()
+        local measureScale = measure:GetEffectiveScale()
         local anchorScale = anchorFrame:GetEffectiveScale()
 
-        local fx, fy = GetPointCoords(frame, anchorPoint)
+        local fx, fy = GetPointCoords(measure, anchorPoint)
         local ax, ay = GetPointCoords(anchorFrame, anchorPoint)
         if fx and ax and not (_G.issecretvalue(fx) or _G.issecretvalue(fy)
             or _G.issecretvalue(ax) or _G.issecretvalue(ay)) then
-            config.x = RealUI.Round((fx * scale - ax * anchorScale) / scale, 1)
-            config.y = RealUI.Round((fy * scale - ay * anchorScale) / scale, 1)
+            -- All four together, only now that the numbers are valid.
+            if want then
+                config.anchorTo = want.anchorTo
+                config.point = anchorPoint
+            end
+            config.x = RealUI.Round((fx * measureScale - ax * anchorScale) / scale, 1)
+            config.y = RealUI.Round((fy * measureScale - ay * anchorScale) / scale, 1)
             ApplyAnchor(frame, config)
+            if want and want.onSaved then
+                want.onSaved()
+            end
         end
     else
         LibWin.OnDragStop(frame)
@@ -487,7 +546,47 @@ function FramePoint.OnDragStop(frame, retries)
         frame.dragBG:Hide()
     end
 end
-function FramePoint:PositionFrame(mod, frame, optionPath)
+--- Put a registered frame's mover where its config says: a unit-frame (or
+--- link) anchor first, then LibWindow's saved screen position, then the
+--- frame's default anchor. Never centre: LibWindow centres a frame whose
+--- config holds no x/y. Shared by PositionFrame, RefreshMod and
+--- SetDefaultAnchor so the three cannot drift apart. Runs through the frame's
+--- queue when it has one.
+local function PlaceFrame(mod, meta)
+    RunFor(meta, function()
+        local dragFrame = meta.dragFrame
+        local config = GetConfig(mod, meta.optionPath)
+        LibWin.RegisterConfig(dragFrame, config)
+        dragFrame._framePointConfig = config
+
+        if not ApplyAnchor(dragFrame, config) then
+            if config and next(config) ~= nil then
+                LibWin.RestorePosition(dragFrame)
+            else
+                -- Unmoved: where the module says the frame belongs (its unit
+                -- file's anchor, or what SetDefaultAnchor last gave), rather
+                -- than the outgoing profile's position or the centre.
+                local default = dragFrame._framePointDefault
+                if default then
+                    dragFrame:ClearAllPoints()
+                    dragFrame:SetPoint(default.point, default.relativeTo,
+                        default.relativePoint, default.x, default.y)
+                end
+            end
+        end
+    end)
+end
+
+--- Register a frame with a mover.
+---@param mod table          the module that owns the frame
+---@param frame table        the frame; it is hung CENTER on its mover
+---@param optionPath table|function  keys under the module's db, or a function
+---                          returning the saved-position table (5.5)
+---@param queue function|nil a combat-lockdown queue (fn -> runs now or after
+---                          combat). Given for frames a secure header hangs
+---                          from; every later move, show and hide of the
+---                          mover then goes through it (RunFor).
+function FramePoint:PositionFrame(mod, frame, optionPath, queue)
     local dragFrame = _G.CreateFrame("Frame", nil, _G.UIParent)
     _G.Aurora.Base.SetBackdrop(dragFrame, _G.Aurora.Color.white, 0.2)
 
@@ -530,50 +629,74 @@ function FramePoint:PositionFrame(mod, frame, optionPath)
     name:SetText(label)
     name:SetPoint("CENTER")
 
-    -- Copy the frame's original anchor onto the dragFrame as the default position.
-    -- This ensures the dragFrame starts where the frame was placed by its unit file.
-    -- LibWin.RestorePosition will override this only if saved data exists.
-    local numPoints = frame:GetNumPoints()
-    if numPoints > 0 then
-        local point, relativeTo, relativePoint, xOfs, yOfs = frame:GetPoint(1)
-        if point and relativeTo then
-            dragFrame:SetPoint(point, relativeTo, relativePoint, xOfs or 0, yOfs or 0)
-            -- Remember it: RefreshMod needs somewhere to put the frame back to
-            -- when the profile it is switching INTO has no saved position for
-            -- it. Without this the only fallback is LibWindow's, which centres.
-            dragFrame._framePointDefault = {
-                point = point,
-                relativeTo = relativeTo,
-                relativePoint = relativePoint,
-                x = xOfs or 0,
-                y = yOfs or 0,
-            }
-        end
-    end
-
-    frame:ClearAllPoints()
-    frame:SetPoint("CENTER", dragFrame)
-
-    local config = RealUI.GetOptions(mod.moduleName, optionPath)
-    LibWin.RegisterConfig(dragFrame, config)
-
-    -- OnDragStop needs the config to convert a drag into anchor-relative
-    -- offsets; LibWindow keeps its own reference privately.
-    dragFrame._framePointConfig = config
-
-    -- Unit-frame anchoring wins over LibWindow's UIParent-relative position.
-    if not ApplyAnchor(dragFrame, config) then
-        -- Only call RestorePosition if LibWindow has actual saved data.
-        -- An empty table means the user never moved the frame, so keep the inherited anchor.
-        if config and _G.next(config) ~= nil then
-            LibWin.RestorePosition(dragFrame)
-        end
-    end
-
-    modules[mod].frames[frame] = {
+    local meta = {
         optionPath = optionPath,
         dragFrame = dragFrame,
+        queue = queue,
     }
+    modules[mod].frames[frame] = meta
+
+    RunFor(meta, function()
+        -- Copy the frame's original anchor onto the dragFrame as the default position.
+        -- This ensures the dragFrame starts where the frame was placed by its unit file.
+        -- LibWin.RestorePosition will override this only if saved data exists.
+        local numPoints = frame:GetNumPoints()
+        if numPoints > 0 then
+            local point, relativeTo, relativePoint, xOfs, yOfs = frame:GetPoint(1)
+            if point and relativeTo then
+                dragFrame:SetPoint(point, relativeTo, relativePoint, xOfs or 0, yOfs or 0)
+                -- Remember it: RefreshMod needs somewhere to put the frame back to
+                -- when the profile it is switching INTO has no saved position for
+                -- it. Without this the only fallback is LibWindow's, which centres.
+                -- SetDefaultAnchor replaces it.
+                dragFrame._framePointDefault = dragFrame._framePointDefault or {
+                    point = point,
+                    relativeTo = relativeTo,
+                    relativePoint = relativePoint,
+                    x = xOfs or 0,
+                    y = yOfs or 0,
+                }
+            end
+        end
+
+        frame:ClearAllPoints()
+        frame:SetPoint("CENTER", dragFrame)
+    end)
+
+    -- Unit-frame anchoring wins over LibWindow's UIParent-relative position;
+    -- a frame with no saved data keeps its default anchor. This also sets
+    -- `_framePointConfig`, which OnDragStop needs to convert a drag into
+    -- anchor-relative offsets (LibWindow keeps its own reference privately).
+    PlaceFrame(mod, meta)
+end
+
+--- The mover (drag frame) a registered frame hangs from, or nil.
+function FramePoint:GetMover(mod, frame)
+    local module = modules[mod]
+    local meta = module and module.frames[frame]
+    return meta and meta.dragFrame
+end
+
+--- Replace a registered frame's default anchor, and put the frame there now
+--- when it has no saved position (layout-blueprint 5.1). The default then
+--- follows whatever the caller decides per layout and choice, instead of the
+--- anchor the frame had when it was registered. Same order as RefreshMod:
+--- pinned, then saved, then default; never centre.
+---@param mod table    the module that owns the frame
+---@param frame table  the frame given to PositionFrame
+function FramePoint:SetDefaultAnchor(mod, frame, point, relativeTo, relativePoint, x, y)
+    local module = modules[mod]
+    local meta = module and module.frames[frame]
+    if not meta then return end
+
+    meta.dragFrame._framePointDefault = {
+        point = point,
+        relativeTo = relativeTo,
+        relativePoint = relativePoint or point,
+        x = x or 0,
+        y = y or 0,
+    }
+    PlaceFrame(mod, meta)
 end
 
 --- Re-apply every registered frame's position after a profile switch.
@@ -592,30 +715,12 @@ end
 --      on every layout switch and got LibWindow-positioned instead.
 --
 -- Order matters and matches PositionFrame: unit-frame anchoring wins, then
--- real saved data, then the frame's original default anchor. Never centre.
+-- real saved data, then the frame's default anchor. Never centre. The three
+-- share PlaceFrame.
 function FramePoint:RefreshMod()
     for mod, module in next, modules do
-        for frame, meta in next, module.frames do
-            local dragFrame = meta.dragFrame
-            local config = RealUI.GetOptions(mod.moduleName, meta.optionPath)
-            LibWin.RegisterConfig(dragFrame, config)
-            dragFrame._framePointConfig = config
-
-            if not ApplyAnchor(dragFrame, config) then
-                if config and next(config) ~= nil then
-                    LibWin.RestorePosition(dragFrame)
-                else
-                    -- Unmoved in this profile: return to where the unit file
-                    -- originally put it rather than keeping the outgoing
-                    -- profile's position (or centring).
-                    local default = dragFrame._framePointDefault
-                    if default then
-                        dragFrame:ClearAllPoints()
-                        dragFrame:SetPoint(default.point, default.relativeTo,
-                            default.relativePoint, default.x, default.y)
-                    end
-                end
-            end
+        for _, meta in next, module.frames do
+            PlaceFrame(mod, meta)
         end
     end
 end
