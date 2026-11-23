@@ -315,46 +315,13 @@ function PreserveTests.Test5_DPSTankProfile()
 end
 
 ---------------------------------------------------------------------------
--- Area 6: Target Buffs and Player Elements
--- Validates: Requirements 3.14, 3.15
+-- Area 6: Player Elements
+-- Validates: Requirements 3.15
+-- The target's Buffs and Debuffs checks (Requirement 3.14) are retired: since
+-- 4.3.0 the aura rows on the unit frames are RealUI_Auras' (spec
+-- aura-setup-review, task 4.1), and no HuD frame has those elements.
 ---------------------------------------------------------------------------
-function PreserveTests.Test6_TargetBuffsAndPlayerElements()
-    local targetFrame = _G.RealUITargetFrame
-    if targetFrame then
-        local hasBuffs = targetFrame.Buffs ~= nil
-        RecordResult(6, "Target Buffs element", hasBuffs,
-            hasBuffs and "RealUITargetFrame.Buffs exists"
-            or "RealUITargetFrame.Buffs missing")
-
-        if hasBuffs then
-            local point, _, relativePoint, xOfs, yOfs = targetFrame.Buffs:GetPoint(1)
-            local isAbove = point and (point:find("BOTTOM") ~= nil)
-                and relativePoint and (relativePoint:find("TOP") ~= nil)
-            RecordResult(6, "Target Buffs anchored above", isAbove,
-                isAbove and ("Buffs anchor: %s to %s (%d, %d)"):format(
-                    tostring(point), tostring(relativePoint),
-                    xOfs or 0, yOfs or 0)
-                or ("Unexpected anchor: %s to %s"):format(
-                    tostring(point), tostring(relativePoint)))
-        end
-
-        local hasDebuffs = targetFrame.Debuffs ~= nil
-        RecordResult(6, "Target Debuffs element", hasDebuffs,
-            hasDebuffs and "RealUITargetFrame.Debuffs exists"
-            or "RealUITargetFrame.Debuffs missing")
-    else
-        local UnitFrames = RealUI:GetModule("UnitFrames", true)
-        if UnitFrames and UnitFrames.target then
-            local hasCreate = type(UnitFrames.target.create) == "function"
-            RecordResult(6, "Target Buffs creation path", hasCreate,
-                hasCreate and "UnitFrames.target.create exists (creates Buffs above target)"
-                or "UnitFrames.target.create missing")
-        else
-            RecordResult(6, "Target Buffs creation path", true,
-                "UnitFrames.target not yet defined (defined when Target.lua loads)")
-        end
-    end
-
+function PreserveTests.Test6_PlayerElements()
     local playerFrame = _G.RealUIPlayerFrame
     if playerFrame then
         local hasHealth = playerFrame.Health ~= nil
@@ -529,7 +496,7 @@ local testFunctions = {
     [3] = PreserveTests.Test3_ClickTargetingAndBarLayout,
     [4] = PreserveTests.Test4_SilentScale,
     [5] = PreserveTests.Test5_DPSTankProfile,
-    [6] = PreserveTests.Test6_TargetBuffsAndPlayerElements,
+    [6] = PreserveTests.Test6_PlayerElements,
     [7] = PreserveTests.Test7_FirstTimeAndManualSetup,
     [8] = PreserveTests.Test8_ExistingMiniPatch,
     [9] = PreserveTests.Test9_AuroraStandalone,
