@@ -63,6 +63,7 @@ local function AuraPostCreateButton(element, button)
     }, {
         pandemic = element._ruiPandemic,
         small = element._ruiSmall,
+        size = element._ruiSize,
     })
 end
 
@@ -171,6 +172,9 @@ function UnitFrames.CreateAuraElement(dialog, settings)
     -- cells' mini icons are the only callers without a cooldown, and they keep
     -- the count where oUF puts it (bottom right), so they look as before.
     element._ruiSmall = settings.disableCooldown
+    -- AS-D19 a: the same number AddGroup sizes the buttons to (below), so the
+    -- look can pick the tiny font for icons under 24 (the boss rows' 20).
+    element._ruiSize = settings.size
     -- Every aura button carries a 1px black border 1px OUTSIDE its own rect
     -- (Base.CropIcon, in AuraStyle.lua), but the flow layout
     -- spaces the button rects, not the borders. A raw elementSpacing of 2
