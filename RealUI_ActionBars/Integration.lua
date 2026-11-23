@@ -125,6 +125,182 @@ local function PlaceNagaBar(barSizes, bottomBase, border)
     pos.y = (bottomBase + gap * scale + height) / scale
 end
 
+--[[ The layout band (spec actionbars-free-placement, phase 2; X1, B143).
+
+     One frame for whatever is linked to the bars: it covers the free strip
+     between the top bar group and the bottom bar group, so a consumer (the
+     4.3.0 raid block, layout-blueprint) follows rows, Center, Vertical and
+     the bar order without reading this addon's internals.
+
+     THE CONTRACT, word for word from the spec's design.md ("layout-blueprint
+     (B143): the layout band"). It does not change shape within the 4.x line
+     without a note in the changelog.
+
+     - Frame `RealUI_AB_LayoutBand`: plain `Frame`, child of `UIParent`, never
+       hidden, no mouse, one anchor point and an explicit size (height at
+       least 1), positioned only inside the queued layout function, out of
+       combat. It covers the free strip between the top bar group and the
+       bottom bar group.
+     - `AB:GetLayoutBand()` returns `band, info`; `nil` before the first
+       layout pass.
+     - `info` fields: `placement` (`"layout"` or `"free"`), `virtual` (true in
+       Free), `numTop`, `numBottom`, `reversed`, `sides`, `height` (the band's
+       real height, may be zero or negative when there is no room), `width`
+       (the widest enabled main bar).
+     - Message `REALUI_ACTIONBARS_LAYOUT_CHANGED`, argument `info`, sent after
+       each applied layout, out of combat. Dragging a Free bar does not move
+       the band and sends no message.
+     - A band with no room is reported through `info.height`, never through
+       an inverted frame.
+
+     HOW IT IS BUILT (not part of the contract's wording, but what a consumer
+     can rely on):
+
+     - Anchor: the band's BOTTOM against UIParent's BOTTOM, x 0, y = the top
+       of the bottom group (the bottom base plus the summed row pitch of the
+       enabled bottom-group bars; the bottom base itself with none). That is
+       the frame top edge of the highest bottom bar, so the lower edge is
+       exact in every case. The point is re-set in place, never cleared, so
+       the band always has a rect once it exists.
+     - `info.height`: from that edge up to half of UIParent's height plus the
+       top offset minus the summed row pitch of the enabled top-group bars
+       (the top offset line itself with none). Computed, unclamped. The
+       frame is `width` by `max(1, info.height)`.
+     - Insets, read from the engine's arithmetic (CHECKPOINT B measures them):
+       the bottom bar's 1px border overhangs the band's lower edge by one
+       border width; the upper edge is one frame gap (padding + 2 borders, 4
+       at the shipped settings) below the lowest top bar's frame.
+     - `width` is in UIParent units (bar scale applied); the shipped
+       12-button extent, 368, when no main bar is enabled.
+     - `sides` is `{ [4] = "RIGHT" | "LEFT", [5] = "RIGHT" | "LEFT" }`: the
+       screen edge the engine places each side bar on. The side bars are not
+       part of the band.
+     - `info` is a NEW table on every applied pass (and `sides` a new table
+       inside it). The one sent with the message is the one
+       `AB:GetLayoutBand()` returns until the next pass. Read it, do not
+       write to it, and do not keep it across passes.
+     - The message is an AceEvent-3.0 message sent by the addon object
+       ("RealUIActionBars"). A consumer embeds AceEvent-3.0 and calls
+       `obj:RegisterMessage("REALUI_ACTIONBARS_LAYOUT_CHANGED", handler)`;
+       the handler receives `(messageName, info)`.
+     - In Free (AF-D8) the engine still runs, so the band reports where the
+       stack WOULD be: `placement = "free"`, `virtual = true`. Nothing says
+       where the bars really are.
+     - The band is only ever touched in UpdateLayoutBand below, which
+       ApplyRealUILayout calls and which refuses to run in combat lockdown:
+       a protected frame anchored to the band makes the band protected by
+       association, and moving it in combat would be a blocked action.
+     - Not available (`AB:GetLayoutBand()` returns nil, no message): before
+       the first successful pass, standalone, standing down for Bartender4,
+       RealUI's database not ready, or this addon disabled. ]]--
+
+local layoutBand, layoutBandInfo
+
+-- The shipped main bar: 12 buttons in one row (Defaults.lua).
+local MAIN_BAR_BUTTONS = 12
+
+--- Place the band and build its `info`. Called from ApplyRealUILayout only,
+--- after the bar records are computed and before the bars are applied.
+--- Returns the new info, or nil when it did nothing (combat lockdown).
+local function UpdateLayoutBand(topYOfs, bottomBase, pitchOf, isTopOf, barSizes, sidePositions, reverseOrder, border)
+    -- Every queued caller gets here out of combat (QueueSecure). A DIRECT
+    -- call during lockdown (`/rab layout`, an enable mid-fight) must not
+    -- move the band: leave it and its info as they are, send nothing, and
+    -- run the whole pass again when combat ends.
+    if _G.InCombatLockdown() then
+        private.QueueSecure(private.ApplyRealUILayout)
+        return nil
+    end
+
+    local numTop, numBottom = 0, 0
+    local topPitch, bottomPitch = 0, 0
+    local width = 0
+    for id = 1, 3 do
+        local db = AB.dbActionBars.profile.actionbars[id]
+        if db and db.enabled then
+            if isTopOf[id] then
+                numTop = numTop + 1
+                topPitch = topPitch + pitchOf[id]
+            else
+                numBottom = numBottom + 1
+                bottomPitch = bottomPitch + pitchOf[id]
+            end
+            width = _G.math.max(width, barSizes[id] or 0)
+        end
+    end
+    if width <= 0 then
+        width = BUTTON_SIZE * MAIN_BAR_BUTTONS + (BUTTON_GAP + border * 2) * (MAIN_BAR_BUTTONS - 1)
+    end
+
+    -- Both edges in UIParent units from the bottom of the screen. The bottom
+    -- bars' top edges are `bottomBase + stack + pitch` and the top bars hang
+    -- from UIParent's CENTER at `topYOfs - stack` (the placement loop in
+    -- ApplyRealUILayout), so these are the two groups' inner edges.
+    local lowerEdge = bottomBase + bottomPitch
+    local upperEdge = _G.UIParent:GetHeight() / 2 + topYOfs - topPitch
+    local height = upperEdge - lowerEdge
+
+    if not layoutBand then
+        layoutBand = _G.CreateFrame("Frame", "RealUI_AB_LayoutBand", _G.UIParent)
+        layoutBand:EnableMouse(false)
+    end
+    -- One anchor point, re-set in place (same point name replaces itself),
+    -- and an explicit size that is never inverted: no room shows as a
+    -- one-unit strip on the lower edge, with the real figure in info.height.
+    layoutBand:SetPoint("BOTTOM", _G.UIParent, "BOTTOM", 0, lowerEdge)
+    layoutBand:SetSize(width, _G.math.max(1, height))
+
+    local placement = private.GetPlacement()
+    layoutBandInfo = {
+        placement = placement,
+        virtual = placement == "free",
+        numTop = numTop,
+        numBottom = numBottom,
+        reversed = reverseOrder and true or false,
+        sides = { [4] = sidePositions[4], [5] = sidePositions[5] },
+        height = height,
+        width = width,
+    }
+    return layoutBandInfo
+end
+
+--- Tell consumers a layout was applied. `info` is UpdateLayoutBand's result:
+--- nil when the band was not touched (a direct call in combat), and then
+--- nothing is sent. Kept out of ApplyRealUILayout, like PlaceNagaBar, for the
+--- luacheck complexity limit.
+local function AnnounceLayoutBand(info)
+    if info then
+        AB:SendMessage("REALUI_ACTIONBARS_LAYOUT_CHANGED", info)
+    end
+end
+
+--- The layout band and its info (the contract is in the comment block above).
+--- Returns nil before the first successful layout pass and while the addon
+--- is disabled.
+function AB:GetLayoutBand()
+    if not (layoutBand and layoutBandInfo and AB:IsEnabled()) then return nil end
+    return layoutBand, layoutBandInfo
+end
+
+--- /rab dump: the band's anchor, frame size and info.
+function private.DumpLayoutBand()
+    local band, info = AB:GetLayoutBand()
+    if not band then
+        _G.print("band: none (no layout pass yet, or the addon is disabled)")
+        return
+    end
+    local point, rel, relPoint, x, y = band:GetPoint(1)
+    local relName = rel and rel.GetName and (rel:GetName() or "?anon?") or "?nil?"
+    _G.print(("band: %s->%s %s %.2f,%.2f | frame %.2fx%.2f | points %d | %s"):format(
+        _G.tostring(point), relName, _G.tostring(relPoint), x or 0, y or 0,
+        band:GetWidth(), band:GetHeight(), band:GetNumPoints(),
+        band:IsShown() and "shown" or "HIDDEN"))
+    _G.print(("band info: placement=%s virtual=%s numTop=%d numBottom=%d reversed=%s sides=4:%s,5:%s height=%.2f width=%.2f"):format(
+        _G.tostring(info.placement), _G.tostring(info.virtual), info.numTop, info.numBottom,
+        _G.tostring(info.reversed), _G.tostring(info.sides[4]), _G.tostring(info.sides[5]),
+        info.height, info.width))
+end
+
 function private.ApplyRealUILayout()
     local RealUI = _G.RealUI
     if not (RealUI and RealUI.db and RealUI.db.profile) then return false, "RealUI db not ready" end
@@ -341,7 +517,16 @@ function private.ApplyRealUILayout()
 
     PlaceNagaBar(barSizes, bottomBase, border)
 
+    -- The layout band, from the same values the bars were just placed with.
+    -- Before ApplyAllBars so the band and the bars move in one pass; the
+    -- engine's writes to the bar records above are untouched by it.
+    local bandInfo = UpdateLayoutBand(topYOfs, bottomBase, pitchOf, isTopOf, barSizes,
+        sidePositions, reverseOrder, border)
+
     private.ApplyAllBars()
+
+    -- After the bars are applied, still inside this (queued) call.
+    AnnounceLayoutBand(bandInfo)
     return true
 end
 
