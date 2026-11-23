@@ -1,6 +1,11 @@
 -- Config.lua: AceConfig options table for RealUI_Auras
 -- Exposes an "Auras" group that RealUI_Config pulls into the shared
 -- RealUI options tree while it builds.
+--
+-- One tab per unit with its two aura rows, and the Cooldown Manager tab
+-- (spec aura-setup-review, task 4.5). A row setter writes the row's settings
+-- for the current layout and asks RealUI_Auras to refresh the row: at once
+-- out of combat, else when combat ends.
 
 local AurasAddon = LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras")
 
@@ -19,24 +24,34 @@ local function NotifyChange()
     end
 end
 
-local Groups -- resolved lazily from AurasAddon.Groups
+local BuildAurasOptions, BuildUnitOptions, BuildRowOptions, BuildCooldownMgrOptions
 
----------------------------------------------------------------------------
--- Group iteration order (matches Groups.lua GROUP_ORDER)
----------------------------------------------------------------------------
-local GROUP_ORDER = {
-    "Buffs",
-    "TargetBuffs",
-    "TargetDebuffs",
-    "FocusBuffs",
-    "FocusDebuffs",
-    "ToTDebuffs",
+-- The unit tabs, in order, and their two rows (debuffs first, as built).
+local UNIT_TABS = {
+    { key = "player", name = "Player", rows = { "playerDebuffs", "playerBuffs" } },
+    { key = "target", name = "Target", rows = { "targetDebuffs", "targetBuffs" } },
+    { key = "focus", name = "Focus", rows = { "focusDebuffs", "focusBuffs" } },
+    { key = "targettarget", name = "Target of target", rows = { "totDebuffs", "totBuffs" } },
+    { key = "boss", name = "Boss", rows = { "bossDebuffs", "bossBuffs" } },
+    { key = "arena", name = "Arena", rows = { "arenaDebuffs", "arenaBuffs" } },
 }
 
----------------------------------------------------------------------------
--- Forward declarations
----------------------------------------------------------------------------
-local BuildAurasOptions, BuildGroupOptions, BuildSpellListOptions, BuildColourOptions, BuildCooldownMgrOptions
+-- Anchor names (Rows.anchorNames) as the dropdown shows them.
+local ANCHOR_LABELS = {
+    TOPLEFT = "Above, from the left",
+    TOPRIGHT = "Above, from the right",
+    BOTTOMLEFT = "Below, from the left",
+    BOTTOMRIGHT = "Below, from the right",
+    LEFT = "Left, at the middle",
+    RIGHT = "Right, at the middle",
+    LEFTTOP = "Left, at the top",
+    LEFTBOTTOM = "Left, at the bottom",
+    RIGHTTOP = "Right, at the top",
+    RIGHTBOTTOM = "Right, at the bottom",
+    SIDE = "Beside the frame, away from it",
+}
+
+local LAYOUT_NAMES = { "DPS/Tank", "Healing" }
 
 ---------------------------------------------------------------------------
 -- Public: RealUI_Config pulls this into the RealUI options tree when it
@@ -48,28 +63,9 @@ function AurasAddon:GetConfigOptions()
 end
 
 ---------------------------------------------------------------------------
--- Rebuild the "Auras" group in place. The spell-list editors generate their
--- entries from the DB, so the group has to be regenerated when a list
--- changes. Only ever reached from an open config UI, by which point
--- RealUI_Config has registered the "RealUI" table.
----------------------------------------------------------------------------
-local function RebuildAurasOptions()
-    local acr = GetACR()
-    if not acr then return end
-
-    local rootOptions = acr:GetOptionsTable("RealUI", "dialog", "RealUI-1.0")
-    if rootOptions and rootOptions.args then
-        rootOptions.args.auras = BuildAurasOptions()
-        acr:NotifyChange("RealUI")
-    end
-end
-
----------------------------------------------------------------------------
 -- BuildAurasOptions — top-level "Auras" group
 ---------------------------------------------------------------------------
 function BuildAurasOptions()
-    Groups = AurasAddon.Groups
-
     -- Guard: if RealUI_Auras is not enabled, show a message
     if not AurasAddon:IsEnabled() then
         return {
@@ -88,16 +84,10 @@ function BuildAurasOptions()
     end
 
     local args = {}
-
-    -- Per-group options (one child group per aura group)
-    for i, name in ipairs(GROUP_ORDER) do
-        args[name] = BuildGroupOptions(name, i * 10)
+    for index, tab in ipairs(UNIT_TABS) do
+        args[tab.key] = BuildUnitOptions(tab, index)
     end
-
-    -- Global sections
-    args.cooldownMgr = BuildCooldownMgrOptions(100)
-    args.spellLists  = BuildSpellListOptions(200)
-    args.colours     = BuildColourOptions(300)
+    args.cooldownMgr = BuildCooldownMgrOptions(#UNIT_TABS + 1)
 
     return {
         name = "Auras",
@@ -109,530 +99,283 @@ function BuildAurasOptions()
 end
 
 ---------------------------------------------------------------------------
--- GetSpellListValues — shared helper for spell list select controls
+-- Helpers for the row controls
 ---------------------------------------------------------------------------
-local function GetSpellListValues()
-    local values = { [""] = "None" }
-    for listName in pairs(AurasAddon.db.global.SpellLists) do
-        values[listName] = listName
+local function Values(source)
+    local out = {}
+    for key, def in next, source do out[key] = def.name end
+    return out
+end
+
+local function Sorting(source)
+    local keys = {}
+    for key in next, source do keys[#keys + 1] = key end
+    table.sort(keys, function(a, b) return source[a].order < source[b].order end)
+    return keys
+end
+
+-- The settings of a row in the current layout. Resolved on every call: the
+-- layout can change while the options are open.
+local function Settings(rowKey)
+    return AurasAddon.Rows.GetSettings(rowKey) or {}
+end
+
+local function Getter(rowKey, key)
+    return function()
+        return Settings(rowKey)[key]
     end
-    return values
+end
+
+local function Setter(rowKey, key)
+    return function(_, value)
+        local settings = AurasAddon.Rows.GetSettings(rowKey)
+        if not settings then return end
+        settings[key] = value
+        if not AurasAddon:RequestRefresh(rowKey) then
+            _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
+        end
+        NotifyChange()
+    end
+end
+
+-- Why a row's controls are greyed out, or nil.
+local function RowBlocked(rowKey)
+    if not AurasAddon:IsActive() then
+        return "RealUI_Auras is not active: the HuD unit frames are off."
+    end
+    if AurasAddon.rowDefs[rowKey].host == "player" and AurasAddon.db.profile.placement ~= "hud" then
+        return "Blizzard's buff and debuff frames at the top right show your auras now."
+            .. " These rows are drawn only when your buffs and debuffs are placed around"
+            .. " the player frame."
+    end
 end
 
 ---------------------------------------------------------------------------
--- BuildGroupOptions — per-group controls (enable, layout, direction,
--- filters, sort, desaturation, anchors, spell lists, cast-by)
+-- BuildUnitOptions — one tab: a line on the layout, then the unit's rows
 ---------------------------------------------------------------------------
-function BuildGroupOptions(groupName, order)
-
-    -- Helper: standard setter that writes to db and redraws the group
-    local function SetAndRedraw(key)
-        return function(_, value)
-            AurasAddon.db.profile.groups[groupName][key] = value
-            Groups.Redraw(Groups.Get(groupName))
-            NotifyChange()
-        end
-    end
-
-    -- Helper: standard getter that reads from db
-    local function GetFromDB(key)
-        return function()
-            return AurasAddon.db.profile.groups[groupName][key]
-        end
-    end
-
-    -- Helper: disabled when group is disabled
-    local function IsGroupDisabled()
-        return AurasAddon.db.profile.groups[groupName].disabled
-    end
-
-    return {
-        name = groupName,
-        type = "group",
-        order = order,
-        args = {
-            ---------------------------------------------------------
-            -- 4.1  Enable/disable toggle
-            ---------------------------------------------------------
-            enabled = {
-                name = "Enable",
-                desc = "Enable or disable this aura group.",
-                type = "toggle",
-                order = 1,
-                width = "full",
-                get = function()
-                    return not AurasAddon.db.profile.groups[groupName].disabled
-                end,
-                set = function(_, value)
-                    local group = AurasAddon.db.profile.groups[groupName]
-                    group.disabled = not value
-                    -- B249: Redraw both ways. Disabling used to hide only the
-                    -- legacy grid; the engine container (Containers.Refresh,
-                    -- which Redraw calls and which retires a disabled group)
-                    -- stayed on screen until the unit changed.
-                    Groups.Redraw(group)
-                    NotifyChange()
-                end,
-            },
-
-            ---------------------------------------------------------
-            -- 4.2  Layout controls
-            ---------------------------------------------------------
-            iconSize = {
-                name = "Icon Size",
-                desc = "Size of each aura icon in pixels.",
-                type = "range",
-                order = 10,
-                min = 12,
-                max = 64,
-                step = 1,
-                get = GetFromDB("iconSize"),
-                set = SetAndRedraw("iconSize"),
-                disabled = IsGroupDisabled,
-            },
-            spacingX = {
-                name = "Horizontal Spacing",
-                desc = "Horizontal spacing between icons.",
-                type = "range",
-                order = 11,
-                min = -20,
-                max = 20,
-                step = 1,
-                get = GetFromDB("spacingX"),
-                set = SetAndRedraw("spacingX"),
-                disabled = IsGroupDisabled,
-            },
-            spacingY = {
-                name = "Vertical Spacing",
-                desc = "Vertical spacing between icon rows.",
-                type = "range",
-                order = 12,
-                min = -20,
-                max = 20,
-                step = 1,
-                get = GetFromDB("spacingY"),
-                set = SetAndRedraw("spacingY"),
-                disabled = IsGroupDisabled,
-            },
-            wrap = {
-                name = "Icons Per Row",
-                desc = "Number of icons before wrapping to the next row.",
-                type = "range",
-                order = 13,
-                min = 1,
-                max = 40,
-                step = 1,
-                get = GetFromDB("wrap"),
-                set = SetAndRedraw("wrap"),
-                disabled = IsGroupDisabled,
-            },
-            maxBars = {
-                name = "Max Icons",
-                desc = "Maximum number of icons to display.",
-                type = "range",
-                order = 14,
-                min = 1,
-                max = 40,
-                step = 1,
-                get = GetFromDB("maxBars"),
-                set = SetAndRedraw("maxBars"),
-                disabled = IsGroupDisabled,
-            },
-
-            ---------------------------------------------------------
-            -- 4.3  Direction controls
-            ---------------------------------------------------------
-            iconAlign = {
-                name = "Icon Alignment",
-                desc = "Align icons to the left or right edge of the group.",
-                type = "select",
-                order = 20,
-                values = { LEFT = "Left", RIGHT = "Right" },
-                get = GetFromDB("iconAlign"),
-                set = SetAndRedraw("iconAlign"),
-                disabled = IsGroupDisabled,
-            },
-
-            ---------------------------------------------------------
-            -- 5.1  Filter controls
-            ---------------------------------------------------------
-            filterHeader = {
-                name = "Filters",
-                type = "header",
-                order = 29,
-            },
-            checkDuration = {
-                name = "Check Duration",
-                desc = "Enable filtering auras by their total duration. A duration cap also hides auras with no duration (the game's aura engine always drops permanent auras when capping).",
-                type = "toggle",
-                order = 30,
-                get = GetFromDB("checkDuration"),
-                set = SetAndRedraw("checkDuration"),
-                disabled = IsGroupDisabled,
-            },
-            filterDuration = {
-                name = "Max Duration",
-                desc = "Only show auras with a total duration up to this many seconds.",
-                type = "range",
-                order = 31,
-                min = 0,
-                max = 3600,
-                step = 1,
-                get = GetFromDB("filterDuration"),
-                set = SetAndRedraw("filterDuration"),
-                disabled = function()
-                    return IsGroupDisabled() or not AurasAddon.db.profile.groups[groupName].checkDuration
-                end,
-            },
-            checkTimeLeft = {
-                name = "Check Time Left",
-                desc = "Enable filtering auras by their remaining time. The game's aura engine cannot filter on time left, so this group then uses RealUI's own aura scan: fine out of combat, but it can go empty in combat on target, focus and similar units while the game keeps their auras secret. Leave this off to keep the group updating in combat.",
-                type = "toggle",
-                order = 32,
-                get = GetFromDB("checkTimeLeft"),
-                set = SetAndRedraw("checkTimeLeft"),
-                disabled = IsGroupDisabled,
-            },
-            filterTimeLeft = {
-                name = "Max Time Left",
-                desc = "Only show auras with time remaining up to this many seconds.",
-                type = "range",
-                order = 33,
-                min = 0,
-                max = 3600,
-                step = 1,
-                get = GetFromDB("filterTimeLeft"),
-                set = SetAndRedraw("filterTimeLeft"),
-                disabled = function()
-                    return IsGroupDisabled() or not AurasAddon.db.profile.groups[groupName].checkTimeLeft
-                end,
-            },
-            showNoDuration = {
-                name = "Show No Duration",
-                desc = "Show auras that have no duration (permanent auras).",
-                type = "toggle",
-                order = 34,
-                get = GetFromDB("showNoDuration"),
-                set = SetAndRedraw("showNoDuration"),
-                disabled = IsGroupDisabled,
-            },
-
-            ---------------------------------------------------------
-            -- 5.2  Sort controls
-            ---------------------------------------------------------
-            sortHeader = {
-                name = "Sorting",
-                type = "header",
-                order = 39,
-            },
-            timeSort = {
-                name = "Sort by Time",
-                desc = "Sort auras by their remaining time.",
-                type = "toggle",
-                order = 40,
-                get = GetFromDB("timeSort"),
-                set = SetAndRedraw("timeSort"),
-                disabled = IsGroupDisabled,
-            },
-            reverseSort = {
-                name = "Reverse Sort",
-                desc = "Reverse the sort order.",
-                type = "toggle",
-                order = 41,
-                get = GetFromDB("reverseSort"),
-                set = SetAndRedraw("reverseSort"),
-                disabled = function()
-                    return IsGroupDisabled() or not AurasAddon.db.profile.groups[groupName].timeSort
-                end,
-            },
-
-            ---------------------------------------------------------
-            -- 5.3  Desaturation controls
-            ---------------------------------------------------------
-            desatHeader = {
-                name = "Desaturation",
-                type = "header",
-                order = 49,
-            },
-            desaturate = {
-                name = "Desaturate",
-                desc = "Desaturate icons for auras not cast by you. Your auras are listed first, then everyone else's.",
-                type = "toggle",
-                order = 50,
-                get = GetFromDB("desaturate"),
-                set = SetAndRedraw("desaturate"),
-                disabled = IsGroupDisabled,
-            },
-            desaturateFriend = {
-                name = "Desaturate Friendly",
-                desc = "Also desaturate friendly auras not cast by you.",
-                type = "toggle",
-                order = 51,
-                get = GetFromDB("desaturateFriend"),
-                set = SetAndRedraw("desaturateFriend"),
-                disabled = function()
-                    return IsGroupDisabled() or not AurasAddon.db.profile.groups[groupName].desaturate
-                end,
-            },
-
-            ---------------------------------------------------------
-            -- 5.4  Anchor offset controls
-            ---------------------------------------------------------
-            anchorHeader = {
-                name = "Anchor Offsets",
-                type = "header",
-                order = 59,
-            },
-            anchorX = {
-                name = "X Offset",
-                desc = "Horizontal offset from the anchor point.",
-                type = "range",
-                order = 60,
-                min = -200,
-                max = 200,
-                step = 1,
-                get = GetFromDB("anchorX"),
-                set = function(_, value)
-                    local group = AurasAddon.db.profile.groups[groupName]
-                    group.anchorX = value
-                    -- Re-anchor the container frame
-                    local state = Groups.GetState(groupName)
-                    if state.container then
-                        local parentName = group.anchorFrame or group.parentFrame
-                        local parent = parentName and _G[parentName]
-                        if parent then
-                            local isPositioner = (group.anchorFrame ~= nil)
-                            local isRight = (group.iconAlign == "RIGHT")
-                            local myPoint, parentPoint
-                            if isRight then
-                                myPoint = "TOPRIGHT"
-                                parentPoint = isPositioner and "TOPRIGHT" or "BOTTOMRIGHT"
-                            else
-                                myPoint = "TOPLEFT"
-                                parentPoint = isPositioner and "TOPLEFT" or "BOTTOMLEFT"
-                            end
-                            state.container:ClearAllPoints()
-                            state.container:SetPoint(myPoint, parent, parentPoint, group.anchorX or 0, group.anchorY or 0)
-                        end
-                    end
-                    Groups.Redraw(Groups.Get(groupName))
-                    NotifyChange()
-                end,
-                disabled = IsGroupDisabled,
-            },
-            anchorY = {
-                name = "Y Offset",
-                desc = "Vertical offset from the anchor point.",
-                type = "range",
-                order = 61,
-                min = -200,
-                max = 200,
-                step = 1,
-                get = GetFromDB("anchorY"),
-                set = function(_, value)
-                    local group = AurasAddon.db.profile.groups[groupName]
-                    group.anchorY = value
-                    -- Re-anchor the container frame
-                    local state = Groups.GetState(groupName)
-                    if state.container then
-                        local parentName = group.anchorFrame or group.parentFrame
-                        local parent = parentName and _G[parentName]
-                        if parent then
-                            local isPositioner = (group.anchorFrame ~= nil)
-                            local isRight = (group.iconAlign == "RIGHT")
-                            local myPoint, parentPoint
-                            if isRight then
-                                myPoint = "TOPRIGHT"
-                                parentPoint = isPositioner and "TOPRIGHT" or "BOTTOMRIGHT"
-                            else
-                                myPoint = "TOPLEFT"
-                                parentPoint = isPositioner and "TOPLEFT" or "BOTTOMLEFT"
-                            end
-                            state.container:ClearAllPoints()
-                            state.container:SetPoint(myPoint, parent, parentPoint, group.anchorX or 0, group.anchorY or 0)
-                        end
-                    end
-                    Groups.Redraw(Groups.Get(groupName))
-                    NotifyChange()
-                end,
-                disabled = IsGroupDisabled,
-            },
-
-            ---------------------------------------------------------
-            -- 5.5  Spell list assignment selects
-            ---------------------------------------------------------
-            spellListHeader = {
-                name = "Spell List Assignment",
-                type = "header",
-                order = 69,
-            },
-            filterBuffTable = {
-                name = "Buff Filter List",
-                desc = "Spell list used to filter buffs for this group.",
-                type = "select",
-                order = 70,
-                values = GetSpellListValues,
-                get = GetFromDB("filterBuffTable"),
-                set = SetAndRedraw("filterBuffTable"),
-                disabled = IsGroupDisabled,
-            },
-            filterDebuffTable = {
-                name = "Debuff Filter List",
-                desc = "Spell list used to filter debuffs for this group.",
-                type = "select",
-                order = 71,
-                values = GetSpellListValues,
-                get = GetFromDB("filterDebuffTable"),
-                set = SetAndRedraw("filterDebuffTable"),
-                disabled = IsGroupDisabled,
-            },
-
-            ---------------------------------------------------------
-            -- 5.6  Cast-by filter selects
-            ---------------------------------------------------------
-            castByHeader = {
-                name = "Cast-By Filters",
-                type = "header",
-                order = 79,
-            },
-            detectBuffsCastBy = {
-                name = "Buff Cast By",
-                desc = "Only show buffs cast by the selected source.",
-                type = "select",
-                order = 80,
-                values = { player = "Player Only", anyone = "Anyone" },
-                get = GetFromDB("detectBuffsCastBy"),
-                set = SetAndRedraw("detectBuffsCastBy"),
-                disabled = IsGroupDisabled,
-                hidden = function()
-                    return not AurasAddon.db.profile.groups[groupName].detectBuffs
-                end,
-            },
-            detectDebuffsCastBy = {
-                name = "Debuff Cast By",
-                desc = "Only show debuffs cast by the selected source.",
-                type = "select",
-                order = 81,
-                values = { player = "Player Only", anyone = "Anyone" },
-                get = GetFromDB("detectDebuffsCastBy"),
-                set = SetAndRedraw("detectDebuffsCastBy"),
-                disabled = IsGroupDisabled,
-                hidden = function()
-                    return not AurasAddon.db.profile.groups[groupName].detectDebuffs
-                end,
-            },
+function BuildUnitOptions(tab, order)
+    local args = {
+        layoutNote = {
+            name = function()
+                local layoutId = AurasAddon.Rows.GetLayout()
+                return ("Settings for the %s layout. The other layout keeps its own.")
+                    :format(LAYOUT_NAMES[layoutId] or "current")
+            end,
+            type = "description",
+            order = 1,
         },
     }
-end
-
----------------------------------------------------------------------------
--- BuildSpellListOptions — global spell list management (tasks 7.1 + 7.2)
----------------------------------------------------------------------------
-function BuildSpellListOptions(order)
-    local listNames = {
-        "PlayerInclusions",
-        "ClassBuffs",
-        "PlayerDebuffExclusions",
-        "PlayerExclusions",
-        "TargetExclusions",
-    }
-
-    local args = {}
-
-    for i, listName in ipairs(listNames) do
-        -- Build the args table for this spell list group, including
-        -- the addInput control and one toggle per existing entry.
-        local listArgs = {}
-
-        -- 7.1: Input control for adding spells (name or numeric ID)
-        listArgs.addInput = {
-            name = "Add Spell (name or ID)",
-            desc = "Stored as a spell ID: aura groups filter on the game's aura engine, which matches IDs only. A name is looked up and converted; one the client cannot resolve is refused.",
-            type = "input",
-            order = 1,
-            width = "double",
-            get = function() return "" end,
-            set = function(_, value)
-                if not value or value == "" then return end
-                local list = AurasAddon.db.global.SpellLists[listName]
-                local spellID = tonumber(value)
-                if not spellID then
-                    local info = C_Spell.GetSpellInfo(value)
-                    spellID = info and info.spellID
-                end
-                if not spellID then
-                    print(("|cff30d0ffRealUI Auras|r: no spell called %q found. Add it by spell ID instead."):format(value))
-                    return
-                end
-                list[spellID] = true
-                Groups.RefreshAll()
-                -- Rebuild the entire options table so the new entry appears
-                RebuildAurasOptions()
-            end,
+    if tab.key == "player" then
+        args.placementNote = {
+            name = function() return RowBlocked("playerDebuffs") or "" end,
+            type = "description",
+            fontSize = "medium",
+            order = 2,
+            hidden = function() return RowBlocked("playerDebuffs") == nil end,
         }
-
-        -- 7.2: Dynamic toggle entries for each existing spell in the list
-        local entryOrder = 10
-        for key, _ in pairs(AurasAddon.db.global.SpellLists[listName]) do
-            local displayName
-            if type(key) == "number" then
-                local spellName = C_Spell.GetSpellName(key)
-                displayName = spellName and ("%s (%d)"):format(spellName, key) or tostring(key)
-            else
-                displayName = key
-            end
-
-            -- Use a stable string key for the args table
-            local argKey = "entry_" .. tostring(key)
-            local capturedKey = key  -- capture for closure
-
-            listArgs[argKey] = {
-                name = displayName,
-                desc = "Uncheck to remove this spell from the list.",
-                type = "toggle",
-                order = entryOrder,
-                width = "double",
-                get = function() return true end,
-                set = function()
-                    AurasAddon.db.global.SpellLists[listName][capturedKey] = nil
-                    Groups.RefreshAll()
-                    -- Rebuild the entire options table so the entry disappears
-                    RebuildAurasOptions()
-                end,
-            }
-            entryOrder = entryOrder + 1
-        end
-
-        args[listName] = {
-            name = listName,
-            type = "group",
-            order = i,
-            args = listArgs,
-        }
+    end
+    for index, rowKey in ipairs(tab.rows) do
+        args[rowKey] = BuildRowOptions(rowKey, 10 * index)
     end
 
     return {
-        name = "Spell Lists",
+        name = tab.name,
         type = "group",
-        childGroups = "tab",
         order = order,
         args = args,
     }
 end
 
 ---------------------------------------------------------------------------
--- BuildColourOptions — global debuff type colour pickers (task 8.1)
+-- BuildRowOptions — the controls of one row, as an inline group
 ---------------------------------------------------------------------------
-local COLOUR_KEYS = {
-    { key = "DefaultBuffColor",     name = "Buff" },
-    { key = "DefaultDebuffColor",   name = "Debuff" },
-    { key = "DefaultMagicColor",    name = "Magic" },
-    { key = "DefaultCurseColor",    name = "Curse" },
-    { key = "DefaultDiseaseColor",  name = "Disease" },
-    { key = "DefaultPoisonColor",   name = "Poison" },
-    { key = "DefaultCooldownColor", name = "Cooldown" },
-}
+function BuildRowOptions(rowKey, order)
+    local def = AurasAddon.rowDefs[rowKey]
+    local Filters = AurasAddon.Filters
+    local isDebuff = def.kind == "debuff"
+    local isColumn = def.host == "boss" or def.host == "arena"
 
+    local function Blocked()
+        return RowBlocked(rowKey) ~= nil
+    end
+    local function Off()
+        return Blocked() or not Settings(rowKey).enabled
+    end
+
+    local anchorValues, anchorSorting = {}, {}
+    for _, name in ipairs(AurasAddon.Rows.anchorNames) do
+        if name ~= "SIDE" or isColumn then
+            anchorValues[name] = ANCHOR_LABELS[name]
+            anchorSorting[#anchorSorting + 1] = name
+        end
+    end
+
+    return {
+        name = isDebuff and "Debuffs" or "Buffs",
+        type = "group",
+        inline = true,
+        order = order,
+        args = {
+            enabled = {
+                name = "Enable",
+                desc = isColumn and "One row on each of the five frames." or nil,
+                type = "toggle",
+                order = 1,
+                disabled = Blocked,
+                get = Getter(rowKey, "enabled"),
+                set = Setter(rowKey, "enabled"),
+            },
+            count = {
+                name = "Number of icons",
+                type = "range",
+                min = 1, max = 40, step = 1,
+                order = 2,
+                disabled = Off,
+                get = Getter(rowKey, "count"),
+                set = Setter(rowKey, "count"),
+            },
+            size = {
+                name = "Icon size",
+                desc = "Changing the size rebuilds the row. No reload is needed.",
+                type = "range",
+                min = 10, max = 60, step = 1,
+                order = 3,
+                disabled = Off,
+                get = Getter(rowKey, "size"),
+                set = Setter(rowKey, "size"),
+            },
+            spacing = {
+                name = "Spacing",
+                desc = "The gap between two icons' borders.",
+                type = "range",
+                min = 0, max = 10, step = 1,
+                order = 4,
+                disabled = Off,
+                get = Getter(rowKey, "spacing"),
+                set = Setter(rowKey, "spacing"),
+            },
+            anchor = {
+                name = "Anchor",
+                desc = "Where the row hangs on the frame.",
+                type = "select",
+                values = anchorValues,
+                sorting = anchorSorting,
+                order = 10,
+                disabled = Off,
+                get = Getter(rowKey, "anchor"),
+                set = Setter(rowKey, "anchor"),
+            },
+            gap = {
+                name = "Distance from the frame",
+                type = "range",
+                min = 0, max = 100, step = 1,
+                order = 11,
+                disabled = Off,
+                get = Getter(rowKey, "gap"),
+                set = Setter(rowKey, "gap"),
+            },
+            shift = {
+                name = "Offset along the edge",
+                desc = "To the right above and below the frame, upwards beside it.",
+                type = "range",
+                min = -200, max = 200, step = 1,
+                order = 12,
+                disabled = Off,
+                get = Getter(rowKey, "shift"),
+                set = Setter(rowKey, "shift"),
+            },
+            growthX = {
+                name = "Horizontal growth",
+                desc = "\"Beside the frame\" always grows away from the frame.",
+                type = "select",
+                values = { LEFT = "Left", RIGHT = "Right" },
+                order = 13,
+                disabled = function() return Off() or Settings(rowKey).anchor == "SIDE" end,
+                get = Getter(rowKey, "growthX"),
+                set = Setter(rowKey, "growthX"),
+            },
+            growthY = {
+                name = "Vertical growth",
+                type = "select",
+                values = { UP = "Up", DOWN = "Down" },
+                order = 14,
+                disabled = Off,
+                get = Getter(rowKey, "growthY"),
+                set = Setter(rowKey, "growthY"),
+            },
+            maxWidth = {
+                name = "Wrap width",
+                desc = "Icons start a new line past this width. 0 wraps at the frame's width.",
+                type = "range",
+                min = 0, max = 600, step = 1,
+                order = 15,
+                disabled = Off,
+                get = Getter(rowKey, "maxWidth"),
+                set = Setter(rowKey, "maxWidth"),
+            },
+            filterPreset = {
+                name = "Show",
+                desc = "Which " .. (isDebuff and "debuffs" or "buffs") .. " appear."
+                    .. " \"Mine, important to my class\" keeps the spells Blizzard marks as worth"
+                    .. " tracking for your class and drops minor procs.",
+                type = "select",
+                values = function() return Values(Filters.presets) end,
+                sorting = function() return Sorting(Filters.presets) end,
+                order = 20,
+                disabled = Off,
+                get = Getter(rowKey, "filterPreset"),
+                set = Setter(rowKey, "filterPreset"),
+            },
+            sort = {
+                name = "Sort by",
+                type = "select",
+                values = function() return Values(Filters.sortMethods) end,
+                sorting = function() return Sorting(Filters.sortMethods) end,
+                order = 21,
+                disabled = Off,
+                get = Getter(rowKey, "sort"),
+                set = Setter(rowKey, "sort"),
+            },
+            sortReverse = {
+                name = "Reverse order",
+                type = "toggle",
+                order = 22,
+                disabled = Off,
+                get = Getter(rowKey, "sortReverse"),
+                set = Setter(rowKey, "sortReverse"),
+            },
+            maxDuration = {
+                name = "Hide longer than",
+                desc = "Seconds. 0 shows everything. Any other value also hides permanent auras.",
+                type = "range",
+                min = 0, max = 3600, step = 5, bigStep = 30,
+                order = 23,
+                disabled = Off,
+                get = Getter(rowKey, "maxDuration"),
+                set = Setter(rowKey, "maxDuration"),
+            },
+            greyOthers = {
+                name = "Grey out auras not cast by me",
+                desc = "Yours first, then everyone else's in grey. Does nothing when \"Show\""
+                    .. " already picks yours or other players'.",
+                type = "toggle",
+                width = "double",
+                order = 24,
+                disabled = function()
+                    if Off() then return true end
+                    local preset = Filters.presets[Settings(rowKey).filterPreset or "all"]
+                    return preset and preset.owner ~= nil
+                end,
+                get = Getter(rowKey, "greyOthers"),
+                set = Setter(rowKey, "greyOthers"),
+            },
+        },
+    }
+end
+
+---------------------------------------------------------------------------
+-- BuildCooldownMgrOptions — the Cooldown Manager tab
+---------------------------------------------------------------------------
 function BuildCooldownMgrOptions(order)
     local function GetCDV(key)
         return function()
@@ -665,36 +408,5 @@ function BuildCooldownMgrOptions(order)
                 set = SetCDV("buffIconCountdown"),
             },
         },
-    }
-end
-
-function BuildColourOptions(order)
-    local args = {}
-
-    for i, entry in ipairs(COLOUR_KEYS) do
-        local key = entry.key
-        args[key] = {
-            name = entry.name,
-            type = "color",
-            order = i,
-            hasAlpha = true,
-            get = function()
-                local c = AurasAddon.db.global[key]
-                return c.r, c.g, c.b, c.a
-            end,
-            set = function(_, r, g, b, a)
-                local c = AurasAddon.db.global[key]
-                c.r, c.g, c.b, c.a = r, g, b, a
-                Groups.RefreshAll()
-                NotifyChange()
-            end,
-        }
-    end
-
-    return {
-        name = "Colours",
-        type = "group",
-        order = order,
-        args = args,
     }
 end
