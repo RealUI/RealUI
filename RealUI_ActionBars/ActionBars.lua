@@ -205,13 +205,15 @@ function private.ApplyVehicleButton()
 end
 
 -- Naga bar (bar 6) toggle — behavior parity with the RealUI /naga command.
+-- B272: one choice for the character, so it switches bar 6 on both layout
+-- profiles (Placement.lua SetBarEnabledAllLayouts), not the active one only.
 _G.SLASH_REALUIABNAGA1 = "/naga"
 _G.SlashCmdList.REALUIABNAGA = function()
     local db = AB.dbActionBars and AB.dbActionBars.profile.actionbars[6]
     if not db then return end
-    db.enabled = not db.enabled
-    private.RefreshBar(6)
+    local _, written = private.SetBarEnabledAllLayouts(6, not db.enabled)
     -- B151: "Naga" is bar 6's Bartender-numbering name (see Options.lua).
     local label = (private.GetPageLayout() == "bartender") and "Naga bar" or "Bar 6"
-    _G.print(("|cff30d0ffRealUI ActionBars|r: %s %s."):format(label, db.enabled and "enabled" or "disabled"))
+    _G.print(("|cff30d0ffRealUI ActionBars|r: %s %s (%s)."):format(label,
+        db.enabled and "enabled" or "disabled", _G.table.concat(written, ", ")))
 end
