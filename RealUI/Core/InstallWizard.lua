@@ -54,11 +54,22 @@ InstallWizard.STAGES = {
     InstallWizard.STAGE_FINISH,
 }
 
+-- X9 (layout-blueprint task 9.2): the stages whose settings every character
+-- shares. A run that is not a full run skips them (IsStageShown). Layout is
+-- mixed and not listed: its role text is per-character, so it is always shown,
+-- and InstallUI hides its two shared checkboxes outside a full run.
+InstallWizard.SHARED_STAGES = {
+    [InstallWizard.STAGE_ACTIONBARS] = true,
+    [InstallWizard.STAGE_DISPLAY] = true,
+    [InstallWizard.STAGE_QOL] = true,
+}
+
 -- Installation state
 local installState = {
     currentStage = InstallWizard.STAGE_WELCOME,
     isFirstTime = false,
     needsResume = false,
+    keepDisplay = false,  -- X9: Display Setup shown in a run that is not full
     stageData = {}
 }
 
@@ -163,6 +174,86 @@ local function StageIndex(stage)
     return nil
 end
 
+--[[ X9 (layout-blueprint task 9.2): the full run.
+
+     A full run shows every stage and may write shared settings (each one only
+     when the player changed it). It is a first-time account
+     (`db.global.tags.firsttime`, cleared by Complete), or a run the player
+     started with /realui setup (`Start(true)`). The second is remembered in
+     `db.char.init.fullRun` until Complete, because a reload in the middle of
+     the wizard (Display Setup asks for one) loses the in-memory state and the
+     wizard resumes from `installStage`.
+
+     Anything else is the automatic run of a later character on an account that
+     is set up: only the per-character stages, and no shared write.
+
+     This is the one place that decides it. ]]
+function InstallWizard:IsFullRun()
+    local db = RealUI.db
+    if not db then return false end
+    if db.char and db.char.init and db.char.init.fullRun then
+        return true
+    end
+    return (db.global and db.global.tags and db.global.tags.firsttime) and true or false
+end
+
+--- X9: whether `stage` is part of this run. The one place that filters the
+--- stage list; navigation, resume and the step counter all go through it.
+--- Display Setup stays in a run that is not full while no display preset has
+--- ever been chosen on the account (`keepDisplay`, decided in Start so the
+--- list does not change under the player once a preset is applied).
+function InstallWizard:IsStageShown(stage)
+    if not InstallWizard.SHARED_STAGES[stage] then return true end
+    if self:IsFullRun() then return true end
+    return stage == InstallWizard.STAGE_DISPLAY and installState.keepDisplay
+end
+
+--- X9: the stages of this run, in flow order.
+function InstallWizard:GetShownStages()
+    local shown = {}
+    for _, stage in ipairs(InstallWizard.STAGES) do
+        if self:IsStageShown(stage) then
+            shown[#shown + 1] = stage
+        end
+    end
+    return shown
+end
+
+--- X9: the next shown stage after `stage` in flow order (`step` 1), or the
+--- one before it (`step` -1); nil past either end. Walks the full STAGES
+--- table, so it works from a stage that is not shown itself (a saved
+--- `installStage` from before the filter).
+local function AdjacentShownStage(stage, step)
+    local idx = StageIndex(stage)
+    if not idx then return nil end
+    idx = idx + step
+    while InstallWizard.STAGES[idx] do
+        local candidate = InstallWizard.STAGES[idx]
+        if InstallWizard:IsStageShown(candidate) then
+            return candidate
+        end
+        idx = idx + step
+    end
+    return nil
+end
+
+--- X9: the live state of the Razer Naga bar (bar 6), which the Layout
+--- step's box starts from (and keeps as its seed). Bar 6 is the truth
+--- when RealUI_ActionBars is active (Modules/ActionBars.lua RefreshMod
+--- note); without it, the ActionBars module's `enableNagaBar` flag.
+function InstallWizard:GetNagaBarState()
+    local AceAddon = _G.LibStub and _G.LibStub("AceAddon-3.0", true)
+    local AB = AceAddon and AceAddon:GetAddon("RealUIActionBars", true)
+    if AB and AB:IsEnabled() and AB.dbActionBars then
+        local bar = AB.dbActionBars.profile.actionbars[6]
+        if bar then
+            return bar.enabled and true or false
+        end
+    end
+    local module = RealUI:GetModule("ActionBars", true)
+    return (module and module.db and module.db.profile.enableNagaBar) and true or false
+end
+
 -- Check if installation needs to be resumed
 function InstallWizard:NeedsResume()
     local stage = self:GetCurrentStage()
@@ -194,9 +285,19 @@ end
 
 -- Start installation wizard
 function InstallWizard:Start(forceShow)
+    -- X9: decided once per session, before the first stage is shown, so the
+    -- stage list stays the same while the player is in it.
+    local display = RealUI.db and RealUI.db.global and RealUI.db.global.display
+    installState.keepDisplay = not (display and display.presetId)
+
     -- Allow forcing the wizard to show (for manual /realui setup command)
     if forceShow then
         debug("Forcing installation wizard to show")
+        -- X9: an explicit re-run is a full run, kept across a reload.
+        if RealUI.db and RealUI.db.char then
+            RealUI.db.char.init.fullRun = true
+        end
+        installState.stageData = {}
         self:SetStage(InstallWizard.STAGE_WELCOME)
 
         ApplyStartupDisplayOptimization()
@@ -216,8 +317,23 @@ function InstallWizard:Start(forceShow)
 
     if installState.needsResume then
         debug("Resuming installation from stage:", installState.currentStage)
+        -- X9: a saved stage this run does not show (a shared stage on a later
+        -- character, or Display Setup once a preset is stored) moves on to the
+        -- next shown one. Finish is always shown, so there is one.
+        if not self:IsStageShown(installState.currentStage) then
+            local nextStage = AdjacentShownStage(installState.currentStage, 1)
+                or InstallWizard.STAGE_FINISH
+            debug("Saved stage not shown in this run, moving to:", nextStage)
+            self:SetStage(nextStage)
+        end
     else
         debug("Starting new installation")
+        -- X9: an automatic start is a full run only on a first-time account;
+        -- a flag left by an unfinished /realui setup does not carry over.
+        if RealUI.db and RealUI.db.char then
+            RealUI.db.char.init.fullRun = nil
+        end
+        installState.stageData = {}
         self:SetStage(InstallWizard.STAGE_WELCOME)
     end
 
@@ -386,10 +502,15 @@ end
 
 -- Complete installation
 function InstallWizard:Complete()
+    -- X9: read before the first-time tag is cleared below, and before the
+    -- run's own flag is dropped. Gates the shared wizard choices at the end.
+    local isFullRun = self:IsFullRun()
+
     self:SetStage(InstallWizard.STAGE_COMPLETE)
 
     if RealUI.db and RealUI.db.char then
         RealUI.db.char.init.initialized = true
+        RealUI.db.char.init.fullRun = nil
     end
 
     -- Disable old tutorial system
@@ -508,25 +629,37 @@ function InstallWizard:Complete()
 
     debug("Installation completed")
 
-    -- Apply wizard choices: Naga bar
-    local enableNaga = installState.stageData.enableNagaBar
-    if enableNaga ~= nil then
-        local ActionBarsModule = RealUI:GetModule("ActionBars", true)
-        if ActionBarsModule and ActionBarsModule.db then
-            ActionBarsModule.db.profile.enableNagaBar = enableNaga
-            if ActionBarsModule:IsEnabled() then
-                ActionBarsModule:UpdateNagaBarState()
+    -- X9: the shared wizard choices below are written in a full run only, and
+    -- each only when the player's choice differs from the stored one. Outside
+    -- a full run their controls are not shown, so stageData has no value;
+    -- the gate says so in one place.
+    if isFullRun then
+        -- Naga bar. B272: one choice for the character; ToggleNagaBar writes
+        -- the flag and bar 6 on both layout profiles and each spec's own
+        -- (Modules/ActionBars.lua, RealUI_ActionBars/Placement.lua
+        -- SetBarEnabledAllLayouts). It works with the module disabled too:
+        -- the flags are written, bar 6 only when RealUI_ActionBars runs.
+        -- Compared with the box's seed (InstallUI, Layout step), not with the
+        -- live state now: /naga after the step, or the layout switch above
+        -- (ApplyRoleDefaults), must not turn an untouched box into a write.
+        local enableNaga = installState.stageData.enableNagaBar
+        if enableNaga ~= nil and enableNaga ~= installState.stageData.enableNagaBarSeed then
+            local ActionBarsModule = RealUI:GetModule("ActionBars", true)
+            if ActionBarsModule and ActionBarsModule.db and ActionBarsModule.ToggleNagaBar then
+                ActionBarsModule:ToggleNagaBar(enableNaga)
             end
         end
-    end
 
-    -- Apply wizard choices: Repair mount
-    local repairMountID = installState.stageData.repairMountID
-    if repairMountID and repairMountID > 0 then
-        if not RealUI.db.global.qol then
-            RealUI.db.global.qol = {}
+        -- Repair mount (account). Compared with what the dropdown started
+        -- from (the stored mount when this character owns it, else None), so
+        -- a character that does not own the stored mount does not clear it.
+        local repairMountID = installState.stageData.repairMountID
+        if repairMountID ~= nil and repairMountID ~= installState.stageData.repairMountSeed then
+            if not RealUI.db.global.qol then
+                RealUI.db.global.qol = {}
+            end
+            RealUI.db.global.qol.repairMountID = repairMountID
         end
-        RealUI.db.global.qol.repairMountID = repairMountID
     end
 
     -- Apply the bar layout now that installStage is -1. RealUI_ActionBars
@@ -562,7 +695,15 @@ function InstallWizard:Complete()
     -- That ordering is exactly what made SetupChatFrames look broken when it was
     -- running correctly all along. Targeted single-entry write, so the other 49
     -- entries (and any the user has moved) are untouched.
-    if RealUI.EditModeManager and RealUI.EditModeManager.SetChatAnchor then
+    -- X9 (owner decision 2026-11-23, a): the layout is shared by every
+    -- character that uses it, so the chat entry is written in a full run only
+    -- (first-time account or /realui setup). A later character's automatic run
+    -- keeps where the player put chat; SetupChatFrames' live placement above
+    -- is undone by EditMode at the reload (Blizzard's FCF_RestorePositionAndDimensions
+    -- skips DEFAULT_CHAT_FRAME: "now controlled via edit mode").
+    if not isFullRun then
+        debug("Chat anchor kept: not a full run (X9)")
+    elseif RealUI.EditModeManager and RealUI.EditModeManager.SetChatAnchor then
         RealUI.EditModeManager:BeginUserWrite()
         local wrote = RealUI.EditModeManager:SetChatAnchor()
         RealUI.EditModeManager:EndUserWrite()
@@ -682,15 +823,15 @@ function InstallWizard:NextStage()
         return
     end
 
-    local idx = StageIndex(currentStage)
-    if not idx then
+    if not StageIndex(currentStage) then
         return
     end
 
-    if idx >= #InstallWizard.STAGES then
+    -- X9: the next stage this run shows (IsStageShown), not the next number.
+    local nextStage = AdjacentShownStage(currentStage, 1)
+    if not nextStage then
         self:Complete()
     else
-        local nextStage = InstallWizard.STAGES[idx + 1]
         self:SetStage(nextStage)
 
         -- Update UI if available
@@ -704,12 +845,11 @@ end
 function InstallWizard:PreviousStage()
     local currentStage = self:GetCurrentStage()
 
-    local idx = StageIndex(currentStage)
-    if not idx or idx <= 1 then
+    local prevStage = AdjacentShownStage(currentStage, -1)
+    if not prevStage then
         return
     end
 
-    local prevStage = InstallWizard.STAGES[idx - 1]
     self:SetStage(prevStage)
 
     -- Update UI if available
@@ -724,6 +864,7 @@ function InstallWizard:Reset()
 
     if RealUI.db and RealUI.db.char then
         RealUI.db.char.init.initialized = false
+        RealUI.db.char.init.fullRun = nil
     end
 
     installState.stageData = {}

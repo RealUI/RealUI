@@ -5,7 +5,13 @@ local _, private = ...
 
 -- RealUI --
 local RealUI = private.RealUI
+local L = RealUI.L
 local debug = RealUI.GetDebug("InstallUI") -- luacheck: ignore
+
+-- X9: the grey second line under a shared choice.
+local function ScopeLine(key)
+    return "\n|cff808080" .. L[key] .. "|r"
+end
 
 -- Aurora --
 local Aurora = _G.Aurora
@@ -209,6 +215,26 @@ The system can automatically switch layouts based on your specialization.
                 self.stageText:SetText(baseText .. extraText)
             end
 
+            -- X9 (layout-blueprint task 9.3): outside a full run (a later
+            -- character of an account that is set up) the two shared boxes
+            -- are not shown and nothing shared is written; one line says so.
+            local IW = RealUI.InstallWizard
+            if not (IW and IW:IsFullRun()) then
+                if self.linkCheck then self.linkCheck:Hide() end
+                if self.nagaCheck then self.nagaCheck:Hide() end
+                if not self.sharedKeptText then
+                    local kept = self.content:CreateFontString(nil, "ARTWORK", "GameFontDisable")
+                    kept:SetPoint("BOTTOMLEFT", self.content, "BOTTOMLEFT", 10, 14)
+                    kept:SetWidth(490)
+                    kept:SetJustifyH("LEFT")
+                    kept:SetText(L["Install_SharedSettingsKept"])
+                    self.sharedKeptText = kept
+                end
+                self.sharedKeptText:Show()
+                return
+            end
+            if self.sharedKeptText then self.sharedKeptText:Hide() end
+
             -- Link Layouts (owner request, beta 8): the toggle only ever
             -- existed buried in HuD config, so most users met it after the two
             -- layouts had already drifted apart. Asking here, while both are
@@ -228,7 +254,7 @@ The system can automatically switch layouts based on your specialization.
                 -- touches db.char.init — which is exactly how a tester hit a
                 -- ticked box on what they expected to be a clean slate.
                 linkCheck.text:SetText("Link layouts (DPS/Tank and Healing share HuD positions)"
-                    .. "\n|cff808080Applies to all characters on this account.|r")
+                    .. ScopeLine("Install_ScopeAccount"))
                 linkCheck.text:SetJustifyH("LEFT")
                 linkCheck:SetScript("OnClick", function(btn)
                     if RealUI.InstallWizard then
@@ -248,7 +274,10 @@ The system can automatically switch layouts based on your specialization.
                 nagaCheck:SetChecked(false)
                 nagaCheck.text = nagaCheck:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
                 nagaCheck.text:SetPoint("LEFT", nagaCheck, "RIGHT", 4, 0)
-                nagaCheck.text:SetText("Enable Razer Naga action bar (4x3 grid)")
+                nagaCheck.text:SetJustifyH("LEFT")
+                -- B272: one choice for the character, on both layout profiles.
+                nagaCheck.text:SetText("Enable Razer Naga action bar (4x3 grid)"
+                    .. ScopeLine("Install_ScopeNagaBar"))
                 nagaCheck:SetScript("OnClick", function(btn)
                     if RealUI.InstallWizard then
                         local state = RealUI.InstallWizard:GetState()
@@ -259,18 +288,22 @@ The system can automatically switch layouts based on your specialization.
             end
             self.nagaCheck:Show()
 
-            -- Restore previous state
-            if RealUI.InstallWizard then
-                local state = RealUI.InstallWizard:GetState()
-                self.nagaCheck:SetChecked(state.stageData.enableNagaBar or false)
-
-                -- Seeded from the live setting, not from `false`: on an
-                -- upgrade run the box must show what the user already has.
-                if state.stageData.linkLayouts == nil then
-                    state.stageData.linkLayouts = RealUI.db and RealUI.db.global.positionsLink or false
-                end
-                self.linkCheck:SetChecked(state.stageData.linkLayouts)
+            -- Restore previous state. Both boxes are seeded from the live
+            -- setting, not from `false`: on a re-run the box must show what
+            -- the player already has (X9), so Next changes nothing.
+            local state = IW:GetState()
+            if state.stageData.enableNagaBar == nil then
+                state.stageData.enableNagaBar = IW:GetNagaBarState()
+                -- The start, kept for Complete's comparison (as the repair
+                -- mount's seed): a box the player did not change writes nothing.
+                state.stageData.enableNagaBarSeed = state.stageData.enableNagaBar
             end
+            self.nagaCheck:SetChecked(state.stageData.enableNagaBar)
+
+            if state.stageData.linkLayouts == nil then
+                state.stageData.linkLayouts = RealUI.db and RealUI.db.global.positionsLink or false
+            end
+            self.linkCheck:SetChecked(state.stageData.linkLayouts)
         end,
         onHide = function(self)
             if self.nagaCheck then
@@ -279,11 +312,21 @@ The system can automatically switch layouts based on your specialization.
             if self.linkCheck then
                 self.linkCheck:Hide()
             end
+            if self.sharedKeptText then
+                self.sharedKeptText:Hide()
+            end
         end,
         onAdvance = function()
-            local state = RealUI.InstallWizard and RealUI.InstallWizard:GetState()
-            if state and RealUI.LayoutManager then
-                RealUI.LayoutManager:SetPositionsLink(state.stageData.linkLayouts and true or false)
+            -- X9: in a full run only, and only when the box differs from the
+            -- stored setting. SetPositionsLink copies this layout's positions
+            -- over the other layout's when it turns the link on, so calling it
+            -- on every pass with the box ticked re-copied them each time.
+            local IW = RealUI.InstallWizard
+            if not (IW and IW:IsFullRun() and RealUI.LayoutManager and RealUI.db) then return end
+            local wanted = IW:GetState().stageData.linkLayouts and true or false
+            local stored = RealUI.db.global.positionsLink and true or false
+            if wanted ~= stored then
+                RealUI.LayoutManager:SetPositionsLink(wanted)
             end
         end
     },
@@ -337,7 +380,21 @@ The system can automatically switch layouts based on your specialization.
             return RealUI.DisplayStage.selectedPresetId ~= nil
         end,
         onAdvance = function()
-            RealUI.DisplayPresets.Apply(RealUI.DisplayStage.selectedPresetId, RealUI.DisplayStage.hdrEnabled)
+            -- X9: the stage starts with the stored preset selected
+            -- (DisplayStage.Show), so Next on an unchanged stage must not
+            -- re-apply it: Apply resets the scale and font settings to the
+            -- preset's and rewrites the chat font size.
+            local selected = RealUI.DisplayStage.selectedPresetId
+            local hdr = RealUI.DisplayStage.hdrEnabled and true or false
+            local display = RealUI.db.global.display
+            local presets = RealUI.DisplayPresets
+            if selected ~= display.presetId then
+                presets.Apply(selected, hdr)
+            elseif hdr ~= (display.hdrEnabled and true or false) then
+                -- Same preset, HDR alone changed: the colour mode only, so a
+                -- scale or font changed since the preset was chosen stays.
+                presets.SetColorMode(presets.ResolveColorMode(hdr))
+            end
         end,
     },
     [RealUI.InstallWizard and RealUI.InstallWizard.STAGE_CHAT or 3] = {
@@ -370,7 +427,8 @@ Configure optional quality of life features:
             if not self.repairMountLabel then
                 local label = self.content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
                 label:SetPoint("TOPLEFT", self.content, "TOPLEFT", 10, -50)
-                label:SetText("Default repair mount (if owned):")
+                label:SetJustifyH("LEFT")
+                label:SetText("Default repair mount (if owned):" .. ScopeLine("Install_ScopeAccount"))
                 self.repairMountLabel = label
             end
             self.repairMountLabel:Show()
@@ -398,14 +456,6 @@ Configure optional quality of life features:
                     end
                 end
 
-                -- Restore previous selection
-                if RealUI.InstallWizard then
-                    local state = RealUI.InstallWizard:GetState()
-                    if state.stageData.repairMountID then
-                        selectedMount = state.stageData.repairMountID
-                    end
-                end
-
                 local function GetSelectedName()
                     for _, m in _G.ipairs(ownedMounts) do
                         if m.id == selectedMount then return m.name end
@@ -413,8 +463,36 @@ Configure optional quality of life features:
                     return "None"
                 end
 
+                -- X9: start from the stored mount (db.global.qol, account)
+                -- when this character still owns it, else from None. The
+                -- start is kept as the seed: Complete writes only a pick that
+                -- differs from it. A pick made earlier in this run wins. Run on
+                -- every show: the dropdown is built once per session, a run's
+                -- stageData is new on every Start.
+                function dropdown.Reseed()
+                    local qol = RealUI.db and RealUI.db.global.qol
+                    local storedMount = qol and qol.repairMountID or 0
+                    selectedMount = 0
+                    for _, m in _G.ipairs(ownedMounts) do
+                        if m.id == storedMount then
+                            selectedMount = storedMount
+                            break
+                        end
+                    end
+                    if RealUI.InstallWizard then
+                        local state = RealUI.InstallWizard:GetState()
+                        if state.stageData.repairMountSeed == nil then
+                            state.stageData.repairMountSeed = selectedMount
+                        end
+                        if state.stageData.repairMountID then
+                            selectedMount = state.stageData.repairMountID
+                        end
+                    end
+                    _G.UIDropDownMenu_SetText(dropdown, GetSelectedName())
+                end
+
                 _G.UIDropDownMenu_SetWidth(dropdown, 220)
-                _G.UIDropDownMenu_SetText(dropdown, GetSelectedName())
+                dropdown.Reseed()
 
                 _G.UIDropDownMenu_Initialize(dropdown, function(frame, level)
                     local info = _G.UIDropDownMenu_CreateInfo()
@@ -516,6 +594,7 @@ Configure optional quality of life features:
                     dropdown:Hide()
                 end
             else
+                self.repairMountDropdown.Reseed()
                 self.repairMountDropdown:Show()
                 if self.noMountText then
                     -- Re-evaluate visibility based on whether dropdown is useful
@@ -596,15 +675,14 @@ function InstallUI:UpdateStage(stage)
         stageInfo.onShow(self)
     end
 
-    -- Update progress using STAGES table
-    local totalStages = RealUI.InstallWizard and #RealUI.InstallWizard.STAGES or 6
+    -- Update progress over the stages this run shows (X9)
+    local shownStages = RealUI.InstallWizard and RealUI.InstallWizard:GetShownStages() or {}
+    local totalStages = #shownStages
     local stageIndex = 1
-    if RealUI.InstallWizard and RealUI.InstallWizard.STAGES then
-        for i, s in _G.ipairs(RealUI.InstallWizard.STAGES) do
-            if s == stage then
-                stageIndex = i
-                break
-            end
+    for i, s in _G.ipairs(shownStages) do
+        if s == stage then
+            stageIndex = i
+            break
         end
     end
     self.progressText:SetFormattedText("Step %d of %d", stageIndex, totalStages)
