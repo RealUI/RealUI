@@ -474,6 +474,23 @@ _G.SlashCmdList.REALUIACTIONBARS = function(input)
         end
     elseif input == "import" then
         if private.ImportFromBartender4 then private.ImportFromBartender4(true) end
+    elseif input == "resetpos" or input:match("^resetpos%s") then
+        -- B239: /rab resetpos [n] — Free positions back to the HuD layout
+        -- spots, for all of bars 1-5 or bar n. The bars stay Free.
+        local arg = input:match("^resetpos%s+(.+)$")  -- nil for a bare "resetpos"
+        local id = arg and _G.tonumber(arg)
+        -- ResetFreePositions refuses an id outside 1-5 and resets nothing.
+        if (arg and not id) or not private.ResetFreePositions(id) then
+            _G.print("|cff30d0ffRealUI ActionBars|r: /rab resetpos [1-5] — reset the Free position of bars 1-5, or of one bar.")
+        else
+            _G.print(("|cff30d0ffRealUI ActionBars|r: Free position of %s reset to the HuD layout spot%s."):format(
+                id and ("bar " .. id) or "bars 1-5",
+                private.IsFree() and "" or " (Bar Placement is HuD Layout: it applies when set to Free)"))
+        end
+    elseif input == "move" then
+        -- B239: the mover toggle (AF-D4). Wired to the mover layer in phase 5
+        -- (actionbars-free-placement task 5.5).
+        _G.print("|cff30d0ffRealUI ActionBars|r: bar movers are not built yet.")
     elseif private.OpenConfig then
         private.OpenConfig()
     else
