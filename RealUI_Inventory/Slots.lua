@@ -97,8 +97,9 @@ function ItemSlotMixin:Update()
 
     local questTexture = self.IconQuestTexture
     if itemQuestInfo.questID then
-        if self._auroraIconBorder then
-            self._auroraIconBorder:SetBackdropBorderColor(1, 1, 0)
+        local iconBorder = Skin.GetItemButtonBorder and Skin.GetItemButtonBorder(self)
+        if iconBorder then
+            iconBorder:SetBackdropBorderColor(1, 1, 0)
         end
         if not itemQuestInfo.isActive then
             questTexture:SetTexture(_G.TEXTURE_ITEM_QUEST_BANG)
