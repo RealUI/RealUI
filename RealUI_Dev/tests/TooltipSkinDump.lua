@@ -10,7 +10,6 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 
      Prints, per tooltip, the things that separate the candidate causes:
        - is there a NineSlice child at all (12.x may have restructured it)
-       - did Aurora mark it (`_auroraNineSlice`) — i.e. did the skin reach it
        - what layout name Blizzard gave it, which is the key
          `Hook.NineSliceUtil.ApplyLayout` looks up. A name with no entry in
          Aurora's `layouts` table falls into the else branch, which blanks the
@@ -93,8 +92,7 @@ local function DescribeTooltip(name)
         return
     end
 
-    _G.print(("    NineSlice: present  _auroraNineSlice=%s  layoutType=%s"):format(
-        fmt(nineSlice._auroraNineSlice), fmt(nineSlice.layoutType)))
+    _G.print(("    NineSlice: present  layoutType=%s"):format(fmt(nineSlice.layoutType)))
     DescribeBackdrop(nineSlice, "NineSlice")
 
     -- Blank pieces are the signature of ApplyLayout's else branch.
