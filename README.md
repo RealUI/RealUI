@@ -179,7 +179,6 @@ After first login, these are the most useful commands:
 * `/rab` - action bar settings; `/rab bind` - hover keybind mode; `/naga` - toggle the Naga bar.
 * `/rnp` - nameplate settings (also in `/realui` → Nameplates).
 * `/realui setupauras` - apply RealUI_Auras cooldown presets for your current spec.
-* `/realui resetauras` - disable RealUI_Auras groups and restore native aura behavior.
 * `/resetframes` - reset DragEmAll-managed frame positions.
 * `/framemover reset` - reset moved frame positions.
 * `/realui resetinventory` - reset inventory and bank positions.
@@ -249,7 +248,6 @@ Supported `/realui` subcommands:
 * `/realui setup` - run setup flow.
 * `/realui display` - open Display Setup stage.
 * `/realui setupauras` - apply RealUI_Auras cooldown presets for your current spec.
-* `/realui resetauras` - disable RealUI_Auras groups and restore native aura behavior.
 * `/realui grid2update` - apply the RealUI Grid2 modernization update (when Grid2 is installed).
 * `/realui resetinventory` - reset inventory and bank frame positions.
 * `/realui reset` - ask what to reset: this character's setup, or everything.
