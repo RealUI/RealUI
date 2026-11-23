@@ -623,7 +623,8 @@ function InstallWizard:Complete()
     -- profile: the bag frame sat at CENTER 139,-68 after wizard + reload,
     -- despite Bags.lua:406 writing the correct anchor at OnInitialize.
     if RealUI.NewDefaults then
-        local applied = RealUI.NewDefaults:ApplyInstallDefaults()
+        -- X9 (task 9.5): account-scope items on a first-time account only.
+        local applied = RealUI.NewDefaults:ApplyInstallDefaults(isFirstTimeAccount)
         debug("Applied install-owned defaults:", applied)
     end
 
