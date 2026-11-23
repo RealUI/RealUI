@@ -27,8 +27,22 @@ RealUI.NewDefaults = NewDefaults
 -- current value could not be read, shown unticked and labelled. nil used to
 -- render as a ticked item, indistinguishable from a real finding.
 --
--- `installApply = true` marks an item the install wizard applies itself, so a
--- freshly-wizarded character has nothing left to be nudged about.
+-- `installApply` marks an item the install wizard applies itself, so a
+-- freshly-wizarded character has nothing left to be nudged about. Its value is
+-- the item's install scope (layout-blueprint X9, task 9.5):
+--   true       every wizard completion; for per-character items (the bags).
+--   "account"  a first-time account's completion only; for an item that
+--              changes a shared setting. A later character's wizard, and a
+--              `/realui setup` re-run, never apply it: the dialog offers it.
+--              Its apply must be safe on a fresh account. The dialog labels
+--              the item "Applies to all characters on this account."
+--
+-- `round = "4.3.0"` puts an item in the 4.3.0 round (task 9.6): shown by
+-- itself once per account, see ROUND_43_REQUIRED and NewDefaults:IsRoundDue.
+--
+-- `editModeItem = true` marks an item that writes the account's Edit Mode
+-- layouts (HT-D9 a): an automatic showing does not offer it to a character on
+-- per-character Edit Mode layouts (IsOffered).
 -- B102: the keys whose calculated defaults used to carry the HuD size offset
 -- twice. See Core/Positioners.lua.
 local B102_KEYS = { "ActionBarsY", "CastBarPlayerY", "CastBarTargetY" }
@@ -376,6 +390,129 @@ local items = {
     },
 }
 
+-- The 4.3.0 round (spec layout-blueprint, X5 and X9; requirement 10.5). The
+-- round shows itself only in a build that registers every id below, each as an
+-- item with `round = ROUND_43`; a build missing one shows no round. An item
+-- joins the round by carrying the field; it joins this list only when the
+-- release needs it before the round may show.
+local ROUND_43 = "4.3.0"
+local ROUND_43_REQUIRED = {
+    "auraPlacement",     -- aura-setup-review
+    "groupFramesLinked", -- layout-blueprint
+    "bossNearTarget",    -- layout-blueprint
+    "hudTooltip",        -- hud-tooltip
+    "editModeLayouts",   -- layout-blueprint
+    "barGap",            -- layout-blueprint
+}
+
+local function IsRoundComplete()
+    local registered = {}
+    for _, item in ipairs(items) do
+        if item.round == ROUND_43 then
+            registered[item.id] = true
+        end
+    end
+    for _, id in ipairs(ROUND_43_REQUIRED) do
+        if not registered[id] then
+            return false
+        end
+    end
+    return true
+end
+
+--- The round's one gate: does the 4.3.0 round show now, for this character?
+-- Yes when the character has finished the install wizard, the account has not
+-- had the round (`db.global.newDefaultsRound43`), and this build registers
+-- every required id. Everything else about the round reads this answer.
+-- @return boolean
+function NewDefaults:IsRoundDue()
+    local db = RealUI.db
+    local dbc, dbg = db and db.char, db and db.global
+    if not (dbc and dbc.init and dbc.init.initialized and dbg) then
+        return false
+    end
+    if dbg.newDefaultsRound43 then
+        return false
+    end
+    return IsRoundComplete()
+end
+
+-- In an automatic showing an item is offered (pre-ticked when off-default, and
+-- counted toward showing the dialog at all) only while its own once-gate is
+-- open: the round's for a round item, the character's `shownNewDefaults40` for
+-- the older ones. `/realui newdefaults` offers every item: true states always.
+--
+-- HT-D9 a: an `editModeItem = true` item changes the account's Edit Mode
+-- layouts, which a character on per-character layouts does not use, so an
+-- automatic showing never offers it there; `/realui newdefaults` still does.
+local function UsesPerCharacterEditMode()
+    local EMM = RealUI.EditModeManager
+    return EMM and EMM.GetCurrentLayoutType and EMM:GetCurrentLayoutType() == 2 or false
+end
+
+local function IsOffered(item, auto, olderDue, roundDue)
+    if not auto then
+        return true
+    end
+    if item.editModeItem and UsesPerCharacterEditMode() then
+        return false
+    end
+    if item.round == ROUND_43 then
+        return roundDue
+    end
+    return olderDue
+end
+
+--- Review finding 3 (HT-D9 a, requirement 10.10): a character on per-character
+--- Edit Mode layouts is not covered by the account's round for the Edit Mode
+--- items, so its showing never marks the round had: the next character on the
+--- account's own layouts gets the round, Edit Mode items included.
+local function RoundWithheldHere()
+    if not UsesPerCharacterEditMode() then
+        return false
+    end
+    for _, item in ipairs(items) do
+        if item.round == ROUND_43 and item.editModeItem then
+            return true
+        end
+    end
+    return false
+end
+
+--- Review finding 2: whether an automatic showing settled the round for the
+--- account, from what Show reports. Yes when a round item was offered in a
+--- dialog that showed, or when every round item was available and read
+--- applied on this character. Not when the dialog stayed hidden with a round
+--- item unavailable, unreadable or failing: the next character gets the round.
+local function MarksRound(result)
+    if not result or RoundWithheldHere() then
+        return false
+    end
+    return result.roundOffered or result.roundSettled
+end
+
+--- An item's `available` or `isApplied`, called protected: an error goes to
+--- the error handler and reads as "could not be read" (review finding 2), so
+--- one broken item neither stops the dialog nor costs the account its round.
+--- @return ok, the function's own returns
+local function Protected(item, key)
+    local ok, a, b = _G.pcall(item[key])
+    if not ok then
+        _G.geterrorhandler()(a)
+        return false
+    end
+    return true, a, b
+end
+
+-- The item's description, with the scope line under an account-scope item
+-- (requirement 10.6; the wizard's own label text, InstallUI and DisplayStage).
+local function DescText(item)
+    if item.installApply == "account" then
+        return item.desc .. "\n|cff808080" .. RealUI.L["Install_ScopeAccount"] .. "|r"
+    end
+    return item.desc
+end
+
 local dialog
 
 local function BuildDialog()
@@ -544,11 +681,25 @@ end
 -- reload — the same contract the rest of that function's writes use. Each apply
 -- is pcall'd: a component that is loaded but not ready must not take the tail of
 -- the wizard down with it.
+--
+-- X9 (task 9.5): an account-scope item applies on a first-time account only;
+-- `Complete` passes the first-time state it captured before clearing the tag.
+-- A first-time account also has the 4.3.0 round's defaults already (task 9.6),
+-- so it sets the round's flag, but only in a build where the round is
+-- complete: one missing an item has not given the account that item's default.
+-- @param isFirstTimeAccount boolean  `db.global.tags.firsttime` as it was
+--   when this wizard run began
 -- @return number  how many items were applied
-function NewDefaults:ApplyInstallDefaults()
+function NewDefaults:ApplyInstallDefaults(isFirstTimeAccount)
     local applied = 0
     for _, item in ipairs(items) do
-        if item.installApply and item.available() then
+        local scope = item.installApply
+        local due = scope == true or (scope == "account" and isFirstTimeAccount)
+        local okAvailable, available = false, nil
+        if due then
+            okAvailable, available = Protected(item, "available")
+        end
+        if okAvailable and available then
             local ok, err = _G.pcall(item.apply)
             if ok then
                 applied = applied + 1
@@ -558,27 +709,41 @@ function NewDefaults:ApplyInstallDefaults()
             end
         end
     end
+    if isFirstTimeAccount and IsRoundComplete() and RealUI.db.global then
+        RealUI.db.global.newDefaultsRound43 = true
+        debug("4.3.0 round marked had: first-time account")
+    end
     return applied
 end
 
 --- Show the popup. When `auto` is set, only detectably off-default items make
 --- it worth interrupting; a fully up-to-date profile skips the popup entirely.
-function NewDefaults:Show(auto)
+--- In an automatic showing `olderDue` and `roundDue` say whose once-gate is
+--- open (see IsOffered); `/realui newdefaults` passes neither.
+function NewDefaults:Show(auto, olderDue, roundDue)
     if not dialog then
         BuildDialog()
     end
 
     local anyDetectableOff = false
+    -- What this showing did with the 4.3.0 round (MarksRound): a round item
+    -- offered in a dialog that shows, or every round item available and
+    -- applied here.
+    local result = { roundOffered = false, roundSettled = true }
     for index, check in ipairs(dialog.rows) do
         local item = check.item
-        local available, reason = item.available()
+        local isRound = item.round == ROUND_43
+        local ok, available, reason = Protected(item, "available")
+        if not ok then
+            available, reason = false, "could not be read"
+        end
         if available then
             check:Show()
             -- Rows are reused across opens; one disabled last time (say, before
             -- a switch to Large HuD) must come back live.
             check:Enable()
             check.label:SetText(item.label .. " |cff808080(" .. item.changed .. ")|r")
-            check.desc:SetText(item.desc)
+            check.desc:SetText(DescText(item))
 
             -- B126: three states, not two. `isApplied` returns nil when it
             -- cannot read the current value (frame not positioned yet, secret
@@ -588,39 +753,52 @@ function NewDefaults:Show(auto)
             -- change they may not have needed, and a nudge that fires with one
             -- genuine item plus one unreadable one reads as two faults.
             -- Indeterminate items are now shown unticked and labelled as such.
-            local applied = item.isApplied()
+            local _, applied = Protected(item, "isApplied") -- an error reads as nil: unreadable
             if applied == true then
                 check:SetChecked(false)
                 check.label:SetText(item.label .. " |cff00ff00(already applied)|r")
             elseif applied == false then
-                check:SetChecked(true)
-                anyDetectableOff = true
+                -- Off-default. Offered (pre-ticked, counted) only while the
+                -- item's once-gate is open; otherwise shown unticked.
+                local offered = IsOffered(item, auto, olderDue, roundDue)
+                check:SetChecked(offered)
+                anyDetectableOff = anyDetectableOff or offered
+                if isRound then
+                    result.roundSettled = false
+                    result.roundOffered = result.roundOffered or offered
+                end
             else
                 check:SetChecked(false)
                 check.label:SetText(item.label
                     .. " |cff808080(can't tell — tick to apply anyway)|r")
+                if isRound then result.roundSettled = false end
             end
         else
+            if isRound then result.roundSettled = false end
             check:Show()
             check:SetChecked(false)
             check:Disable()
             check.label:SetText(item.label .. " |cff808080(" .. (reason or "component not loaded") .. ")|r")
-            check.desc:SetText(item.desc)
+            check.desc:SetText(DescText(item))
         end
     end
 
     if auto and not anyDetectableOff then
         debug("auto-show skipped: nothing detectably off-default")
-        return
+        return result
     end
 
     dialog:Show()
     _G.C_Timer.After(0, AdjustHeight)
+    return result
 end
 
--- Auto-show once per character, after login has settled and only for
--- characters that finished the install wizard (fresh installs get the new
--- defaults natively and are skipped by the detectable-items guard anyway).
+-- Auto-show after login has settled and only for characters that finished the
+-- install wizard (fresh installs get the new defaults natively and are skipped
+-- by the detectable-items guard anyway). Two once-gates: the older items once
+-- per character (`shownNewDefaults40`, set when the gate is used, as before),
+-- the 4.3.0 round once per account (IsRoundDue; its flag set afterwards, only
+-- when MarksRound says this showing settled the round).
 local eventFrame = _G.CreateFrame("Frame")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
 eventFrame:SetScript("OnEvent", function(self)
@@ -628,8 +806,14 @@ eventFrame:SetScript("OnEvent", function(self)
     _G.C_Timer.After(8, function()
         local dbc = RealUI.db and RealUI.db.char
         if not dbc or not dbc.init or not dbc.init.initialized then return end
-        if dbc.shownNewDefaults40 then return end
+        local olderDue = not dbc.shownNewDefaults40
+        local roundDue = NewDefaults:IsRoundDue()
+        if not (olderDue or roundDue) then return end
         dbc.shownNewDefaults40 = true
-        NewDefaults:Show(true)
+        local result = NewDefaults:Show(true, olderDue, roundDue)
+        if roundDue and MarksRound(result) then
+            RealUI.db.global.newDefaultsRound43 = true
+            debug("4.3.0 round marked had")
+        end
     end)
 end)
