@@ -45,143 +45,25 @@ end
 -- Buffs/Debuffs element. One element per legacy container; positioning on
 -- the parent stays the caller's job (Player/Target use SetAuraPosition,
 -- Boss anchors directly).
--- B19/B45: the timer text we could never restyle is the COOLDOWN WIDGET's
--- built-in countdown (CooldownFrameTemplate draws it by default), not something
--- oUF owns — hence the silent SetFontObject refusals.
---
--- oUF 14 provides the supported route: pass `showDuration` and it creates a
--- `button.Time` FontString and drives it via button:SetDurationText(), with
--- durationFormat / durationFormatter / durationColors as options
--- (oUF/elements/auras.lua:181-190). That FontString is oUF's, so it is ours to
--- style and position. Hiding the cooldown's own numbers leaves exactly one
--- timer per icon. No secret aura data is read at any point.
--- Mirrors Blizzard's DefaultAuraDurationFormatter
--- (Blizzard_AuraContainerShared.lua:93-98) so we own it rather than inherit it.
---
--- B19: the SecondsFormatter path rendered "51 m" — the space belongs to the
--- locale's OneLetter abbreviation ("%d m"), and SetStripIntervalWhitespace
--- only removes whitespace BETWEEN intervals, so no formatter tweak can drop
--- it. The structured textFormat (DurationTextBindingFormatOptions) owns the
--- whole string instead: a NumericRuleFormatter with magnitude breakpoints
--- renders bare seconds, then 51m / 3h / 2d. Seconds round up so 0.4s reads
--- "1", not "0"; m/h/d floor via quotient division, the usual convention.
-local durationTextFormat
-local function GetDurationTextFormat()
-    if durationTextFormat == nil then
-        durationTextFormat = false
-        if _G.C_StringUtil and _G.C_StringUtil.CreateNumericRuleFormatter then
-            local ok, formatter = _G.pcall(_G.C_StringUtil.CreateNumericRuleFormatter)
-            if ok and formatter then
-                local set = _G.pcall(formatter.SetBreakpoints, formatter, {
-                    { threshold = 0, format = "%d", components = {
-                        { step = 1, rounding = _G.Enum.NumericRuleFormatRounding.Up },
-                    } },
-                    { threshold = 60, format = "%dm", components = { { div = 60 } } },
-                    { threshold = 3600, format = "%dh", components = { { div = 3600 } } },
-                    { threshold = 86400, format = "%dd", components = { { div = 86400 } } },
-                })
-                if set then
-                    durationTextFormat = {
-                        -- The binding's placeholder syntax is "{}", one per
-                        -- component ("%s" reads as zero placeholders and
-                        -- SetTextFormat rejects the mismatch).
-                        formatString = "{}",
-                        components = {
-                            {
-                                property = _G.Enum.DurationTextBindingProperty.RemainingDuration,
-                                formatter = formatter,
-                            },
-                        },
-                    }
-                end
-            end
-        end
-    end
-    return durationTextFormat or nil
-end
-
--- Fallback when NumericRuleFormatter is unavailable: the old SecondsFormatter
--- ("51 m" spacing and all). SetDurationText only consults textFormatter when
--- no textFormat was given.
-local durationFormatter
-local function GetDurationFormatter()
-    if durationFormatter == nil and _G.C_StringUtil and _G.C_StringUtil.CreateSecondsFormatter then
-        local ok, formatter = _G.pcall(_G.C_StringUtil.CreateSecondsFormatter)
-        if ok and formatter then
-            _G.pcall(formatter.SetDefaultAbbreviation, formatter, _G.Enum.SecondsFormatterAbbreviation.OneLetter)
-            _G.pcall(formatter.SetMinInterval, formatter, _G.Enum.SecondsFormatterInterval.Seconds)
-            _G.pcall(formatter.SetDesiredUnitCount, formatter, 1)
-            _G.pcall(formatter.SetStripIntervalWhitespace, formatter, true)
-            durationFormatter = formatter
-        else
-            durationFormatter = false
-        end
-    end
-    return durationFormatter or nil
-end
+-- The look of every aura button (icon crop, borders, count, time, the
+-- duration format) lives in AuraStyle.lua; this hands it the oUF widgets.
+local StyleAuraButton = RealUI.StyleAuraButton
 
 -- Width of the two 1px icon borders that sit between any two adjacent aura
 -- buttons; see CreateAuraElement.
 local AURA_BORDER_PAD = 2
 
 local function AuraPostCreateButton(element, button)
-    if button.Icon then
-        _G.Aurora.Base.CropIcon(button.Icon, button)
-    end
-
-    -- B19: the double icon on dispellable target debuffs. With the default
-    -- Border style the engine stamps AuraUtil.SetAuraBorderAtlas — full-size
-    -- Blizzard border art at OVERLAY over our cropped icon, reading as two
-    -- stacked squares. The group passes dispelBorderStyle = PreserveAsset, so
-    -- the engine only ever SetVertexColors this texture (dispel color,
-    -- through oUF's colors.dispel map) and never touches its asset. Reshape
-    -- it into Aurora's iconBorder geometry — a white fill 1px outside the
-    -- icon at BACKGROUND 1: above the black CropIcon border (BACKGROUND 0),
-    -- below the icon. Dispellable debuffs get a colored 1px border, exactly
-    -- the RealUI button style. NOT done in Auras:PostUpdate (oUF 14.0.1):
-    -- that fires only on oUF-initiated updates, while the engine restyles
-    -- recycled buttons on its own — asset-preservation is the reliable path.
-    if button.Border then
-        button.Border:SetColorTexture(1, 1, 1)
-        button.Border:SetDrawLayer("BACKGROUND", 1)
-        button.Border:ClearAllPoints()
-        if button.Icon then
-            button.Border:SetPoint("TOPLEFT", button.Icon, -1, 1)
-            button.Border:SetPoint("BOTTOMRIGHT", button.Icon, 1, -1)
-        else
-            button.Border:SetAllPoints(button)
-        end
-    end
-    if button.Count then
-        button.Count:SetFontObject("NumberFont_Outline_Med")
-    end
-
-    -- B193: pandemic cue. A white fill in the dispel border's geometry, one
-    -- sublevel above it: while the debuff is inside its pandemic window (the
-    -- part of it a refresh carries over, C_UnitAuras.GetRefreshCarryOverDuration)
-    -- the 1px border turns white. The engine owns the shown state.
-    if element._ruiPandemic and button.AddPandemicRegion and button.Icon then
-        local pandemic = button:CreateTexture(nil, "BACKGROUND", nil, 2)
-        pandemic:SetColorTexture(1, 1, 1)
-        pandemic:SetPoint("TOPLEFT", button.Icon, -1, 1)
-        pandemic:SetPoint("BOTTOMRIGHT", button.Icon, 1, -1)
-        pandemic:Hide()
-        _G.pcall(button.AddPandemicRegion, button, pandemic)
-    end
-
-    -- Blizzard's countdown numbers on the cooldown spiral: unstylable from here
-    -- and the source of the oversized digits. oUF's Time string replaces them.
-    if button.Cooldown and button.Cooldown.SetHideCountdownNumbers then
-        button.Cooldown:SetHideCountdownNumbers(true)
-    end
-
-    if button.Time then
-        -- NumberFont_Outline_Small does NOT exist; the outline family is only
-        -- Med/Large/Huge. Shadow_Small is the smallest number font available.
-        button.Time:SetFontObject("NumberFont_Shadow_Small")
-        button.Time:ClearAllPoints()
-        button.Time:SetPoint("BOTTOM", button, "BOTTOM", 0, 1)
-    end
+    StyleAuraButton(button, {
+        icon = button.Icon,
+        cooldown = button.Cooldown,
+        count = button.Count,
+        time = button.Time,
+        border = button.Border,
+    }, {
+        pandemic = element._ruiPandemic,
+        small = element._ruiSmall,
+    })
 end
 
 --[[ B112: aura filtering and sorting.
@@ -285,8 +167,12 @@ function UnitFrames.CreateAuraElement(dialog, settings)
     -- B193: read by AuraPostCreateButton, which AddGroup's pre-created pool
     -- already runs, so it is set before AddGroup below.
     element._ruiPandemic = settings.pandemic
+    -- AS-D6 a moves the count to the top right on the HuD rows only. The raid
+    -- cells' mini icons are the only callers without a cooldown, and they keep
+    -- the count where oUF puts it (bottom right), so they look as before.
+    element._ruiSmall = settings.disableCooldown
     -- Every aura button carries a 1px black border 1px OUTSIDE its own rect
-    -- (Base.CropIcon, in AuraPostCreateButton above), but the flow layout
+    -- (Base.CropIcon, in AuraStyle.lua), but the flow layout
     -- spaces the button rects, not the borders. A raw elementSpacing of 2
     -- therefore renders as a 0px visible gap — the two borders eat it. Pad by
     -- the pair of borders that sits between any two neighbours so `spacing`
@@ -318,12 +204,12 @@ function UnitFrames.CreateAuraElement(dialog, settings)
         -- widget's own countdown numbers which cannot be restyled. Minutes and
         -- hours are shown without decimals so long raid buffs stay narrow.
         showDuration = true,
-        durationFormat = GetDurationTextFormat(),
-        durationFormatter = GetDurationFormatter(),
+        durationFormat = RealUI.GetAuraDurationTextFormat(),
+        durationFormatter = RealUI.GetAuraDurationFormatter(),
         cancelButton = settings.cancelButton,
         showDebuffBorder = settings.showDebuffBorder,
         -- B19: PreserveAsset = the engine colors button.Border but never
-        -- replaces its asset (see AuraPostCreateButton).
+        -- replaces its asset (see RealUI.StyleAuraButton in AuraStyle.lua).
         dispelBorderStyle = _G.Enum.CustomAuraButtonDispelTypeTextureStyle
             and _G.Enum.CustomAuraButtonDispelTypeTextureStyle.PreserveAsset,
         -- Must be an AddGroup option, not a post-hoc element flag: the intrinsic
