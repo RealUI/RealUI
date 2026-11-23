@@ -6,6 +6,7 @@ local AB = private.AB
 
 local GROW_H = { RIGHT = "Right", LEFT = "Left" }
 local GROW_V = { DOWN = "Down", UP = "Up" }
+local FLYOUT = { UP = "Up", DOWN = "Down", LEFT = "Left", RIGHT = "Right" }
 local POINTS = {
     BOTTOM = "Bottom", BOTTOMLEFT = "Bottom Left", BOTTOMRIGHT = "Bottom Right",
     TOP = "Top", TOPLEFT = "Top Left", TOPRIGHT = "Top Right",
@@ -27,7 +28,55 @@ local function BarOptions(id)
     -- change on the next recompute. Hide them on the managed bars and say who
     -- owns them; bar 6 is not touched by the engine, so it keeps the full set.
     -- Same boundary the buttonSize/padding/scale carve-out established.
-    local layoutOwned = id <= 5
+    --
+    -- B239: a function of the bar placement mode. In Free the user owns bars
+    -- 1-5 too, and their controls read the drawn geometry and write the bar's
+    -- `free` record (seeded first), never the engine's fields.
+    local function layoutOwned()
+        return id <= 5 and not private.IsFree()
+    end
+
+    -- The geometry the controls show (the record the bar is drawn from) and
+    -- the record they write: `free` (seeded) for bars 1-5, the bar's own
+    -- record for bar 6.
+    local function geometry()
+        return (private.GetGeometry(id))
+    end
+    local function geometryTarget()
+        if id <= 5 then
+            return private.SeedFree(id)
+        end
+        return db()
+    end
+    -- Bar 6 leaves its automatic spot on a grow or position edit, as before
+    -- (Integration.lua PlaceNagaBar); a Rows edit keeps it, also as before.
+    -- Bars 1-5 have no `auto`.
+    local function setGeometry(key, value, keepAuto)
+        geometryTarget()[key] = value
+        if id == 6 and not keepAuto then db().position.auto = false end
+        refresh()
+    end
+    local function setPosition(key, value)
+        geometryTarget().position[key] = value
+        if id == 6 then db().position.auto = false end
+        refresh()
+    end
+
+    -- B239 3.4: the position whose offsets a Scale edit converts, or nil when
+    -- the engine owns it. Bars 1-5 in Free (seeded first: the bar is drawn
+    -- from `free` from here on), or bar 6 once it has left its automatic
+    -- spot (the same test as Integration.lua PlaceNagaBar). Offsets live in
+    -- the bar's scaled space (Bar.lua ApplyConfig), so they are multiplied by
+    -- old scale over new scale to keep the anchored corner where it is.
+    local function userOwnedPosition()
+        if id <= 5 then
+            return private.IsFree() and private.SeedFree(id).position or nil
+        end
+        local pos = db().position
+        local auto = pos.auto ~= false and (pos.auto
+            or (pos.point == "CENTER" and pos.x == 210 and pos.y == -360))
+        return (not auto) and pos or nil
+    end
 
     -- "Naga" names bar 6 under Bartender numbering (page 6, shipped off for
     -- multi-button mice). Under Blizzard numbering it is Blizzard's bar 6
@@ -53,14 +102,15 @@ local function BarOptions(id)
                 set = function(_, v) db().buttons = v; refresh() end,
             },
             layoutNote = {
-                type = "description", order = 3, hidden = not layoutOwned,
-                name = "|cffffcc00Rows, grow direction and position|r on this bar are set by the HuD layout — they follow layout swaps, spec changes and HuD size. Button size, padding, scale and everything below are yours.",
+                type = "description", order = 3,
+                hidden = function() return not layoutOwned() end,
+                name = "|cffffcc00Rows, grow direction and position|r on this bar are set by the HuD layout — they follow layout swaps, spec changes and HuD size. Button size, padding, scale and everything below are yours. To place bars 1-5 yourself, set Bar Placement to Free (HuD config bar → Other → Action Bars → Position).",
             },
             rows = {
                 type = "range", name = "Rows", min = 1, max = 12, step = 1, order = 3,
                 hidden = layoutOwned,
-                get = function() return db().rows end,
-                set = function(_, v) db().rows = v; refresh() end,
+                get = function() return geometry().rows end,
+                set = function(_, v) setGeometry("rows", v, true) end,
             },
             buttonSize = {
                 type = "range", name = "Button size", min = 16, max = 48, step = 1, order = 4,
@@ -76,7 +126,16 @@ local function BarOptions(id)
             scale = {
                 type = "range", name = "Scale", min = 0.5, max = 2, step = 0.05, order = 6,
                 get = function() return db().scale end,
-                set = function(_, v) db().scale = v; refresh() end,
+                set = function(_, v)
+                    local old = db().scale or 1
+                    local pos = userOwnedPosition()
+                    if pos and v ~= old then
+                        pos.x = pos.x * old / v
+                        pos.y = pos.y * old / v
+                    end
+                    db().scale = v
+                    refresh()
+                end,
             },
             alpha = {
                 type = "range", name = "Alpha", min = 0.1, max = 1, step = 0.05, order = 7,
@@ -86,14 +145,23 @@ local function BarOptions(id)
             growHorizontal = {
                 type = "select", name = "Grow (horizontal)", values = GROW_H, order = 8,
                 hidden = layoutOwned,
-                get = function() return db().growHorizontal end,
-                set = function(_, v) db().growHorizontal = v; db().position.auto = false; refresh() end,
+                get = function() return geometry().growHorizontal end,
+                set = function(_, v) setGeometry("growHorizontal", v) end,
             },
             growVertical = {
                 type = "select", name = "Grow (vertical)", values = GROW_V, order = 9,
                 hidden = layoutOwned,
-                get = function() return db().growVertical end,
-                set = function(_, v) db().growVertical = v; db().position.auto = false; refresh() end,
+                get = function() return geometry().growVertical end,
+                set = function(_, v) setGeometry("growVertical", v) end,
+            },
+            -- B239 (AF-D7): flyout direction is a user setting on user-owned
+            -- bars. Bar 6 never had the control; the engine does not write
+            -- its flyout, so it gets it too.
+            flyoutDirection = {
+                type = "select", name = "Flyout direction", values = FLYOUT, order = 9.5,
+                hidden = layoutOwned,
+                get = function() return geometry().flyoutDirection end,
+                set = function(_, v) setGeometry("flyoutDirection", v, true) end,
             },
             position = {
                 type = "group", name = "Position", inline = true, order = 10,
@@ -101,20 +169,29 @@ local function BarOptions(id)
                 args = {
                     point = {
                         type = "select", name = "Anchor", values = POINTS, order = 1,
-                        get = function() return db().position.point end,
-                        set = function(_, v) db().position.point = v; db().position.auto = false; refresh() end,
+                        get = function() return geometry().position.point end,
+                        set = function(_, v) setPosition("point", v) end,
                     },
                     x = {
                         type = "range", name = "X", min = -2000, max = 2000, step = 1, order = 2,
-                        get = function() return db().position.x end,
-                        set = function(_, v) db().position.x = v; db().position.auto = false; refresh() end,
+                        get = function() return geometry().position.x end,
+                        set = function(_, v) setPosition("x", v) end,
                     },
                     y = {
                         type = "range", name = "Y", min = -2000, max = 2000, step = 1, order = 3,
-                        get = function() return db().position.y end,
-                        set = function(_, v) db().position.y = v; db().position.auto = false; refresh() end,
+                        get = function() return geometry().position.y end,
+                        set = function(_, v) setPosition("y", v) end,
                     },
                 },
+            },
+            -- B239: bars 1-5 in Free only. Back to the spot the HuD layout
+            -- would give the bar; it stays Free.
+            resetPosition = {
+                type = "execute", name = "Reset position", order = 10.5,
+                desc = "Put this bar back where the HuD layout would place it. It stays Free.",
+                hidden = function() return not (id <= 5 and private.IsFree()) end,
+                confirm = function() return ("Put %s back where the HuD layout would place it?"):format(barName()) end,
+                func = function() private.ResetFreePositions(id) end,
             },
             visibility = {
                 type = "input", name = "Visibility conditional", width = "full", order = 11,
