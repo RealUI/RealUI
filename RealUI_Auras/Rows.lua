@@ -523,9 +523,11 @@ end
 
 -- Everything that is live on a container: filters, candidates, count, sort,
 -- the greyed half, spacing and wrap width.
-local function Configure(def, settings, host, entry)
+local function Configure(rowKey, def, settings, host, entry)
     local container = entry.container
-    local resolved = Filters.Resolve(def.kind, settings)
+    -- The row key: playerBuffs also leaves out the Cooldown Manager's tracked
+    -- buffs (Filters.Resolve, task 7.2).
+    local resolved = Filters.Resolve(def.kind, settings, rowKey)
     local count = Whole(settings.count, 16)
     local step = Whole(settings.spacing, 2) + BORDER_PAD
     local layout = { elementSpacing = step, lineSpacing = step }
@@ -615,7 +617,7 @@ local function Apply(rowKey, def, settings, host)
         entry.signature = signature
     end
 
-    local ok = Configure(def, settings, host, entry)
+    local ok = Configure(rowKey, def, settings, host, entry)
     ok = Anchor(rowKey, def, settings, host, entry) and ok
     if PLAYER_ROWS_IGNORE_PARENT_ALPHA and def.host == "player" then
         ok = Call("SetIgnoreParentAlpha", entry.container.SetIgnoreParentAlpha, entry.container, true) and ok
@@ -844,7 +846,7 @@ function Rows.GetExtent(rowKey, layoutId)
     local size = Whole(settings.size, 28)
     local step = Whole(settings.spacing, 2) + BORDER_PAD
     local count = Whole(settings.count, 16)
-    if Filters.Resolve(def.kind, settings).othersFilter then
+    if Filters.Resolve(def.kind, settings, rowKey).othersFilter then
         count = count * 2
     end
     if def.enchants then
