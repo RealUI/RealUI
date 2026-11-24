@@ -85,11 +85,16 @@ end
 --- The side of the host frame that boss and arena rows hang off.
 -- The boss column stands at the right screen edge, or right of the target
 -- (layout-blueprint, LB-D7 a); either way its rows go on the frames' left.
--- layout-blueprint owns the answer once the boss placement is a setting.
+-- For boss and arena frames the answer is layout-blueprint's, from the boss
+-- placement and its near-target definition (UnitFrames:GetBossAuraSide,
+-- UnitFrames.lua; task 6.3); every other host reports "LEFT".
 -- The value is never stored by a caller: rows ask when they are built and
 -- again after a core profile or layout change (Requirement 15.1).
 -- @return "LEFT"; "RIGHT" stays a valid answer and is not used in 4.3.0
 function UnitFrames:GetAuraSide(unitKey)
+    if (unitKey == "boss" or unitKey == "arena") and self.GetBossAuraSide then
+        return self:GetBossAuraSide()
+    end
     return "LEFT"
 end
 
