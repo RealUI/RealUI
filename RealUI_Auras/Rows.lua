@@ -533,12 +533,17 @@ local function Configure(rowKey, def, settings, host, entry)
     local layout = { elementSpacing = step, lineSpacing = step }
 
     local ok = true
-    local function Group(groupKey, filter)
+    -- `candidates` is the group's own table: the main group takes
+    -- `resolved.candidates`, the greyed group `resolved.othersCandidates`,
+    -- which never holds the Cooldown Manager's tracked IDs (review of phase 7,
+    -- finding 1: the Cooldown Manager shows only the player's own casts).
+    local function Group(groupKey, filter, candidates)
         -- The filter first: a group is only ever enabled with its own.
         ok = Call("SetAuraGroupFilterString", container.SetAuraGroupFilterString, container, groupKey, filter) and ok
-        -- nil clears a cut-off that was set before, so it is always passed.
+        -- nil clears a cut-off that was set before, so it is always passed,
+        -- for the greyed group as for the main one.
         ok = Call("SetAuraGroupCandidateFilters", container.SetAuraGroupCandidateFilters, container,
-            groupKey, resolved.candidates) and ok
+            groupKey, candidates) and ok
         ok = Call("SetAuraGroupMaxFrameCount", container.SetAuraGroupMaxFrameCount, container, groupKey, count) and ok
         if resolved.sortMethod then
             ok = Call("SetAuraGroupSortMethod", container.SetAuraGroupSortMethod, container,
@@ -547,9 +552,9 @@ local function Configure(rowKey, def, settings, host, entry)
         ok = Call("SetAuraGroupLayout", container.SetAuraGroupLayout, container, groupKey, layout) and ok
     end
 
-    Group(GROUP_MAIN, resolved.filter)
+    Group(GROUP_MAIN, resolved.filter, resolved.candidates)
     if resolved.othersFilter then
-        Group(GROUP_OTHERS, resolved.othersFilter)
+        Group(GROUP_OTHERS, resolved.othersFilter, resolved.othersCandidates)
     end
     ok = Call("SetAuraGroupEnabled", container.SetAuraGroupEnabled, container,
         GROUP_OTHERS, resolved.othersFilter ~= nil) and ok
