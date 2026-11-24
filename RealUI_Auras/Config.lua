@@ -257,13 +257,14 @@ function BuildUnitOptions(tab, order)
             name = "Leave out buffs the Cooldown Manager shows",
             desc = "Your buff row above the player frame skips the buffs your Cooldown Manager"
                 .. " tracks (its Tracked Buffs and Tracked Bars), so each shows in one place."
+                .. " While it applies, the row shows your own buffs first, then other players',"
+                .. " and can hold up to twice its Number of icons."
                 .. " The list follows your spec and what you choose in the Cooldown Manager's"
                 .. " settings, once that window is closed, and is updated out of combat."
                 .. " It does nothing while the Cooldown Manager is off, in corner placement"
                 .. " (Blizzard's frames show every buff), or when RealUI cannot read your"
-                .. " Cooldown Manager layout. If you set Tracked Buffs or Tracked Bars to"
-                .. " \"In Combat\" or \"Hidden\" in Edit Mode, turn this off: those buffs would"
-                .. " then show nowhere while the viewer is hidden. Applies to all characters.",
+                .. " Cooldown Manager layout. Buffs of a viewer that is not set to Always"
+                .. " visible in Edit Mode stay in the row. Applies to all characters.",
             type = "toggle",
             width = "full",
             order = 4,
