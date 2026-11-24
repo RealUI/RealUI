@@ -132,6 +132,9 @@ function AB:OnEnable()
     private.QueueSecure(private.BuildStancePetBars)
     private.QueueSecure(private.ApplyExtraButtons)
     private.QueueSecure(private.ApplyVehicleButton)
+    -- B239 phase 5: movers while Edit Mode is open (Movers.lua). After the
+    -- bars exist; the movers themselves are created on first use.
+    if private.WatchEditMode then private.WatchEditMode() end
     self:RegisterEvent("UPDATE_SHAPESHIFT_FORMS", function()
         private.QueueSecure(private.BuildStanceBar)
     end)
@@ -490,9 +493,9 @@ _G.SlashCmdList.REALUIACTIONBARS = function(input)
                 private.IsFree() and "" or " (Bar Placement is HuD Layout: it applies when set to Free)"))
         end
     elseif input == "move" then
-        -- B239: the mover toggle (AF-D4). Wired to the mover layer in phase 5
-        -- (actionbars-free-placement task 5.5).
-        _G.print("|cff30d0ffRealUI ActionBars|r: bar movers are not built yet.")
+        -- B239: the mover toggle (AF-D4, task 5.5): movers outside Edit Mode,
+        -- off by itself when combat starts (Movers.lua).
+        if private.ToggleMovers then private.ToggleMovers() end
     elseif private.OpenConfig then
         private.OpenConfig()
     else
