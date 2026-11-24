@@ -337,7 +337,7 @@ local function BuildOptions()
                 name = "Page numbering decides which action slots each bar shows. Switching does not move spells — on an existing profile the bars will look shuffled.",
             },
             moveExtraButton = {
-                type = "toggle", name = "Anchor Extra/Zone ability to bar 1", order = 0.5,
+                type = "toggle", name = "Anchor Extra/Zone ability to bar 1", order = 0.5, width = "full",
                 desc = "Places the Extra Action Button and Zone Ability left of bar 1. Off = wherever EditMode puts the container.",
                 get = function() return AB.db.profile.moveExtraButton end,
                 set = function(_, v)
