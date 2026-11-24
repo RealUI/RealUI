@@ -2039,7 +2039,7 @@ do -- CastBars
             local nameplateOpts = Nameplates:GetConfigOptions()
             nameplateOpts.name = "Nameplates"
             nameplateOpts.icon = "crosshairs"
-            nameplateOpts.order = 5 -- must be unique and contiguous; drives the HuD bar button slot
+            nameplateOpts.order = 5 -- must be unique; the HuD bar sorts its buttons by order (gaps are fine)
             optArgs.nameplates = nameplateOpts
         end
     end
@@ -2049,9 +2049,10 @@ do -- CastBars
         if Auras and Auras.GetConfigOptions then
             local aurasOpts = Auras:GetConfigOptions()
             aurasOpts.icon = "magic"
-            -- The slot after Nameplates, or its slot when RealUI_Nameplates is
-            -- not loaded: the bar's button orders must be unique and contiguous
-            -- (InitializeOptions inserts each button at order + 2).
+            -- After Nameplates. The bar's button orders must be unique;
+            -- InitializeOptions sorts the buttons by order, so a gap (no
+            -- class resource, RealUI_Nameplates not loaded) is fine. Before
+            -- 4.3.0 they were inserted at order + 2 and had to be contiguous.
             aurasOpts.order = optArgs.nameplates and 6 or 5
             optArgs.auras = aurasOpts
         end
