@@ -112,9 +112,13 @@ end
 --   othersFilter   filter string of the greyed "not cast by me" group, or nil
 --                  when the row does not grey (greyOthers off, or the preset
 --                  already picks mine or the others)
---   candidates     candidate filter table, or nil. A fresh table on every
---                  call: the engine copies what it is given, and a preset's
---                  own table must never pick up a row's cut-off.
+--   candidates     candidate filter table of the main group, or nil. A fresh
+--                  table on every call: the engine copies what it is given,
+--                  and a preset's own table must never pick up a row's cut-off.
+--   othersCandidates  the same for the greyed "not cast by me" group, or nil:
+--                  the row's own candidates without the Cooldown Manager's
+--                  tracked IDs (review finding 1, the part that holds under
+--                  every option). A separate fresh table.
 --   sortMethod, sortDirection   engine enum values, or nil when the engine's
 --                  enums are missing
 function Filters.Resolve(kind, settings, rowKey)
@@ -154,10 +158,28 @@ function Filters.Resolve(kind, settings, rowKey)
     -- enemies; and any spell Blizzard marks never secret (Exhaustion, Sated).
     -- Elsewhere the engine ignores the list for that aura.
     local hide = Filters.HiddenSpellIDs(settings)
+
+    -- The greyed half: the row's own candidates, never the tracked IDs. The
+    -- Cooldown Manager shows only the player's own casts, so another
+    -- player's cast of a tracked spell belongs in the row (review finding 1).
+    if resolved.othersFilter then
+        local others
+        if candidates then
+            others = {}
+            for key, value in _G.next, candidates do others[key] = value end
+        end
+        if hide then
+            others = others or {}
+            others.excludeSpellIDs = Filters.HiddenSpellIDs(settings)
+        end
+        resolved.othersCandidates = others
+    end
+
     -- The Cooldown Manager's tracked buffs (task 7.2) go into the same new
     -- map, after the hide list: one assignment of excludeSpellIDs, and the
-    -- saved hideSpells is never written.
-    local tracked = TrackedSpellIDs(rowKey)
+    -- saved hideSpells is never written. Not when the main group shows only
+    -- other players' auras (a preset that picks "others", review finding 1).
+    local tracked = preset.owner ~= "others" and TrackedSpellIDs(rowKey)
     if tracked and _G.next(tracked) then
         hide = hide or {}
         for spellID in _G.next, tracked do
