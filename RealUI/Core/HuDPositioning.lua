@@ -346,6 +346,25 @@ end
 -- B102: keys whose calculated values used to carry the HuD size offset twice.
 local B102_KEYS = { ActionBarsY = true, CastBarPlayerY = true, CastBarTargetY = true }
 
+-- layout-blueprint group 14 (LB-D19, step 14): the marker beside ActionBarsY in
+-- a layout's positions store that says the stored value belongs to the 4.3.0
+-- default (-138.0 before scaling), so a Vertical slider move from it is
+-- measured against the new default. Without it a stored value is a 4.2.x one
+-- (the old default or a value moved from it) and is measured against the old
+-- default, as 4.2.8 measured it. Set in exactly two places: the fill below
+-- (UpdateRealUIPositions, only where ActionBarsY was missing) and the barGap
+-- item (SetActionBarsYDefault). Nothing else writes it, and nothing writes it
+-- into a store that holds a 4.2.x value.
+--
+-- The name cannot meet another key of that table: every position key is a
+-- CamelCase name read by its exact spelling (HuDX, HuDY, UFHorizontal,
+-- ActionBarsY, ActionBarsBotY, CastBar*, BossX, BossY), positioner frames are
+-- named "RealUIPositioners*" and never stored here, and no code walks the
+-- stored table doing arithmetic on every value (the walks are over the
+-- calculated or default tables, which never hold it). Its value is `true`.
+local BAR_Y_MARKER = "barGapDefault"
+HuDPositioning.BAR_Y_MARKER = BAR_Y_MARKER
+
 function HuDPositioning:UpdateRealUIPositions()
     debug("Updating RealUI position data with calculated positions")
 
@@ -408,6 +427,10 @@ function HuDPositioning:UpdateRealUIPositions()
                         db.profile.settings = db.profile.settings or {}
                         db.profile.settings.b102Migrated = true
                     end
+                    -- LB-D19: a filled ActionBarsY is the 4.3.0 default.
+                    if positionKey == "ActionBarsY" then
+                        dest[BAR_Y_MARKER] = true
+                    end
                 end
             end
         end
@@ -415,6 +438,120 @@ function HuDPositioning:UpdateRealUIPositions()
 
     debug("RealUI positions updated successfully")
     return true
+end
+
+--[[ The bar gap (spec layout-blueprint, LB-D19, group 14).
+
+     4.3.0 changed the ActionBarsY default to -138.0 on both layouts (it was
+     -161.5 on DPS/Tank and -115.5 on Healing). A profile that has logged in
+     holds the value this module filled in at its first login, scaled for that
+     screen and HuD size; requirement 19.3 leaves an old stored default alone
+     until the player applies the `barGap` new default. "Alone" includes what is
+     derived from it: RealUI_ActionBars lets the bottom bars follow the Vertical
+     slider by `stored - default`, so against the new default an untouched old
+     Healing value would read as a slider move of about +31 and raise the
+     bottom bars. This answers, for one layout, which default a stored value is,
+     and which baseline a slider move must be measured against.
+
+     One reader, here because this module owns the calculation the stored
+     values were filled with (CalculatePositionValue and the low-resolution
+     step), and one writer for the barGap item. Callers: RealUI_ActionBars'
+     layout pass (the baseline) and the `barGap` item in Core/NewDefaults.lua
+     (the state, and the write). The reader reads only the store it is given
+     and this module's own state: nothing is written and no table is created.
+
+     Since step 14 (answer b) the baseline does not come from the state: it
+     follows the marker (BAR_Y_MARKER above). A 4.2.x store is measured against
+     the old default whether its value is the old default or a moved one, and
+     a slider move made on 4.3.0 in such a store stays measured the way it was
+     made. The state still tells old, new and moved apart, for barGap. ]]
+local BAR_Y_OLD_BASE = { [1] = -161.5, [2] = -115.5 } -- 4.2.x, before scaling
+local BAR_Y_TOLERANCE = 0.5
+
+--- Which default a layout's stored ActionBarsY is, on this screen and HuD
+--- size, and which baseline a Vertical slider move is measured against.
+--- @param layoutId 1 (DPS/Tank) or 2 (Healing)
+--- @param store    that layout's positions table (positions[layoutId]) of the
+---                 profile in question, or nil; only read
+--- @return state     "new" (no stored value, or the new calculated default
+---                   within 0.5), "old" (the 4.2.x calculated default within
+---                   0.5), or "moved" (anything else: moved with the Vertical
+---                   slider, or filled on another screen or HuD size); nil
+---                   before this module has calculated its positions
+--- @return baseline  the new default when the store carries the marker or holds
+---                   no value (the value read is then the new code default);
+---                   the old default otherwise, a 4.2.x value
+--- @return oldDefault, newDefault  the two calculated values
+function HuDPositioning:GetActionBarsYState(layoutId, store)
+    local oldBase = BAR_Y_OLD_BASE[layoutId]
+    local base = hudState.basePositions[layoutId]
+    local calculated = hudState.calculatedPositions[layoutId]
+    local newBase = base and base.ActionBarsY
+    local newDefault = calculated and calculated.ActionBarsY
+    if not (oldBase and type(newBase) == "number" and type(newDefault) == "number") then
+        return nil
+    end
+    -- The same path the fill took: CalculatePositionValue (HuD size scale,
+    -- aspect, resolution), plus whatever the optimisers added afterwards (the
+    -- low-resolution +20), which is the difference between the live value and
+    -- a fresh calculation of the new base.
+    local extra = newDefault - self:CalculatePositionValue("ActionBarsY", newBase, layoutId)
+    local oldDefault = self:CalculatePositionValue("ActionBarsY", oldBase, layoutId) + extra
+
+    local stored = type(store) == "table" and store.ActionBarsY or nil
+    local marked = type(store) == "table" and store[BAR_Y_MARKER] == true
+    local baseline = (type(stored) ~= "number" or marked) and newDefault or oldDefault
+
+    local state
+    if type(stored) ~= "number" or _G.math.abs(stored - newDefault) <= BAR_Y_TOLERANCE then
+        state = "new"
+    elseif _G.math.abs(stored - oldDefault) <= BAR_Y_TOLERANCE then
+        state = "old"
+    else
+        state = "moved"
+    end
+    return state, baseline, oldDefault, newDefault
+end
+
+--- Write the new default into a layout's positions store, with its marker:
+--- the barGap item's write (layout-blueprint 14.2). The other places that
+--- set the marker are the fill in UpdateRealUIPositions and WriteActionBarsY
+--- below (a slider value written into an empty store).
+--- @param store  the layout's positions table, from
+---               LayoutManager:GetLayoutPositionsStore(layoutId)
+--- @param value  the new calculated default (GetActionBarsYState's fourth return)
+function HuDPositioning:SetActionBarsYDefault(store, value)
+    if type(store) ~= "table" or type(value) ~= "number" then return end
+    store.ActionBarsY = value
+    store[BAR_Y_MARKER] = true
+end
+
+--- Write a Vertical slider value into a layout's positions store: the one
+--- writer for the slider and its Link Layouts copy (RealUI_Config/ConfigBar.lua,
+--- writePosition; layout-blueprint 14, step 18, review finding 1).
+---
+--- The rule. A store with no ActionBarsY is measured against the new default
+--- (GetActionBarsYState), so a value written into it was moved from the new
+--- default: it is a 4.3.0 value and gets the marker. A value written over an
+--- existing one keeps that store's marker state, set or not: a 4.2.x store's
+--- moves stay measured against the old default, as on 4.2.8.
+---
+--- `marked` is for the Link Layouts copy only: the copy takes the marker state
+--- of the store it was copied from, which this same rule has already settled
+--- for the source write (true sets, false clears). The slider passes nil.
+--- @param store   the layout's positions table
+--- @param value   the stored ActionBarsY to write
+--- @param marked  nil (apply the rule), or the source store's marker state
+function HuDPositioning:WriteActionBarsY(store, value, marked)
+    if type(store) ~= "table" or type(value) ~= "number" then return end
+    if marked == nil then
+        if type(store.ActionBarsY) ~= "number" then
+            store[BAR_Y_MARKER] = true
+        end
+    else
+        store[BAR_Y_MARKER] = marked and true or nil
+    end
+    store.ActionBarsY = value
 end
 
 -- Resolution-Specific Optimization
