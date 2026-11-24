@@ -1321,6 +1321,25 @@ local function AnchorsMatch(a, b)
         and type(a.offsetY) == "number" and math.abs(a.offsetY - (b.offsetY or 0)) < 1
 end
 
+--- The display preset the per-system check and reset build the template for
+--- (layout-blueprint review finding 16). The session's preset once
+--- EnsureLayouts has run; before that (a normal login never runs it) the
+--- account's chosen preset, the one `/realui editmode reset` builds with
+--- (Core.lua); "standard" when none is chosen. Without the fallback, a
+--- `laptop`, `highres`, `4k_theater` or `ultrawide` account had its chat and
+--- tracker entries checked and written without that preset's deltas.
+local function TemplatePresetId()
+    if state.currentDisplayPreset then
+        return state.currentDisplayPreset
+    end
+    local display = RealUI.db and RealUI.db.global and RealUI.db.global.display
+    local presetId = display and display.presetId
+    if type(presetId) == "string" and presetId ~= "" then
+        return presetId
+    end
+    return "standard"
+end
+
 --- Whether the active RealUI layout places every index of `system` where the
 -- template does. Anchors only; settings are the user's to tune.
 -- @param system number  EditMode system enum value
@@ -1335,7 +1354,7 @@ function EditModeManager:IsSystemAtTemplate(system, indexes)
 
     local saved = data.layouts[layoutIdx]
     local role = (saved.layoutName == LAYOUT_NAMES.healing) and "healing" or "dpstank"
-    local built = self:BuildLayout(role, state.currentDisplayPreset or "standard")
+    local built = self:BuildLayout(role, TemplatePresetId())
     if not built then return nil end
 
     for _, entry in ipairs(TemplateEntries(built, system, indexes)) do
@@ -1352,12 +1371,19 @@ end
 -- 4.2.x tooltip spot). IsSystemAtTemplate with the comparison anchor passed
 -- in instead of built; it reads the saved layout data only.
 -- @param system number  EditMode system enum value
--- @param anchor table  { point, relativePoint, offsetX, offsetY }
+-- @param anchor table  named fields, the shape of a saved anchorInfo:
+--   { point = "BOTTOMRIGHT", relativePoint = "BOTTOMRIGHT", offsetX = -200,
+--   offsetY = 100 }. relativeTo is not compared (as in IsSystemAtTemplate);
+--   offsets match within 1 unit. A list such as { "BOTTOMRIGHT", ... } is
+--   not read: it returns nil (review finding 17), so an item never reads a
+--   wrongly written anchor as "the player moved it".
 -- @param indexes table|nil  systemIndex values to check; nil checks every
 --   saved entry of the system
 -- @return boolean|nil  false also when the layout holds no entry of the
---   system; nil when the active layout is not RealUI's or unreadable
+--   system; nil when the active layout is not RealUI's or unreadable, or
+--   the anchor has no `point`
 function EditModeManager:IsSystemAtAnchor(system, anchor, indexes)
+    if type(anchor) ~= "table" or type(anchor.point) ~= "string" then return nil end
     local ok, data = pcall(C_EditMode.GetLayouts)
     if not ok or not data then return nil end
 
@@ -1382,56 +1408,95 @@ end
 -- layouts that already exist (EnsureLayouts preserves them).
 --
 -- Callers must be user-initiated and end in a reload, like SetChatAnchor.
+-- One system; the same as ResetSystemsToTemplate with a list of one.
 -- @param system number  EditMode system enum value
 -- @param indexes table|nil  systemIndex values to write; nil writes every
 --   index of the system, as before
 -- @return boolean  true if the layouts were written
 function EditModeManager:ResetSystemToTemplate(system, indexes)
+    return (self:ResetSystemsToTemplate({ { system, indexes } }))
+end
+
+--- Several systems at once (layout-blueprint 11.3, step 20): one read of the
+-- layouts, the per-entry writes of ResetSystemToTemplate for every element of
+-- `list` on both RealUI layouts, and ONE save. For a new-defaults item that
+-- rewrites many entries (`editModeLayouts`: seven systems), so the layouts are
+-- saved once instead of once per system.
+--
+-- The write gate is the caller's, as for ResetSystemToTemplate: this opens no
+-- scope of its own, and SaveLayouts refuses the write unless the caller is
+-- inside BeginUserWrite / EndUserWrite. Nothing is done in combat (returns
+-- false). The template is built for TemplatePresetId() (review finding 16).
+-- Only the indexes an element names are written: an element without a list
+-- writes every index of its system, so system 6 indexes 1 and 2 are written
+-- only by an element `{ 6 }` or a list that names them.
+--
+-- @param list table  array of `{ system, indexes }`: `system` an EditMode
+--   system enum value, `indexes` nil or an array of systemIndex values (the
+--   form of the 11.3 table, e.g. `{ { 3, { 4, 5 } }, { 5 }, { 6, { 3 } } }`).
+--   An element whose system is nil is skipped.
+-- @return boolean  true if the layouts were written and saved (at least one
+--   entry of one element matched a template entry in a RealUI layout); false
+--   in combat, when the layouts cannot be read, when nothing matched, or when
+--   the save was refused or failed
+-- @return table    per element, true if that element wrote at least one entry
+--   (in either layout), else false; only meaningful with a true first return
+function EditModeManager:ResetSystemsToTemplate(list)
+    local wrote = {}
+    for i = 1, #(list or {}) do wrote[i] = false end
+
     if InCombatLockdown() then
-        debug("Combat lockdown — skipping ResetSystemToTemplate", system)
-        return false
+        debug("Combat lockdown — skipping ResetSystemsToTemplate")
+        return false, wrote
     end
 
     local ok, data = pcall(C_EditMode.GetLayouts)
     if not ok or not data then
         debug("ERROR: C_EditMode.GetLayouts() failed:", data)
-        return false
+        return false, wrote
     end
 
     local Templates = RealUI.EditModeTemplates
     local targetType = self:GetCurrentLayoutType()
+    local presetId = TemplatePresetId()
     local changed = false
 
     for role, layoutName in pairs(LAYOUT_NAMES) do
         local index = FindLayoutIndex(data, layoutName, targetType)
-        local built = index and self:BuildLayout(role, state.currentDisplayPreset or "standard")
+        local built = index and self:BuildLayout(role, presetId)
         if built then
             local saved = data.layouts[index]
-            for _, entry in ipairs(TemplateEntries(built, system, indexes)) do
-                local sysInfo = self:FindSystemInfo(saved, system, entry.systemIndex)
-                if sysInfo then
-                    sysInfo.anchorInfo = Templates.DeepCopy(entry.anchorInfo)
-                    sysInfo.settings = Templates.DeepCopy(entry.settings)
-                    sysInfo.isInDefaultPosition = entry.isInDefaultPosition
-                else
-                    table.insert(saved.systems, Templates.DeepCopy(entry))
+            for i, element in ipairs(list or {}) do
+                local system, indexes = element[1], element[2]
+                if system ~= nil then
+                    for _, entry in ipairs(TemplateEntries(built, system, indexes)) do
+                        local sysInfo = self:FindSystemInfo(saved, system, entry.systemIndex)
+                        if sysInfo then
+                            sysInfo.anchorInfo = Templates.DeepCopy(entry.anchorInfo)
+                            sysInfo.settings = Templates.DeepCopy(entry.settings)
+                            sysInfo.isInDefaultPosition = entry.isInDefaultPosition
+                        else
+                            table.insert(saved.systems, Templates.DeepCopy(entry))
+                        end
+                        wrote[i] = true
+                        changed = true
+                    end
                 end
-                changed = true
             end
         end
     end
 
     if not changed then
-        debug("ResetSystemToTemplate: no RealUI layout to write for system", system)
-        return false
+        debug("ResetSystemsToTemplate: no RealUI layout to write for", #(list or {}), "element(s)")
+        return false, wrote
     end
 
-    if not SaveLayouts(data, "ResetSystemToTemplate") then
-        return false
+    if not SaveLayouts(data, "ResetSystemsToTemplate") then
+        return false, wrote
     end
 
-    debug("ResetSystemToTemplate: wrote system", system)
-    return true
+    debug("ResetSystemsToTemplate: wrote", #(list or {}), "element(s), one save")
+    return true, wrote
 end
 
 --- Resets the RealUI layouts to their template defaults.
