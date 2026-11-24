@@ -75,9 +75,18 @@ function FinalMigrations:RegisterStandardMigrations()
                 if layout then
                     -- Add missing position keys with defaults
                     local defaults = RealUI.defaultPositions[layoutId]
+                    local HuDPositioning = RealUI.HuDPositioning
                     for key, value in pairs(defaults) do
                         if layout[key] == nil then
-                            layout[key] = value
+                            if key == "ActionBarsY" and HuDPositioning and HuDPositioning.SetActionBarsYDefault then
+                                -- layout-blueprint 14 (LB-D19): a filled ActionBarsY is
+                                -- the 4.3.0 default, so it carries its marker. This
+                                -- is the login fill: HuDPositioning initialises before
+                                -- RealUI.db exists and fills only on later recalcs.
+                                HuDPositioning:SetActionBarsYDefault(layout, value)
+                            else
+                                layout[key] = value
+                            end
                             -- B102: defaultPositions are pre-offset, so a key
                             -- filled here must not be offered the
                             -- abHeightB102 newdefaults migration either (same
