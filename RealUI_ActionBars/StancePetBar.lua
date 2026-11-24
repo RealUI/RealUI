@@ -10,6 +10,10 @@ local AB = private.AB
 
 local stanceBar, petBar
 
+-- B239 phase 5: the holders for Movers.lua (nil until built).
+function private.GetStanceBar() return stanceBar end
+function private.GetPetBar() return petBar end
+
 local function AdoptButtons(holder, buttonPrefix, kind, count, size, padding, growH, growV)
     local dirH = (growH == "LEFT") and -1 or 1
     local vertical = (growV ~= nil)
@@ -137,4 +141,6 @@ function private.BuildStancePetBars()
     private.BuildStanceBar()
     private.BuildPetBar()
     InstallRelayoutHooks()
+    -- B239 phase 5: the stance/pet movers follow enable and forms changes.
+    if private.RefreshMovers then private.RefreshMovers() end
 end
