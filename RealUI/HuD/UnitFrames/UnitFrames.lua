@@ -609,13 +609,21 @@ function UnitFrames:GetBossNearTarget()
     return BOSS_NEAR_TARGET[layoutId] or BOSS_NEAR_TARGET[1]
 end
 
+--- Whether the column stands next to the target right now: "target" in
+--- effect and the target frame exists. Every reader of the near-target
+--- definition goes through this, so the anchor, the growth, the aura side and
+--- the aura room always agree (review note 15).
+function UnitFrames:IsBossNearTarget()
+    return self:GetBossPlacement() == "target" and _G.RealUITargetFrame ~= nil
+end
+
 --- Where frame 1 of a column goes: point, relative frame, relative point, x, y.
 --- Under "target" the definition's anchor on RealUITargetFrame; under "edge",
 --- or while the target frame does not exist yet, the boss positioner as
 --- before 4.3.0 (the RefreshMod retry places it again once the target frame
 --- is there).
 function UnitFrames:GetBossAnchor()
-    if self:GetBossPlacement() == "target" and _G.RealUITargetFrame then
+    if self:IsBossNearTarget() then
         local def = self:GetBossNearTarget()
         return def.point, _G.RealUITargetFrame, def.relPoint, def.x, def.y
     end
@@ -627,7 +635,7 @@ end
 --- How frames 2 to 5 of a column chain: the definition's `grow` under
 --- "target" (while frame 1 hangs on the target frame), "DOWN" under "edge".
 function UnitFrames:GetBossGrow()
-    if self:GetBossPlacement() == "target" and _G.RealUITargetFrame then
+    if self:IsBossNearTarget() then
         return self:GetBossNearTarget().grow or "DOWN"
     end
     return "DOWN"
@@ -692,25 +700,78 @@ function UnitFrames:PlaceBossColumn(kind)
 end
 
 --- The room the aura rows of a boss or arena frame have beside the frame
---- (layout-blueprint 6.3): the definition's auraRoom under "target", nil (no
---- limit) under "edge" and for any other unit. RealUI_Auras reads it when it
---- builds the rows. The side they hang on is GetAuraSide (AuraHost.lua).
+--- (layout-blueprint 6.3): the definition's auraRoom while the column stands
+--- next to the target, nil (no limit) under "edge", while the target frame
+--- does not exist, and for any other unit. RealUI_Auras reads it when it
+--- builds the rows (Rows.lua caps a SIDE row's wrap width at it and stacks
+--- the second row under the first). The side is GetAuraSide (AuraHost.lua).
 function UnitFrames:GetAuraRoom(unitKey)
-    if (unitKey == "boss" or unitKey == "arena") and self:GetBossPlacement() == "target" then
+    if (unitKey == "boss" or unitKey == "arena") and self:IsBossNearTarget() then
         return self:GetBossNearTarget().auraRoom
     end
     return nil
 end
 
---- The side the aura rows of a boss or arena frame hang on, from the
---- definition under "target" ("LEFT" since LB-D7 a), "LEFT" under "edge".
---- AuraHost.lua's GetAuraSide answers the host interface; this is the value
---- it is to read (see the step 15 report).
+--- The side the aura rows of a boss or arena frame hang on: the definition's
+--- auraSide next to the target ("LEFT" since LB-D7 a), "LEFT" otherwise.
+--- AuraHost.lua's GetAuraSide answers the host interface with it.
 function UnitFrames:GetBossAuraSide()
-    if self:GetBossPlacement() == "target" then
+    if self:IsBossNearTarget() then
         return self:GetBossNearTarget().auraSide or "LEFT"
     end
     return "LEFT"
+end
+
+--[[ The "Boss and arena position" choice (layout-blueprint 6.5; LB-D22 covers
+     it: applied at once, the choice in one place). The select in
+     RealUI_Config/ConfigBar.lua calls this and nothing else.
+
+     - Writes this profile's `boss.placement`.
+     - Clears a boss or arena drag saved as an offset from the target frame
+       (review finding 12): under "Screen edge" it would still win and the
+       select would do nothing. A position dragged on the screen
+       (`anchorTo` unset or "screen") is kept, under either choice.
+     - Places both columns, restores saved drags and asks RealUI_Auras to
+       rebuild the rows (the side and the room follow the choice). Out of
+       combat at once; in combat the frames' part waits in the group queue
+       for the end of combat (the rows' part in RealUI_Auras' own queue). The
+       select prints the one chat line for that case. ]]
+local function ClearTargetDrag(unitKey)
+    local unitDB = db and db.units and db.units[unitKey]
+    local framePoint = unitDB and unitDB.framePoint
+    if _G.type(framePoint) == "table" and framePoint.anchorTo == "target" then
+        _G.wipe(framePoint)
+        return true
+    end
+    return false
+end
+
+--- @param value "target" or "edge"
+--- @return true when the value was valid and written
+function UnitFrames:SetBossPlacement(value)
+    if not VALID_BOSS_PLACEMENT[value] then return false end
+    local profile = self.db and self.db.profile
+    if not (profile and profile.boss) then return false end
+    profile.boss.placement = value
+
+    ClearTargetDrag("boss")
+    ClearTargetDrag("arena")
+
+    self:PlaceBossColumn("boss")
+    self:PlaceBossColumn("arena")
+    -- After the placement, through the same queue: the restore also touches
+    -- the player and target frames' movers, which are not queued themselves.
+    local function Restore() FramePoint:RestorePosition(self) end
+    if self.QueueSecure then
+        self.QueueSecure(Restore)
+    else
+        Restore()
+    end
+    local Auras = _G.RealUI_Auras
+    if Auras and Auras.RequestRefresh then
+        Auras:RequestRefresh()
+    end
+    return true
 end
 
 function UnitFrames:RepositionFrames()
@@ -1035,23 +1096,39 @@ end
 -- when combat ends (the mover is let go of at once).
 local columnDragStarted = {}
 
-local function IsBossColumnMover(dragFrame)
+--- Frame 1 of the boss or arena column whose mover this is, or nil.
+local function BossColumnFrame(dragFrame)
     for _, prefix in _G.next, BOSS_FRAME_NAMES do
         local first = _G[prefix .. 1]
         if first and FramePoint:GetMover(UnitFrames, first) == dragFrame then
-            return true
+            return first
         end
     end
-    return false
+    return nil
+end
+
+local function IsBossColumnMover(dragFrame)
+    return BossColumnFrame(dragFrame) ~= nil
 end
 
 function UnitFrames.OnMoverDragStart(dragFrame)
     if IsGroupMover(dragFrame) then
         if _G.InCombatLockdown() then return end
         groupDragStarted[dragFrame] = true
-    elseif IsBossColumnMover(dragFrame) then
-        if _G.InCombatLockdown() then return end
-        columnDragStarted[dragFrame] = true
+    else
+        local first = BossColumnFrame(dragFrame)
+        if first then
+            if _G.InCombatLockdown() then return end
+            columnDragStarted[dragFrame] = true
+            -- Review finding 10: a column that was never dragged stands on
+            -- its own anchor (PlaceBossColumn), not on its mover, so the first
+            -- drag would move only the mover. Hang frame 1 on the mover first,
+            -- at the mover's size so nothing jumps (both stand on the same
+            -- anchor); frames 2 to 5 follow frame 1. Out of combat (above).
+            dragFrame:SetSize(first:GetSize())
+            first:ClearAllPoints()
+            first:SetPoint("CENTER", dragFrame)
+        end
     end
     FramePoint.OnDragStart(dragFrame)
 end
