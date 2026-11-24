@@ -261,8 +261,9 @@ function BuildUnitOptions(tab, order)
                 .. " settings, once that window is closed, and is updated out of combat."
                 .. " It does nothing while the Cooldown Manager is off, in corner placement"
                 .. " (Blizzard's frames show every buff), or when RealUI cannot read your"
-                .. " Cooldown Manager layout. If you hid the buff viewers in Edit Mode, turn"
-                .. " this off. Applies to all characters.",
+                .. " Cooldown Manager layout. If you set Tracked Buffs or Tracked Bars to"
+                .. " \"In Combat\" or \"Hidden\" in Edit Mode, turn this off: those buffs would"
+                .. " then show nowhere while the viewer is hidden. Applies to all characters.",
             type = "toggle",
             width = "full",
             order = 4,
