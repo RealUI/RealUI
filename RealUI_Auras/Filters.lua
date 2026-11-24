@@ -53,6 +53,36 @@ Filters.sortMethods = {
     name       = { order = 3, name = "Name",           method = "Name" },
 }
 
+--- A row's "Hide these spells" list as the engine wants it: a new map of
+--- whole positive spell IDs -> true, or nil when the list is empty. Anything
+--- else in the saved table (a hand-edited string, a fraction) is left out.
+--- @param settings the row's settings table
+function Filters.HiddenSpellIDs(settings)
+    local list = settings and settings.hideSpells
+    if _G.type(list) ~= "table" then return nil end
+    local out
+    for spellID, on in _G.next, list do
+        if on and _G.type(spellID) == "number" and spellID > 0 and spellID == _G.math.floor(spellID) then
+            out = out or {}
+            out[spellID] = true
+        end
+    end
+    return out
+end
+
+--- Parse what a player typed into the list box: one spell ID, a whole
+--- number above 0. A spell link or "spell:123" is read for its number.
+--- @return the spell ID, or nil and a reason for the chat line
+function Filters.ParseSpellID(text)
+    if _G.type(text) ~= "string" then return nil, "type a spell ID, a number" end
+    local digits = text:match("spell:(%d+)") or text:match("^%s*(%d+)%s*$")
+    local spellID = digits and _G.tonumber(digits)
+    if not spellID or spellID <= 0 then
+        return nil, ("\"%s\" is not a spell ID: type the number, for example 57723"):format(text)
+    end
+    return spellID
+end
+
 --- The base filter of a row kind.
 -- @param kind "buff" or "debuff"
 -- @return "HELPFUL" or "HARMFUL"
@@ -101,6 +131,18 @@ function Filters.Resolve(kind, settings)
     if _G.type(maxDuration) == "number" and maxDuration > 0 then
         candidates = candidates or {}
         candidates.maxDuration = maxDuration
+    end
+    -- "Hide these spells" (task 6.2, AS-D16 a): the row's list as the
+    -- engine's `excludeSpellIDs`, a map spell ID -> true. A fresh table, as
+    -- above. The engine applies it only where spell identity may be tested
+    -- (Blizzard_AuraContainerUtil.lua, CanApplyIdentityCandidateFilters):
+    -- buffs on the player, group members and friendly units; debuffs on
+    -- enemies; and any spell Blizzard marks never secret (Exhaustion, Sated).
+    -- Elsewhere the engine ignores the list for that aura.
+    local hide = Filters.HiddenSpellIDs(settings)
+    if hide then
+        candidates = candidates or {}
+        candidates.excludeSpellIDs = hide
     end
     resolved.candidates = candidates
 
