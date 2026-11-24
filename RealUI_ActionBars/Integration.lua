@@ -282,6 +282,44 @@ function AB:GetLayoutBand()
     return layoutBand, layoutBandInfo
 end
 
+--[[ The Vertical slider's baseline for the bottom bars (layout-blueprint
+     group 14, LB-D19).
+
+     The bottom bars follow the slider by `stored ActionBarsY - baseline`,
+     raise only. 4.3.0 changed the core ActionBarsY default (-161.5 / -115.5
+     to -138.0 on both layouts), so a store filled on 4.2.x must still be
+     measured against the default it was filled with, or an untouched Healing
+     profile reads as a +31 slider move and its bottom bars rise. RealUI core
+     answers which baseline a layout's store is measured in:
+     HuDPositioning:GetActionBarsYState(layoutId, positionsTable), second
+     return; the new default for a store with the `barGapDefault` marker or
+     no ActionBarsY, the 4.2.x default otherwise. It reads the table and
+     writes nothing.
+
+     Fallback, unchanged from 4.2.x: RealUI.defaultPositions[layout]
+     .ActionBarsY, when RealUI core has no such function (older core) or it
+     returns nil (HuDPositioning not calculated yet). Only the bottom bars'
+     delta uses this; the top bars, the stored value and the raise-only clamp
+     do not change. Kept out of ApplyRealUILayout for the luacheck complexity
+     limit. ]]--
+local lastVertical  -- for /rab dump: the last pass's ActionBarsY, baseline, source, raise
+
+--- Returns the baseline and where it came from ("core: 4.3.0 default",
+--- "core: 4.2.x default", "fallback: defaultPositions"), or nil and
+--- "none" when there is no baseline at all.
+local function GetVerticalBaseline(RealUI, cLayout, layoutPositions, defaultLayoutPositions)
+    local HP = RealUI.HuDPositioning
+    if HP and HP.GetActionBarsYState then
+        local _, baseline, _, newDefault = HP:GetActionBarsYState(cLayout, layoutPositions)
+        if baseline then
+            return baseline, (baseline == newDefault) and "core: 4.3.0 default" or "core: 4.2.x default"
+        end
+    end
+    local fallback = defaultLayoutPositions.ActionBarsY
+    if fallback then return fallback, "fallback: defaultPositions" end
+    return nil, "none"
+end
+
 --- /rab dump: the band's anchor, frame size and info.
 function private.DumpLayoutBand()
     local band, info = AB:GetLayoutBand()
@@ -299,6 +337,19 @@ function private.DumpLayoutBand()
         _G.tostring(info.placement), _G.tostring(info.virtual), info.numTop, info.numBottom,
         _G.tostring(info.reversed), _G.tostring(info.sides[4]), _G.tostring(info.sides[5]),
         info.height, info.width))
+end
+
+--- /rab dump: the Vertical slider reading the last layout pass used for the
+--- bottom bars, so a profile's era (4.2.x or 4.3.0 baseline) can be read.
+function private.DumpVerticalBaseline()
+    local v = lastVertical
+    if not v then
+        _G.print("vertical: none (no layout pass yet)")
+        return
+    end
+    _G.print(("vertical: layout %d ActionBarsY=%s (used %.2f) baseline=%s (%s) bottom raise=%.2f"):format(
+        v.layout, v.stored and ("%.2f"):format(v.stored) or "nil (default)", v.abY,
+        v.baseline and ("%.2f"):format(v.baseline) or "nil", v.source, v.raise))
 end
 
 function private.ApplyRealUILayout()
@@ -349,7 +400,9 @@ function private.ApplyRealUILayout()
     -- Uses the same resolved `abY` as topYOfs above: when the profile has no
     -- saved value it equals the baseline, so the delta is 0 and bottom bars
     -- sit on the infobar exactly as an untouched slider should leave them.
-    local baselineY = defaultLayoutPositions.ActionBarsY
+    -- LB-D19: the baseline is the default this layout's store was filled
+    -- with (GetVerticalBaseline above), not always today's default.
+    local baselineY, baselineSource = GetVerticalBaseline(RealUI, cLayout, layoutPositions, defaultLayoutPositions)
     local sliderDelta = 0
     if baselineY then
         sliderDelta = abY - baselineY
@@ -369,6 +422,10 @@ function private.ApplyRealUILayout()
     -- calculation (HuD size / resolution multipliers), and those read as a
     -- phantom negative delta — -17 at 1440p, which put the row under the bar.
     local bottomBase = rawBottomBase + _G.math.max(0, sliderDelta)
+    lastVertical = {
+        layout = cLayout, stored = layoutPositions.ActionBarsY, abY = abY,
+        baseline = baselineY, source = baselineSource, raise = bottomBase - rawBottomBase,
+    }
 
     local border = private.BUTTON_BORDER or 1
 
