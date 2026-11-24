@@ -9,7 +9,11 @@
 -- partial record; reset (one bar, all bars, refused ids); the Scale
 -- conversion (bars 1-5 in Free, bar 6 once placed by hand, none in the HuD
 -- layout); AB:GetLayoutBand()'s info in both modes; the Vertical baseline of
--- the bottom bars (LB-D19: a 4.2.x Healing store raises them by 0).
+-- the bottom bars (LB-D19: a 4.2.x Healing store raises them by 0); the
+-- movers' data rules (phase 5: which bars get a mover in each mode, the drop
+-- arithmetic round-trips every placed bar's saved offsets, and the pixel snap
+-- moves a corner by less than one physical pixel). It shows no mover and
+-- drags nothing.
 --
 -- Not covered here (CHECKPOINT C's manual part): the copy action and the
 -- all-layouts bar switch, which write ANOTHER profile's saved variables.
@@ -305,6 +309,57 @@ local function RunChecks(AB, fail)
         fail("bar 3 in the HuD layout: the Scale option converted an offset")
     end
     scaleSet(nil, oldScale)
+
+    -- 8. Movers (phase 5), data only: no mover is shown, nothing is dragged.
+    if not (AB.GetMoverTargets and AB.RectToOffsets) then
+        _G.print("|cffffcc00[SKIP]|r movers: RealUI_ActionBars without Movers.lua")
+        return
+    end
+    -- Which bars get a mover (AF-D5): bars 1-5 in Free only; 6, stance, pet
+    -- in both modes, enabled only. The mode is "layout" here (step above).
+    local function CheckEligible(mode)
+        for _, t in _G.ipairs(AB:GetMoverTargets()) do
+            if _G.type(t.key) == "number" then
+                local enabled = bars[t.key].enabled and true or false
+                local want = enabled and (t.key > 5 or mode == "free")
+                if t.eligible ~= want then
+                    fail("mover eligibility in %s: bar %d is %s, expected %s", mode, t.key,
+                        _G.tostring(t.eligible), _G.tostring(want))
+                end
+            end
+        end
+    end
+    CheckEligible("layout")
+    AB:SetPlacement("free")
+    CheckEligible("free")
+
+    -- The drop arithmetic, run on each placed frame's own rect, gives back
+    -- its saved offsets; the pixel snap moves the corner by less than one
+    -- physical pixel. Hidden frames keep their anchor, so they count too.
+    local uiScale = _G.UIParent:GetEffectiveScale()
+    local pixel = _G.PixelUtil and _G.PixelUtil.GetPixelToUIUnitFactor
+        and (_G.PixelUtil.GetPixelToUIUnitFactor() / uiScale) or nil
+    for _, t in _G.ipairs(AB:GetMoverTargets()) do
+        local frame = t.frame
+        local left, bottom, width, height
+        if frame then left, bottom, width, height = frame:GetRect() end
+        if left and t.point and _G.type(t.x) == "number" and _G.type(t.y) == "number" then
+            local ratio = frame:GetEffectiveScale() / uiScale
+            left, bottom, width, height = left * ratio, bottom * ratio, width * ratio, height * ratio
+            local scale = frame:GetScale()
+            local x, y = AB:RectToOffsets(left, bottom, width, height, t.corner, t.point, scale)
+            if not (_G.math.abs(x - t.x) < 0.05 and _G.math.abs(y - t.y) < 0.05) then
+                fail("mover drop arithmetic, %s: %.2f,%.2f from its rect, saved %.2f,%.2f (clamped to the screen?)",
+                    _G.tostring(t.key), x, y, t.x, t.y)
+            end
+            if pixel then
+                local sx, sy = AB:RectToOffsets(left, bottom, width, height, t.corner, t.point, scale, true)
+                if _G.math.abs(sx - x) * scale > pixel + 0.001 or _G.math.abs(sy - y) * scale > pixel + 0.001 then
+                    fail("mover pixel snap, %s: moved the corner by more than one pixel", _G.tostring(t.key))
+                end
+            end
+        end
+    end
 end
 
 function ns.commands:abfreeplacement()
