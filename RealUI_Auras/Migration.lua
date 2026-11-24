@@ -172,3 +172,51 @@ function Migration.Run()
     result.stamped = true
     return result
 end
+
+--[[ The HuD's "Private Auras" toggle (task 6.1, AS-D12 a): a second carry
+     with its own rule. The row migration above is stamped (schema 2) on every
+     account that already ran a 4.3.0 build, so it cannot carry this; this has
+     its own once-per-account flag, `global.privateAurasCarried`.
+
+     Read from: the UnitFrames namespace of RealUIDB, raw (`misc.showPrivateAuras`
+     of the "RealUI" and "RealUI-Healing" profiles, the two built-in profiles
+     AS-D20 a carries from). The HuD's default was true and AceDB keeps only a
+     value that differs, so a stored `false` is a player who switched it off.
+     Written to: RealUI_AurasDB's current profile, `privateAuras = false`, one
+     value for every character, like the placement. Off in either profile
+     carries as off. An account that never changed the toggle has nothing
+     stored and keeps the default, on. The HuD's value stays in RealUIDB,
+     unread, as the row migration leaves the aura values. ]]
+local CARRY_PROFILES = { "RealUI", "RealUI-Healing" }
+
+local function HuDPrivateAurasOff()
+    local core = _G.RealUI
+    local UnitFrames = core and core.GetModule and core:GetModule("UnitFrames", true)
+    local sv = UnitFrames and UnitFrames.db and UnitFrames.db.sv
+    if not sv then
+        local rdb = _G.RealUIDB
+        sv = _G.type(rdb) == "table" and _G.type(rdb.namespaces) == "table" and rdb.namespaces.UnitFrames
+    end
+    local profiles = _G.type(sv) == "table" and sv.profiles
+    if _G.type(profiles) ~= "table" then return false end
+    for _, name in _G.ipairs(CARRY_PROFILES) do
+        local profile = profiles[name]
+        local misc = _G.type(profile) == "table" and profile.misc
+        if _G.type(misc) == "table" and misc.showPrivateAuras == false then
+            return true
+        end
+    end
+    return false
+end
+
+--- Run once per account; see above.
+--- @return true when it ran now (the flag was not set)
+function Migration.CarryPrivateAuras()
+    local db = AurasAddon.db
+    if db.global.privateAurasCarried then return false end
+    if HuDPrivateAurasOff() then
+        db.profile.privateAuras = false
+    end
+    db.global.privateAurasCarried = true
+    return true
+end
