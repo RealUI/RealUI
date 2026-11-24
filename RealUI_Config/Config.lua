@@ -332,21 +332,34 @@ local function InitializeOptions()
     ACD:SetDefaultSize("HuD", 620, 480)
     initialized = true
 
-    -- Buttons
+    -- Buttons: one per HuD tab, in `order`, with close (order -1) last.
+    -- Collected, then sorted. The old way inserted each at `order + 2` while
+    -- `next` walked the keys in hash order; in Lua 5.1 an insert past the end
+    -- leaves a hole, and the result depended on the hash order. Adding the
+    -- Auras tab (4.3.0) changed that order and left nil tabs in the list
+    -- (aura-setup-review, task 4.5 note). A tab that is not built (no class
+    -- resource, an addon not loaded) leaves a gap in the orders, which is
+    -- fine now.
     for slug, tab in next, options.HuD.args do
         debug("init tabs", slug, tab.order)
-        _G.tinsert(tabs, tab.order + 2, {
+        tabs[#tabs + 1] = {
             slug = slug,
             name = tab.name,
             icon = tab.icon,
+            order = tab.order,
             onclick = tab.order == -1 and function(dialog, ...)
                 debug("OnClick", dialog.slug, ...)
                 highlight:Hide()
                 hudToggle()
             end or nil,
-        })
+        }
     end
-    _G.tinsert(tabs, _G.tremove(tabs, 1)) -- Move close to the end
+    _G.table.sort(tabs, function(a, b)
+        local aClose, bClose = a.order == -1, b.order == -1
+        if aClose ~= bClose then return bClose end -- close goes last
+        if a.order ~= b.order then return a.order < b.order end
+        return a.slug < b.slug -- equal orders: a fixed order all the same
+    end)
     local function tabOnClick(dialog, ...)
         debug("OnClick", dialog.slug, ...)
         if highlight.clicked and tabs[highlight.clicked].frame then
