@@ -27,7 +27,7 @@ local layoutConfigurations = {
             ["HuDX"] = 0,
             ["HuDY"] = -38,
             ["UFHorizontal"] = 200,
-            ["ActionBarsY"] = -161.5,
+            ["ActionBarsY"] = -138.0, -- LB-D19, equal to Core.lua's; was -161.5
             ["ActionBarsBotY"] = 16,
             ["CastBarPlayerX"] = 0,
             ["CastBarPlayerY"] = 0,
@@ -46,7 +46,7 @@ local layoutConfigurations = {
             ["HuDX"] = 0,
             ["HuDY"] = -38,
             ["UFHorizontal"] = 200,
-            ["ActionBarsY"] = -115.5,
+            ["ActionBarsY"] = -138.0, -- LB-D19, equal to Core.lua's; was -115.5
             ["ActionBarsBotY"] = 16,
             ["CastBarPlayerX"] = 0,
             ["CastBarPlayerY"] = -20,
@@ -304,6 +304,15 @@ function LayoutManager:SetPositionsLink(enabled)
     if dest then
         for key, value in pairs(source) do
             dest[key] = value
+        end
+        -- LB-D19 (layout-blueprint group 14): the ActionBarsY marker travels
+        -- with the value it describes. The merge above copies a marker that is
+        -- there but cannot remove one the source lacks, which would leave a
+        -- copied 4.2.x value marked as a 4.3.0 default.
+        local HP = RealUI.HuDPositioning
+        local marker = HP and HP.BAR_Y_MARKER
+        if marker and source.ActionBarsY ~= nil then
+            dest[marker] = source[marker]
         end
     end
 
