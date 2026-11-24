@@ -32,7 +32,7 @@ AurasAddon.rowOrder = {
 --   cancel    right-click cancels the aura (the player's buffs)
 --   pandemic  the border turns white in the pandemic window (B193)
 --   enchants  the row also shows the player's temporary weapon enchants
---             (task 5.3), on top of its count
+--             (task 5.3), after its auras and on top of its count
 AurasAddon.rowDefs = {
     playerDebuffs = { kind = "debuff", host = "player" },
     playerBuffs   = { kind = "buff",   host = "player", cancel = true, enchants = true },
@@ -59,6 +59,9 @@ AurasAddon.rowDefs = {
 --                 RIGHTTOP, RIGHTBOTTOM, or SIDE (the side the host interface
 --                 reports for boss and arena frames, growing away from it)
 --   gap           distance from the host's edge, away from the host
+--   afterGap      distance from the row named by `after`, while the row hangs
+--                 on it (review finding 4: `gap` stays the distance from the
+--                 host, used whenever the row is not chained)
 --   shift         offset along that edge: to the right for the top and bottom
 --                 anchors, upwards for the side anchors
 --   after         another row of the same host; while both rows use the same
@@ -81,6 +84,7 @@ local function Row(overrides)
         spacing = 2,
         anchor = "TOPLEFT",
         gap = 20,
+        afterGap = 4,
         shift = 0,
         after = false,
         growthX = "RIGHT",
@@ -113,8 +117,10 @@ end
 -- timeline's preview rows (about 290 on DPS/Tank, 314 on Healing, from the
 -- frame's top; layout-blueprint session A). The debuff row sits nearest the
 -- frame, 20 above it where the HuD's buff row was; the buff row hangs off
--- the debuff row's top edge (`after`), 6 above it, so the two stack without
--- a hole whatever the debuff row holds. Both wrap at the frame's width
+-- the debuff row's top edge (`after`), 6 above it (`afterGap`), so the two
+-- stack without a hole whatever the debuff row holds. With the debuff row
+-- off or on another anchor the buff row sits 20 above the frame (`gap`), as
+-- the HuD's did. Both wrap at the frame's width
 -- (7 icons a line on DPS/Tank, 8 on Healing) and grow right and up.
 -- A line of 28px icons takes 32 (the icon and the 4-unit step), so the stack
 -- is 20 + 32 x (debuff lines + buff lines) - 2 high:
@@ -127,7 +133,7 @@ end
 local function RowDefaults(layoutId) -- luacheck: ignore 212
     return {
         playerDebuffs = Row({ enabled = true }),
-        playerBuffs   = Row({ enabled = true, count = 32, gap = 6, after = "playerDebuffs" }),
+        playerBuffs   = Row({ enabled = true, count = 32, afterGap = 6, after = "playerDebuffs" }),
 
         targetDebuffs = Row({ enabled = true, filterPreset = "classImportant" }),
         targetBuffs   = Row({ enabled = true, anchor = "TOPRIGHT", growthX = "LEFT" }),
