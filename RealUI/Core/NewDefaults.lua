@@ -20,7 +20,11 @@ RealUI.NewDefaults = NewDefaults
 -- isApplied() -> true/false/nil, apply() -> nil. Items whose modules/frames are
 -- missing are shown disabled. available() may return false plus a reason
 -- string when the component is there but the item does not apply to this
--- setup; the dialog shows the reason instead of "component not loaded".
+-- setup; the dialog shows the reason instead of "component not loaded". A
+-- third return `true` says that "no" is final for this profile or account (a
+-- dragged block, both bar heights moved, WoW Forever): the 4.3.0 round counts
+-- such an item as settled (MarksRound). Without it the round waits for a
+-- character where the item can be read (review of group 11, finding 3).
 --
 -- isApplied's three states are distinct and the dialog renders each differently
 -- (B126): true = already applied, false = off-default and pre-ticked, nil = the
@@ -43,6 +47,13 @@ RealUI.NewDefaults = NewDefaults
 -- `editModeItem = true` marks an item that writes the account's Edit Mode
 -- layouts (HT-D9 a): an automatic showing does not offer it to a character on
 -- per-character Edit Mode layouts (IsOffered).
+--
+-- `scope = "account"` gives an item the account line without making the
+-- wizard apply it (the `chat` item, task 11.3a; `installApply = "account"`
+-- implies it). `autoOffer = false` keeps an item out of every automatic
+-- showing: shown with its state, never pre-ticked or counted; `/realui
+-- newdefaults` offers it as usual (IsOffered).
+--
 -- B102: the keys whose calculated defaults used to carry the HuD size offset
 -- twice. See Core/Positioners.lua.
 local B102_KEYS = { "ActionBarsY", "CastBarPlayerY", "CastBarTargetY" }
@@ -67,6 +78,134 @@ end
 local function GetAuraRow(rowKey)
     local Auras = _G.RealUI_Auras
     return Auras and Auras.Rows and Auras.Rows.GetSettings(rowKey)
+end
+
+--[[ groupFramesLinked (layout-blueprint 11.1, LB-D16 a). The group link as
+     built (HuD/UnitFrames/Groups/Raid.lua): per layout, inside the profile,
+     `units.raid.layouts[1|2]` holds `position` ("bars" / "side" / nil) and the
+     raid and party anchors' saved FramePoint tables. A saved table with any
+     key is a drag; one with `anchorTo = "bars"` was dragged under the link
+     and still follows the bars, any other is a screen position (every drag
+     saved before 4.3.0 is one). The item is a notice: available and applied
+     when the current layout's block follows the bars, unavailable with the
+     reason otherwise; it writes nothing. ]]
+local GROUP_DRAG_REASON = "You placed these frames yourself. Reset position on the Party / Raid tab moves them to the action bars."
+
+local function GroupLinkState()
+    local UnitFrames = RealUI:GetModule("UnitFrames", true)
+    if not (UnitFrames and UnitFrames.db and UnitFrames.GetGroupPosition) then
+        return false
+    end
+    -- Each "no" below is final for this profile and layout (finding 3 of the
+    -- group 11 review): the round counts the item as settled.
+    if _G.Grid2 ~= nil or _G.C_AddOns.IsAddOnLoaded("Grid2") then
+        return false, "Grid2 places the group frames", true
+    end
+    local units = UnitFrames.db.profile.units
+    local raid = units and units.raid
+    if not (RealUI:GetModuleEnabled("UnitFrames") and raid and raid.enabled ~= false) then
+        return false, "RealUI's raid frames are turned off", true
+    end
+    -- The saved drags are read directly; GetGroupPosition below goes through
+    -- the module's accessor, which creates the layout's empty tables when they
+    -- are missing (as every RefreshMod does). No setting is written.
+    local layouts = type(raid.layouts) == "table" and raid.layouts
+    local ldb = layouts and layouts[(RealUI.cLayout == 2) and 2 or 1]
+    -- Per anchor, as Groups/Raid.lua's IsLinked resolves it: a saved drag wins
+    -- (linked when it carries anchorTo = "bars"), else the position choice.
+    local undragged = false
+    for _, which in ipairs({ "raid", "party" }) do
+        local saved = type(ldb) == "table" and ldb[which]
+        if type(saved) == "table" and next(saved) ~= nil then
+            if saved.anchorTo ~= "bars" then
+                return false, GROUP_DRAG_REASON, true
+            end
+        else
+            undragged = true
+        end
+    end
+    if undragged and UnitFrames:GetGroupPosition() ~= "bars" then
+        return false, "You chose Left side for these frames", true
+    end
+    return true
+end
+
+--[[ barGap (layout-blueprint 14.2, the HuD session's write-out, built here as
+     this file's one writer; LB-D19, requirement 19.3). The comparison and the
+     write are RealUI core's: `HuDPositioning:GetActionBarsYState(layoutId,
+     store)` gives "new" / "old" / "moved", `SetActionBarsYDefault(store,
+     value)` writes the value and its marker together. Two owner decisions,
+     each in one function below:
+       - a store that holds no bar height: BarGapWrites (LB-D24 b, answered
+         2026-11-24; no change in the item);
+       - a custom profile used on both layouts: BarGapStores (LB-D25 b,
+         answered 2026-11-24: the current profile's two layouts are judged
+         and written too). ]]
+
+--- One layout's positions table inside a profile, read without writing: no
+--- table is created in a profile the item does not change.
+local function PositionsStore(profile, layoutId)
+    local positions = type(profile) == "table" and profile.positions
+    return type(positions) == "table" and positions[layoutId] or nil
+end
+
+--- Every store the item judges and may write, as { layoutId, store } pairs:
+--- each layout's layout profile ("RealUI" for layout 1, "RealUI-Healing" for
+--- layout 2, LayoutManager's configuration); and, LB-D25 b, when the current
+--- core profile is neither of them, that profile's own two layouts
+--- (`db.profile.positions[1]` and `[2]`: a custom profile runs both layouts
+--- and keeps both in its own positions). A store that does not exist is
+--- listed as nil and reads "new": nothing to write there.
+local function BarGapStores()
+    local LM, db = RealUI.LayoutManager, RealUI.db
+    local current = db:GetCurrentProfile()
+    local list, isLayoutProfile = {}, false
+    for layoutId = 1, 2 do
+        local config = LM:GetLayoutConfiguration(layoutId)
+        local name = config and config.profile
+        if name == current then isLayoutProfile = true end
+        local profile = name == current and db.profile or (db.profiles and db.profiles[name])
+        list[#list + 1] = { layoutId = layoutId, store = PositionsStore(profile, layoutId) }
+    end
+    if not isLayoutProfile then
+        for layoutId = 1, 2 do
+            list[#list + 1] = { layoutId = layoutId, store = PositionsStore(db.profile, layoutId) }
+        end
+    end
+    return list
+end
+
+--- The one comparison: RealUI core's. Returns state, baseline, old and new
+--- default; nil before HuDPositioning has calculated.
+local function BarGapState(entry)
+    return RealUI.HuDPositioning:GetActionBarsYState(entry.layoutId, entry.store)
+end
+
+--- Whether a layout in `state` is rewritten. Only the 4.2.x default ("old");
+--- a moved value is never written. A store with no `ActionBarsY` reads "new"
+--- and is not written: LB-D24 b (2026-11-24) has RealUI core write the old
+--- default, unmarked, into an existing profile's missing value at its first
+--- 4.3.0 login, so such a store is rare on an existing account.
+local function BarGapWrites(state)
+    return state == "old"
+end
+
+--[[ editModeLayouts (layout-blueprint 11.3, LB-D18, requirement 18.4): the
+     entries the owner's answers moved, one call per system with its index
+     list (the HuD session's table under 11.3). Never system 3 indexes 1 to 3
+     and 6 to 8, never system 6 indexes 1 and 2; 4_nil (the encounter bar) did
+     not change. Built at call time: the exports live on EditModeTemplates. ]]
+local function EditModeLayoutEntries()
+    local T = RealUI.EditModeTemplates
+    return {
+        { T.SYSTEM_UNIT_FRAME, { 4, 5 } },      -- Blizzard party and raid frames
+        { T.SYSTEM_EXTRA_ABILITIES },           -- 5_nil
+        { T.SYSTEM_AURA_FRAME, { 3 } },         -- 6_3 external defensives
+        { T.SYSTEM_TALKING_HEAD },              -- 7_nil
+        { T.SYSTEM_CHAT_FRAME },                -- 8_nil
+        { T.SYSTEM_OBJECTIVE_TRACKER },         -- 12_nil
+        { T.SYSTEM_COOLDOWN_VIEWER },           -- 20_1 to 20_4
+    }
 end
 
 local items = {
@@ -152,6 +291,168 @@ local items = {
         end,
         apply = function()
             _G.RealUI_Auras.Placement.Set("hud")
+        end,
+    },
+    {
+        -- 4.3.0 (layout-blueprint 11.1, LB-D5 (1) a, LB-D16 a): an unmoved
+        -- block moved to the bars on the update by itself, so this item is a
+        -- notice. It never clears a drag and its apply changes nothing; it
+        -- reads applied where the current layout's block follows the bars and
+        -- is unavailable with the reason elsewhere (GroupLinkState). Profile
+        -- data, not an account setting: no scope line.
+        id = "groupFramesLinked",
+        round = "4.3.0",
+        label = "Raid and party frames follow the action bars",
+        desc = "RealUI's raid and party frames now sit in the space between your top and bottom action bars and move with them. Frames you placed yourself stay where you put them; this item never moves them.",
+        changed = "4.3.0",
+        available = function()
+            return GroupLinkState()
+        end,
+        isApplied = function()
+            return true -- only asked while available: the block follows the bars
+        end,
+        apply = function() end,
+    },
+    {
+        -- 4.3.0 (layout-blueprint 11.2, LB-D15 opt in, requirement 7.2): the
+        -- account default for the boss and arena column
+        -- (`db.global.layoutDefaults.boss`, read by UnitFrames:GetBossPlacement:
+        -- the profile's own value, then this, then "edge"). Clears no drag and
+        -- writes no profile. The wizard sets it on a first-time account.
+        id = "bossNearTarget",
+        round = "4.3.0",
+        installApply = "account",
+        label = "Boss and arena frames next to your target",
+        desc = "The boss and arena frames stand right of your target frame, where you are already looking, instead of at the screen edge. A profile where you chose a position on the Boss tab keeps it, and boss frames you placed by hand stay where you put them.",
+        changed = "4.3.0",
+        needsReload = true,
+        available = function()
+            local UnitFrames = RealUI:GetModule("UnitFrames", true)
+            return UnitFrames and UnitFrames.GetBossPlacement and RealUI.GetLayoutDefault and true or false
+        end,
+        isApplied = function()
+            return RealUI:GetLayoutDefault("boss") == "target"
+        end,
+        apply = function()
+            local global = RealUI.db.global
+            if type(global.layoutDefaults) ~= "table" then
+                global.layoutDefaults = {}
+            end
+            global.layoutDefaults.boss = "target"
+        end,
+    },
+    {
+        -- 4.3.0 (layout-blueprint 14.2, LB-D19): see BarGapState above. No
+        -- editModeItem: it writes layout profiles, not Edit Mode.
+        id = "barGap",
+        round = "4.3.0",
+        installApply = "account",
+        label = "The same space between the bars on both layouts",
+        desc = "The space between your top and bottom action bars is now the same on DPS/Tank and Healing, room for a full raid with 4 to spare above and below. The top bars move to the new default height on each layout where you never moved them with the Vertical slider. The Cooldown Manager rows above them move with \"Edit Mode layouts: one spot per frame on both layouts\"; apply both.",
+        changed = "4.3.0",
+        needsReload = true,
+        available = function()
+            local HP, LM = RealUI.HuDPositioning, RealUI.LayoutManager
+            if not (HP and HP.GetActionBarsYState and HP.SetActionBarsYDefault
+                    and LM and LM.GetLayoutConfiguration) then
+                return false
+            end
+            -- Available while a store holds the old default (offered) or every
+            -- store reads new (already applied); disabled with a reason when
+            -- no store holds the old default and one was moved (LB-D25 b).
+            local anyOld, anyMoved = false, false
+            for _, entry in ipairs(BarGapStores()) do
+                local state = BarGapState(entry)
+                -- Review finding 4: before HuDPositioning has calculated there
+                -- is nothing to compare, and no reason to name.
+                if state == nil then return false end
+                if BarGapWrites(state) then anyOld = true end
+                if state == "moved" then anyMoved = true end
+            end
+            if anyOld or not anyMoved then return true end
+            -- Review note 6: a Large HuD profile from before B102 holds the
+            -- doubled offset, so its untouched heights read "moved" until the
+            -- older item has removed it. Not final: that item changes it.
+            local settings = RealUI.db and RealUI.db.profile and RealUI.db.profile.settings
+            if settings and settings.hudSize == 2 and settings.b102Migrated ~= true then
+                return false, "Apply \"Action bar height at Large HuD\" first"
+            end
+            return false, "You moved your bars with the Vertical slider; your height is kept", true
+        end,
+        isApplied = function()
+            -- Applied only when every store it covers reads new.
+            local applied = true
+            for _, entry in ipairs(BarGapStores()) do
+                local state = BarGapState(entry)
+                if state == nil then return nil end
+                if state ~= "new" then applied = false end
+            end
+            return applied
+        end,
+        apply = function()
+            -- Only stores that hold the old default, which needs a stored
+            -- number, so each written store already exists: no table is created.
+            local HP = RealUI.HuDPositioning
+            for _, entry in ipairs(BarGapStores()) do
+                local state, _, _, newDefault = BarGapState(entry)
+                if BarGapWrites(state) and entry.store then
+                    HP:SetActionBarsYDefault(entry.store, newDefault)
+                end
+            end
+        end,
+    },
+    {
+        -- 4.3.0 (layout-blueprint 11.3, LB-D18, LB-D21, requirement 18.4): the
+        -- entries the owner moved reach existing RealUI layouts only through
+        -- this item (no layout is rebuilt at login). Mainline only.
+        id = "editModeLayouts",
+        round = "4.3.0",
+        installApply = "account",
+        editModeItem = true,
+        label = "Edit Mode layouts: one spot per frame on both layouts",
+        desc = "On both RealUI Edit Mode layouts, Blizzard's party and raid frames, the extra abilities box, the external defensives, the talking head, chat, the objective tracker and the Cooldown Manager's four rows move to one spot each. Your own positions of these are replaced, with their sizes: the objective tracker's size and position, and the Cooldown Manager's sizes and counts. Your other Edit Mode positions are kept. The Cooldown Manager rows are placed for the bar height of \"The same space between the bars on both layouts\"; apply both.",
+        changed = "4.3.0",
+        needsReload = true,
+        available = function()
+            if RealUI.isForever then
+                return false, "not on WoW Forever", true
+            end
+            local EMM, Templates = RealUI.EditModeManager, RealUI.EditModeTemplates
+            if not (EMM and EMM.IsSystemAtTemplate and EMM.ResetSystemsToTemplate and Templates) then
+                return false
+            end
+            for _, entry in ipairs(EditModeLayoutEntries()) do
+                if entry[1] == nil then return false end
+            end
+            -- Review finding 2: the reset writes nothing in combat.
+            if _G.InCombatLockdown() then
+                return false, "not in combat"
+            end
+            return true
+        end,
+        isApplied = function()
+            local EMM = RealUI.EditModeManager
+            for _, entry in ipairs(EditModeLayoutEntries()) do
+                local at = EMM:IsSystemAtTemplate(entry[1], entry[2])
+                if at == nil then return nil end -- the active layout is not RealUI's
+                if not at then return false end
+            end
+            return true
+        end,
+        apply = function()
+            -- One read, the seven systems on both RealUI layouts, one save
+            -- (EditModeManager:ResetSystemsToTemplate). The write scope is
+            -- closed on every path. Review finding 2: nothing written (combat,
+            -- no RealUI layout, a refused or failed save) is an error, so the
+            -- dialog prints "could not apply" and does not count the item.
+            local EMM = RealUI.EditModeManager
+            EMM:BeginUserWrite()
+            local ok, wrote = _G.pcall(EMM.ResetSystemsToTemplate, EMM, EditModeLayoutEntries())
+            EMM:EndUserWrite()
+            if not ok then _G.error(wrote, 0) end
+            if not wrote then
+                _G.error("editModeLayouts: the Edit Mode layouts were not written", 0)
+            end
         end,
     },
     {
@@ -358,6 +659,17 @@ local items = {
         label = "Chat sits clear of the Infobar",
         desc = "The chat frame moves to the bottom-left default, above the Infobar at any resolution.",
         changed = "beta 6",
+        -- layout-blueprint 11.3a (X9 owner answer b): the apply rewrites the
+        -- active Edit Mode layout's chat entry, which every character on that
+        -- layout uses, so the account line, and the HT-D9 a marker. Never
+        -- offered by an automatic showing: a full wizard run writes this entry
+        -- itself (InstallWizard Complete, the full-run gate), so after it the
+        -- item reads applied; after a run that was not full it must not offer
+        -- to put back a chat frame the player moved. `/realui newdefaults`
+        -- shows its true state.
+        scope = "account",
+        editModeItem = true,
+        autoOffer = false,
         available = function()
             return _G.ChatFrame1 ~= nil
         end,
@@ -482,6 +794,9 @@ local function IsOffered(item, auto, olderDue, roundDue)
     if not auto then
         return true
     end
+    if item.autoOffer == false then
+        return false
+    end
     if item.editModeItem and UsesPerCharacterEditMode() then
         return false
     end
@@ -524,18 +839,23 @@ end
 --- one broken item neither stops the dialog nor costs the account its round.
 --- @return ok, the function's own returns
 local function Protected(item, key)
-    local ok, a, b = _G.pcall(item[key])
+    local ok, a, b, c = _G.pcall(item[key])
     if not ok then
         _G.geterrorhandler()(a)
         return false
     end
-    return true, a, b
+    return true, a, b, c
 end
 
 -- The item's description, with the scope line under an account-scope item
 -- (requirement 10.6; the wizard's own label text, InstallUI and DisplayStage).
 local function DescText(item)
-    if item.installApply == "account" then
+    -- Review note 10: on per-character Edit Mode layouts an Edit Mode item
+    -- writes this character's own layouts, so the account line would be wrong.
+    if item.editModeItem and UsesPerCharacterEditMode() then
+        return item.desc
+    end
+    if item.installApply == "account" or item.scope == "account" then
         return item.desc .. "\n|cff808080" .. RealUI.L["Install_ScopeAccount"] .. "|r"
     end
     return item.desc
@@ -543,11 +863,23 @@ end
 
 local dialog
 
+--[[ Layout (layout-blueprint review of group 11, finding 1). The head (title
+     and intro) and the foot (the two buttons and the hint) are fixed; the item
+     rows sit in a scroll frame between them. AdjustHeight gives the scroll
+     frame the rows' full height when that fits, and caps the dialog to the
+     screen less DIALOG_MARGIN above and below otherwise; the dialog is clamped
+     to the screen, so a drag cannot push its buttons off it either. With 15
+     items the rows are taller than a 1080-unit screen. ]]
+local DIALOG_WIDTH = 420
+local DIALOG_MARGIN = 40         -- kept free above and below a capped dialog
+local SCROLLBAR_ROOM = 34        -- the template's bar sits right of the frame
+
 local function BuildDialog()
     dialog = _G.CreateFrame("Frame", "RealUINewDefaultsFrame", _G.UIParent)
-    dialog:SetSize(420, 100) -- height set after rows are laid out
+    dialog:SetSize(DIALOG_WIDTH, 100) -- height set after rows are laid out
     dialog:SetPoint("CENTER", 0, 100)
     dialog:SetFrameStrata("DIALOG")
+    dialog:SetClampedToScreen(true)
     dialog:EnableMouse(true)
     dialog:SetMovable(true)
     dialog:RegisterForDrag("LeftButton")
@@ -575,10 +907,30 @@ local function BuildDialog()
     body:SetText("These defaults changed since 3.4.0, but your saved settings kept their old values. Tick what you want and press Apply — everything else stays exactly as you have it.")
     dialog.body = body
 
+    -- The rows' scroll frame, the same template and skin as Display Setup's
+    -- card list (Core/DisplayStage.lua). Its bar hides while the rows fit.
+    local scroll = _G.CreateFrame("ScrollFrame", nil, dialog, "UIPanelScrollFrameTemplate")
+    scroll.scrollBarHideable = true
+    do
+        local Skin = _G.Aurora and _G.Aurora.Skin
+        if Skin and Skin.UIPanelScrollFrameTemplate then
+            Skin.UIPanelScrollFrameTemplate(scroll)
+        end
+    end
+    scroll:SetPoint("TOPLEFT", body, "BOTTOMLEFT", 0, -12)
+    scroll:SetPoint("RIGHT", dialog, "RIGHT", -SCROLLBAR_ROOM, 0)
+    scroll:SetHeight(100) -- AdjustHeight
+    dialog.scroll = scroll
+
+    local content = _G.CreateFrame("Frame", nil, scroll)
+    content:SetSize(DIALOG_WIDTH - 16 - SCROLLBAR_ROOM, 100)
+    scroll:SetScrollChild(content)
+    dialog.content = content
+
     dialog.rows = {}
-    local anchor = body
+    local anchor = content
     for index, item in ipairs(items) do
-        local check = _G.CreateFrame("CheckButton", nil, dialog, "UICheckButtonTemplate")
+        local check = _G.CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
         do -- B121 family: the skin exists, it was simply never called.
             local Skin = _G.Aurora and _G.Aurora.Skin
             if Skin and Skin.UICheckButtonTemplate then
@@ -589,20 +941,20 @@ local function BuildDialog()
         -- Rows 2+ anchor to the previous row's description, which is indented
         -- 28px from the checkbox column — compensate to keep the column flush.
         if index == 1 then
-            check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -12)
+            check:SetPoint("TOPLEFT", anchor, "TOPLEFT", 0, 0)
         else
             check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -28, -8)
         end
 
-        local label = dialog:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Med1")
+        local label = content:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Med1")
         label:SetPoint("LEFT", check, "RIGHT", 4, 0)
-        label:SetPoint("RIGHT", dialog, -16, 0)
+        label:SetPoint("RIGHT", content, -4, 0)
         label:SetJustifyH("LEFT")
         check.label = label
 
-        local desc = dialog:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Small")
+        local desc = content:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Small")
         desc:SetPoint("TOPLEFT", check, "BOTTOMLEFT", 28, 2)
-        desc:SetPoint("RIGHT", dialog, -16, 0)
+        desc:SetPoint("RIGHT", content, -4, 0)
         desc:SetJustifyH("LEFT")
         desc:SetTextColor(0.7, 0.7, 0.7)
         check.desc = desc
@@ -611,6 +963,7 @@ local function BuildDialog()
         dialog.rows[index] = check
         anchor = desc
     end
+    dialog.lastDesc = anchor
 
     --[[ Centred as a pair, and Aurora-skinned.
 
@@ -619,16 +972,17 @@ local function BuildDialog()
          directly would still be ~14px off, because the description column is
          inset 44px from the dialog's left edge but only 16px from its right.
 
-         So the row spans the dialog (LEFT/RIGHT) and takes its Y from the last
-         row (TOP) — the same mixed-point idiom `body`, `label` and `desc` above
-         already use — and the buttons sit either side of its centre.
+         So the row spans the dialog (LEFT/RIGHT) and takes its Y from the
+         scroll frame's bottom (TOP) — the same mixed-point idiom `body`,
+         `label` and `desc` above already use — and the buttons sit either side
+         of its centre.
 
-         The vertical chain anchor -> row -> apply -> hint has to stay intact:
-         AdjustHeight sizes the dialog by measuring from its top to hint's
-         bottom, so a break here silently collapses the dialog. ]]
+         The vertical chain scroll -> row -> apply -> hint has to stay intact:
+         AdjustHeight sizes the dialog from the head, the scroll frame and this
+         foot, so a break here leaves the buttons off the dialog. ]]
     local row = _G.CreateFrame("Frame", nil, dialog)
     row:SetHeight(24)
-    row:SetPoint("TOP", anchor, "BOTTOM", 0, -14)
+    row:SetPoint("TOP", scroll, "BOTTOM", 0, -14)
     row:SetPoint("LEFT", dialog, "LEFT")
     row:SetPoint("RIGHT", dialog, "RIGHT")
 
@@ -665,14 +1019,27 @@ local function BuildDialog()
     dialog.hint = hint
 end
 
--- Wrapped description text makes row heights variable, so the dialog height
--- is measured off the laid-out content rather than computed up front.
+-- Wrapped description text makes row heights variable, so the rows' height is
+-- measured off the laid-out content rather than computed up front. The dialog
+-- is the head (its top to the scroll frame's top), the scroll frame, and the
+-- foot: 14 gap, the 24 button row, 8 gap, the hint, 16 margin.
 local function AdjustHeight()
     if not (dialog and dialog:IsShown()) then return end
-    local top, bottom = dialog:GetTop(), dialog.hint:GetBottom()
-    if top and bottom then
-        dialog:SetHeight((top - bottom) + 16)
-    end
+    local content, scroll = dialog.content, dialog.scroll
+    local contentTop, rowsBottom = content:GetTop(), dialog.lastDesc:GetBottom()
+    local dialogTop, scrollTop = dialog:GetTop(), scroll:GetTop()
+    if not (contentTop and rowsBottom and dialogTop and scrollTop) then return end
+
+    local rowsHeight = (contentTop - rowsBottom) + 4
+    content:SetHeight(rowsHeight)
+
+    local head = dialogTop - scrollTop
+    local foot = 14 + 24 + 8 + (dialog.hint:GetStringHeight() or 10) + 16
+    local room = _G.UIParent:GetHeight() - 2 * DIALOG_MARGIN - head - foot
+    local scrollHeight = _G.math.max(60, _G.math.min(rowsHeight, room))
+    scroll:SetHeight(scrollHeight)
+    dialog:SetHeight(head + scrollHeight + foot)
+    debug("dialog rows", rowsHeight, "shown", scrollHeight, "dialog", head + scrollHeight + foot)
 end
 
 function NewDefaults:ApplySelected()
@@ -761,9 +1128,9 @@ function NewDefaults:Show(auto, olderDue, roundDue)
     for index, check in ipairs(dialog.rows) do
         local item = check.item
         local isRound = item.round == ROUND_43
-        local ok, available, reason = Protected(item, "available")
+        local ok, available, reason, final = Protected(item, "available")
         if not ok then
-            available, reason = false, "could not be read"
+            available, reason, final = false, "could not be read", false
         end
         if available then
             check:Show()
@@ -802,7 +1169,8 @@ function NewDefaults:Show(auto, olderDue, roundDue)
                 if isRound then result.roundSettled = false end
             end
         else
-            if isRound then result.roundSettled = false end
+            -- A final "no" settles the item for the round (finding 3).
+            if isRound and not final then result.roundSettled = false end
             check:Show()
             check:SetChecked(false)
             check:Disable()
@@ -816,6 +1184,7 @@ function NewDefaults:Show(auto, olderDue, roundDue)
         return result
     end
 
+    dialog.scroll:SetVerticalScroll(0)
     dialog:Show()
     _G.C_Timer.After(0, AdjustHeight)
     return result
