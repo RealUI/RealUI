@@ -115,6 +115,7 @@ local hostEntries = {}
 local applied = {
     layout = nil,
     sides = {}, -- host unit key -> the side SIDE rows were anchored to
+    rooms = {}, -- host unit key -> the room SIDE rows were capped at, or false
 }
 
 local stats = {
@@ -153,6 +154,21 @@ end
 local function Number(value, fallback)
     if _G.type(value) ~= "number" then return fallback end
     return value
+end
+
+--- The room a SIDE row has beside its host frame, from the host interface
+--- (UnitFrames:GetAuraRoom; layout-blueprint 6.3), or nil for no limit. Only
+--- boss and arena frames next to the target report one: 106 on DPS/Tank, 52
+--- on Healing, the gap to the target frame less the row's stand-off. With a
+--- room, a SIDE row wraps inside it, and a SIDE row hanging `after` another
+--- one goes under it instead of beside it, so each row has the whole room
+--- (answer b, 2026-11-24). Never stored; asked at every refresh.
+local function SideRoom(def, settings)
+    if settings.anchor ~= "SIDE" then return nil end
+    local UnitFrames = HostInterface()
+    local room = UnitFrames and UnitFrames.GetAuraRoom and UnitFrames:GetAuraRoom(def.host)
+    if _G.type(room) == "number" and room > 0 then return room end
+    return nil
 end
 
 --- The layout the rows are read for: 1 DPS/Tank, 2 Healing.
@@ -387,12 +403,22 @@ local function ResolveAnchor(def, settings)
         resolved.side = side
         resolved.point = (side == "LEFT") and "RIGHT" or "LEFT"
         resolved.hostPoint = side
-        resolved.afterPoint = side
-        resolved.afterOwnPoint = resolved.point
         resolved.x = out * gap
         resolved.y = shift
-        resolved.afterX = out * afterGap
-        resolved.afterY = 0
+        if SideRoom(def, settings) then
+            -- Room-capped (boss and arena next to the target): the row
+            -- hanging `after` goes under that row, the edges next to the
+            -- frame in line, `afterGap` below it.
+            resolved.afterPoint = "BOTTOM" .. resolved.point
+            resolved.afterOwnPoint = "TOP" .. resolved.point
+            resolved.afterX = 0
+            resolved.afterY = -afterGap
+        else
+            resolved.afterPoint = side
+            resolved.afterOwnPoint = resolved.point
+            resolved.afterX = out * afterGap
+            resolved.afterY = 0
+        end
     else
         local anchor = ANCHORS[settings.anchor] or ANCHORS.TOPLEFT
         local flowV = (growthY == "DOWN") and "TOP" or "BOTTOM"
@@ -474,15 +500,25 @@ end
 -- Configure
 ---------------------------------------------------------------------------
 
--- The wrap width: the row's own, or the host's width.
+-- The wrap width: the row's own, or the host's width, capped at `room` when
+-- the row has one (SideRoom; layout-blueprint 6.3).
 -- A wrap width taken from the host gets WRAP_SLACK; the host width itself is
 -- returned second, for NeedsRefresh.
-local function LineSize(settings, host)
+local function LineSize(settings, host, room)
+    local lineSize, hostWidth
     local maxWidth = Number(settings.maxWidth, 0)
-    if maxWidth > 0 then return maxWidth, nil end
-    local width = host and host:GetWidth()
-    if _G.type(width) == "number" and width > 0 then return width + WRAP_SLACK, width end
-    return nil, nil
+    if maxWidth > 0 then
+        lineSize = maxWidth
+    else
+        local width = host and host:GetWidth()
+        if _G.type(width) == "number" and width > 0 then
+            lineSize, hostWidth = width + WRAP_SLACK, width
+        end
+    end
+    if room then
+        lineSize = lineSize and _G.math.min(lineSize, room) or room
+    end
+    return lineSize, hostWidth
 end
 
 -- Everything that is live on a container: filters, candidates, count, sort,
@@ -525,7 +561,11 @@ local function Configure(def, settings, host, entry)
         }) and ok
     end
 
-    local lineSize, hostWidth = LineSize(settings, host)
+    local room = SideRoom(def, settings)
+    if settings.anchor == "SIDE" then
+        applied.rooms[def.host] = room or false
+    end
+    local lineSize, hostWidth = LineSize(settings, host, room)
     -- nil is "no limit" to the engine.
     ok = Call("SetFlowLayoutMaximumLineSize", container.SetFlowLayoutMaximumLineSize, container, lineSize) and ok
     entry.hostWidth = hostWidth
@@ -652,6 +692,7 @@ function Rows.RefreshAll()
 
     local ok = true
     _G.wipe(applied.sides)
+    _G.wipe(applied.rooms)
     for _, rowKey in _G.ipairs(AurasAddon.rowOrder) do
         ok = RefreshRow(rowKey) and ok
     end
@@ -671,6 +712,7 @@ function Rows.RetireAll()
     end
     applied.layout = nil
     _G.wipe(applied.sides)
+    _G.wipe(applied.rooms)
     return true
 end
 
@@ -691,9 +733,9 @@ function Rows.HasLiveRow(rowKey)
 end
 
 --- Whether the rows were last refreshed for something that has changed
--- since: the layout, the side boss and arena rows hang off, or the width of
--- a host whose row wraps at the host's width. Cheap; made for the host
--- interface's update notice.
+-- since: the layout, the side boss and arena rows hang off, the room they
+-- have (layout-blueprint 6.3), or the width of a host whose row wraps at the
+-- host's width. Cheap; made for the host interface's update notice.
 function Rows.NeedsRefresh()
     if applied.layout ~= Rows.GetLayout() then return true end
 
@@ -702,6 +744,14 @@ function Rows.NeedsRefresh()
         for hostKey, side in _G.next, applied.sides do
             local now = UnitFrames:GetAuraSide(hostKey) == "RIGHT" and "RIGHT" or "LEFT"
             if now ~= side then return true end
+        end
+        if UnitFrames.GetAuraRoom then
+            for hostKey, room in _G.next, applied.rooms do
+                local now = UnitFrames:GetAuraRoom(hostKey)
+                if (_G.type(now) == "number" and now > 0 and now or false) ~= room then
+                    return true
+                end
+            end
         end
     end
 
@@ -788,7 +838,8 @@ function Rows.GetExtent(rowKey, layoutId)
         host = hosts and hosts[1]
         if not host then return nil end
     end
-    local lineSize = LineSize(settings, host)
+    -- A SIDE row next to the target wraps inside its room (6.3), as Configure.
+    local lineSize = LineSize(settings, host, SideRoom(def, settings))
 
     local size = Whole(settings.size, 28)
     local step = Whole(settings.spacing, 2) + BORDER_PAD
