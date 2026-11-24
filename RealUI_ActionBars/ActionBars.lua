@@ -212,6 +212,9 @@ _G.SlashCmdList.REALUIABNAGA = function()
     local db = AB.dbActionBars and AB.dbActionBars.profile.actionbars[6]
     if not db then return end
     local _, written = private.SetBarEnabledAllLayouts(6, not db.enabled)
+    -- Sorted for the chat line, so it reads the same on every layout (the
+    -- list comes back with the active profile first).
+    _G.table.sort(written)
     -- B151: "Naga" is bar 6's Bartender-numbering name (see Options.lua).
     local label = (private.GetPageLayout() == "bartender") and "Naga bar" or "Bar 6"
     _G.print(("|cff30d0ffRealUI ActionBars|r: %s %s (%s)."):format(label,
