@@ -216,6 +216,8 @@ function private.SetPlacement(mode)
     end
     QueueLayoutPass()
     NotifyOptions()
+    -- Phase 5: bars 1-5 have movers in Free only (AF-D5).
+    if private.RefreshMovers then private.RefreshMovers() end
     return true
 end
 
