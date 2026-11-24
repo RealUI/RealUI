@@ -88,7 +88,17 @@ local function writePosition(key, value)
     -- silently no-opped whenever the OTHER layout had never been written to,
     -- which is exactly the case where linking matters most.
     positions[layout] = positions[layout] or {}
-    positions[layout][key] = value
+    -- layout-blueprint 14 (LB-D19, review finding 1): ActionBarsY goes through
+    -- core's one writer, which marks a value written into a store that held
+    -- none (it was moved from the 4.3.0 default) and otherwise keeps the
+    -- store's marker state.
+    local HP = RealUI.HuDPositioning
+    local barWriter = key == "ActionBarsY" and HP and HP.WriteActionBarsY and HP.BAR_Y_MARKER
+    if barWriter then
+        HP:WriteActionBarsY(positions[layout], value)
+    else
+        positions[layout][key] = value
+    end
 
     if db.global.positionsLink then
         local other = layout == 1 and 2 or 1
@@ -117,18 +127,46 @@ local function writePosition(key, value)
         local defaults = RealUI.defaultPositions
         local baseHere = defaults and defaults[layout] and defaults[layout][key]
         local baseThere = defaults and defaults[other] and defaults[other][key]
+
+        --[[ layout-blueprint 14 (LB-D19): ActionBarsY is measured against the
+             default its store's marker names (HuDPositioning.BAR_Y_MARKER): the
+             4.3.0 default when marked, the 4.2.x one otherwise. The copy takes
+             the source store's marker, so both layouts are measured the same
+             way, and it is translated through those baselines: equal when
+             marked, the two 4.2.x defaults otherwise, as 4.2.8 translated.
+             The marker is read after the write above, so a value written into
+             an empty store goes across marked. ]]
+        local barMarker = barWriter and HP.GetActionBarsYState and HP.BAR_Y_MARKER
+        local marked
+        if barMarker then
+            marked = positions[layout][barMarker] == true
+            local _, _, oldHere, newHere = HP:GetActionBarsYState(layout, positions[layout])
+            local _, _, oldThere, newThere = HP:GetActionBarsYState(other, nil)
+            if oldHere and oldThere then
+                baseHere = marked and newHere or oldHere
+                baseThere = marked and newThere or oldThere
+            end
+        end
         if baseHere and baseThere and baseHere ~= baseThere then
             otherValue = value + (baseThere - baseHere)
         end
 
         positions[other] = positions[other] or {}
-        positions[other][key] = otherValue
+        if barMarker then
+            HP:WriteActionBarsY(positions[other], otherValue, marked)
+        else
+            positions[other][key] = otherValue
+        end
 
         -- ...and into the profile that layout runs under, which is the copy it
         -- will actually read.
         local otherProfile = otherLayoutPositions(other)
         if otherProfile then
-            otherProfile[key] = otherValue
+            if barMarker then
+                HP:WriteActionBarsY(otherProfile, otherValue, marked)
+            else
+                otherProfile[key] = otherValue
+            end
         end
     end
 end
@@ -671,7 +709,7 @@ do -- Other
                                     local layout = safeLayout()
                                     local defaults = RealUI.defaultPositions
                                     local base = defaults and defaults[layout]
-                                    return (base and base.ActionBarsY) or -161.5
+                                    return (base and base.ActionBarsY) or -138.0
                                 end,
                                 set = function(info, value)
                                     local pos = safePositions()
