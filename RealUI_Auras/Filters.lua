@@ -102,6 +102,11 @@ local function TrackedSpellIDs(rowKey)
     return Tracked and Tracked.GetList()
 end
 
+--- The one row whose others half can draw plain: the row the Cooldown
+--- Manager's tracked buffs are left out of (AS-D24 a). Rows.lua builds that
+--- row's others group plain while "Grey out auras not cast by me" is off.
+Filters.SPLIT_ROW = "playerBuffs"
+
 --- Resolve a row's settings into engine arguments.
 -- @param kind      "buff" or "debuff"
 -- @param settings  the row's settings table (may be nil or partly filled)
@@ -109,16 +114,19 @@ end
 --                  Cooldown Manager's tracked buffs (task 7.2). nil: none.
 -- @return a new table:
 --   filter         filter string of the row's main aura group
---   othersFilter   filter string of the greyed "not cast by me" group, or nil
---                  when the row does not grey (greyOthers off, or the preset
---                  already picks mine or the others)
+--   othersFilter   filter string of the "not cast by me" group, or nil when
+--                  the row is one group. The row splits (`split`) when
+--                  "Grey out auras not cast by me" is on, or (AS-D24 a) when
+--                  tracked buffs are left out of it; never when the preset
+--                  already picks mine or the others.
+--   split          nil, "grey" (the others half greyed) or "tracked" (the
+--                  others half plain, split only for the tracked buffs)
 --   candidates     candidate filter table of the main group, or nil. A fresh
 --                  table on every call: the engine copies what it is given,
 --                  and a preset's own table must never pick up a row's cut-off.
---   othersCandidates  the same for the greyed "not cast by me" group, or nil:
---                  the row's own candidates without the Cooldown Manager's
---                  tracked IDs (review finding 1, the part that holds under
---                  every option). A separate fresh table.
+--   othersCandidates  the same for the "not cast by me" group, or nil: the
+--                  row's own candidates without the Cooldown Manager's
+--                  tracked IDs. A separate fresh table.
 --   sortMethod, sortDirection   engine enum values, or nil when the engine's
 --                  enums are missing
 function Filters.Resolve(kind, settings, rowKey)
@@ -126,11 +134,24 @@ function Filters.Resolve(kind, settings, rowKey)
     local base = Filters.GetBaseFilter(kind)
     local preset = Filters.presets[settings.filterPreset or "all"] or Filters.presets.all
 
+    -- The Cooldown Manager's tracked buffs, when they apply to this row: not
+    -- for a preset of other players' auras (review finding 1). nil or empty
+    -- means none apply.
+    local tracked = preset.owner ~= "others" and TrackedSpellIDs(rowKey)
+    if tracked and not _G.next(tracked) then tracked = nil end
+
     local resolved = {}
     local token = preset.token and ("|" .. preset.token) or ""
-    if settings.greyOthers and not preset.owner then
+    -- AS-D24 a: while tracked buffs are left out, the row splits into mine
+    -- (the tracked IDs left out) and the others (kept: the Cooldown Manager
+    -- shows only the player's own casts). A preset that picks a side needs
+    -- no split. With the list nil or empty, the option off, the Cooldown
+    -- Manager off or in corner placement (no list), the row stays one group,
+    -- as before.
+    if not preset.owner and (settings.greyOthers or tracked) then
         resolved.filter = base .. token .. "|PLAYER"
         resolved.othersFilter = base .. token .. "|!PLAYER"
+        resolved.split = settings.greyOthers and "grey" or "tracked"
     else
         resolved.filter = base .. token
     end
@@ -159,7 +180,7 @@ function Filters.Resolve(kind, settings, rowKey)
     -- Elsewhere the engine ignores the list for that aura.
     local hide = Filters.HiddenSpellIDs(settings)
 
-    -- The greyed half: the row's own candidates, never the tracked IDs. The
+    -- The others half: the row's own candidates, never the tracked IDs. The
     -- Cooldown Manager shows only the player's own casts, so another
     -- player's cast of a tracked spell belongs in the row (review finding 1).
     if resolved.othersFilter then
@@ -177,10 +198,9 @@ function Filters.Resolve(kind, settings, rowKey)
 
     -- The Cooldown Manager's tracked buffs (task 7.2) go into the same new
     -- map, after the hide list: one assignment of excludeSpellIDs, and the
-    -- saved hideSpells is never written. Not when the main group shows only
-    -- other players' auras (a preset that picks "others", review finding 1).
-    local tracked = preset.owner ~= "others" and TrackedSpellIDs(rowKey)
-    if tracked and _G.next(tracked) then
+    -- saved hideSpells is never written. Only on the main group, which then
+    -- holds the player's own buffs (the split above, or a "mine" preset).
+    if tracked then
         hide = hide or {}
         for spellID in _G.next, tracked do
             hide[spellID] = true
