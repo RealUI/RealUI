@@ -124,20 +124,9 @@ UnitFrames.player = {
         dialog.RaidTargetIndicator:SetSize(20, 20)
         dialog.RaidTargetIndicator:SetPoint("BOTTOMLEFT", dialog, "TOPRIGHT", 10, 4)
 
-        --[[ Private Auras ]]--
-        local PrivateAuras = _G.CreateFrame("Frame", nil, dialog)
-        PrivateAuras:SetPoint("TOPLEFT", dialog, "BOTTOMLEFT", 10, -30)
-        PrivateAuras:SetSize(dialog:GetWidth(), 24)
-        PrivateAuras.size = 22
-        PrivateAuras.spacing = 2
-        PrivateAuras.initialAnchor = "BOTTOMLEFT"
-        PrivateAuras.growthX = "RIGHT"
-        PrivateAuras.growthY = "DOWN"
-        PrivateAuras.num = 6
-        dialog._privateAurasFrame = PrivateAuras
-        if db.misc.showPrivateAuras then
-            dialog.PrivateAuras = PrivateAuras
-        end
+        -- The player's private aura anchors are RealUI_Auras' (spec
+        -- aura-setup-review, task 6.1, AS-D12 a: RealUI_Auras/Private.lua);
+        -- the oUF PrivateAuras element is no longer used here.
 
         --[[ Class Resource ]]--
         RealUI:GetModule("ClassResource"):Setup(dialog, "player")
