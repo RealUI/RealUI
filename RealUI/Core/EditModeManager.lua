@@ -32,6 +32,22 @@ local state = {
     layoutsWritten = false,
 }
 
+--- The display preset every template build uses (layout-blueprint review
+--- findings 16 and step 22's 8): the account's chosen preset first, the one
+--- `/realui editmode reset` builds with (Core.lua); else the session's preset;
+--- else "standard". Account first because the session state can be set to
+--- "standard" by a build that had no preset to hand (a missing layout at
+--- login, the per-character toggle), which would then drop the account's
+--- chat and tracker deltas from every later check and reset.
+local function TemplatePresetId()
+    local display = RealUI.db and RealUI.db.global and RealUI.db.global.display
+    local presetId = display and display.presetId
+    if type(presetId) == "string" and presetId ~= "" then
+        return presetId
+    end
+    return state.currentDisplayPreset or "standard"
+end
+
 ---------------------------------------------------------------------------
 -- Constants
 ---------------------------------------------------------------------------
@@ -670,7 +686,7 @@ function EditModeManager:ActivateLayout(role)
     if not idx then
         -- Layout doesn't exist yet — create both, then find again
         debug("Layout not found, calling EnsureLayouts first")
-        local ensureOk = self:EnsureLayouts(state.currentDisplayPreset or "standard")
+        local ensureOk = self:EnsureLayouts(TemplatePresetId())
         if not ensureOk then return false end
 
         local retryOk, retryData = pcall(C_EditMode.GetLayouts)
@@ -770,8 +786,7 @@ function EditModeManager:SetPerCharacter(enabled)
 
     if enabled then
         local role = state.currentRole or "dpstank"
-        local presetId = state.currentDisplayPreset or "standard"
-        self:ApplyLayout(role, presetId)
+        self:ApplyLayout(role, TemplatePresetId())
     else
         -- RemovePerCharacterLayouts is a raw writer, and ActivateLayout can
         -- fall back to EnsureLayouts; both need the scope.
@@ -1321,25 +1336,6 @@ local function AnchorsMatch(a, b)
         and type(a.offsetY) == "number" and math.abs(a.offsetY - (b.offsetY or 0)) < 1
 end
 
---- The display preset the per-system check and reset build the template for
---- (layout-blueprint review finding 16). The session's preset once
---- EnsureLayouts has run; before that (a normal login never runs it) the
---- account's chosen preset, the one `/realui editmode reset` builds with
---- (Core.lua); "standard" when none is chosen. Without the fallback, a
---- `laptop`, `highres`, `4k_theater` or `ultrawide` account had its chat and
---- tracker entries checked and written without that preset's deltas.
-local function TemplatePresetId()
-    if state.currentDisplayPreset then
-        return state.currentDisplayPreset
-    end
-    local display = RealUI.db and RealUI.db.global and RealUI.db.global.display
-    local presetId = display and display.presetId
-    if type(presetId) == "string" and presetId ~= "" then
-        return presetId
-    end
-    return "standard"
-end
-
 --- Whether the active RealUI layout places every index of `system` where the
 -- template does. Anchors only; settings are the user's to tune.
 -- @param system number  EditMode system enum value
@@ -1504,8 +1500,7 @@ end
 -- the user explicitly asks to reset.
 -- @param displayPresetId string|nil  Display preset (defaults to current)
 function EditModeManager:ResetLayout(displayPresetId)
-    local presetId = displayPresetId or state.currentDisplayPreset or "standard"
-    self:EnsureLayouts(presetId, true)
+    self:EnsureLayouts(displayPresetId or TemplatePresetId(), true)
 end
 
 ---------------------------------------------------------------------------
