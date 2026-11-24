@@ -52,10 +52,25 @@ local BORDER_PAD = 2
 -- from an older build is not taken back into use.
 local LOOK_VERSION = 1
 
--- The temporary weapon enchants a row with `enchants` shows after its auras
--- (task 5.3; spike 1.3 passed on retail and Forever). The engine draws them
--- apart from the aura groups, so they come on top of the row's `count`.
+-- The temporary weapon enchants a row with `enchants` shows (task 5.3; spike
+-- 1.3 passed on retail and Forever). The engine draws them apart from the aura
+-- groups, so they come on top of the row's `count`. They are placed after the
+-- auras (AfterAuraGroups, set in Configure): the engine's default is before
+-- them; the HuD's 4.2.8 player row showed no enchants at all, so there was no
+-- place to keep, and after the buffs is the place the review asked for when
+-- none could be told (step 11, review finding 5).
 local ENCHANT_SLOTS = { "MainHand", "OffHand" }
+
+-- Slack on a wrap width taken from the host (review finding 3). Seven 28px
+-- icons at a step of 32 are exactly 220 wide, the DPS/Tank player frame's
+-- width, and the engine wraps when a line would be WIDER than the limit
+-- (AnchorUtil.lua:713-718); a GetWidth() a hair under 220 would wrap the
+-- seventh. With 0.5 more, a line of n icons fits whenever the host is less
+-- than half a unit short of it, which is the rounding case and nothing else:
+-- the next icon needs a whole step more (12 at the smallest size and
+-- spacing the options allow, 10 + 0 + the 2 border units), so it never fits
+-- because of the slack.
+local WRAP_SLACK = 0.5
 
 -- Task 5.3 and AS-D10 a: the player's rows stay fully visible while the HuD
 -- is faded out of combat. Today's HuD rows did not fade with the frame (task
@@ -354,6 +369,9 @@ local function ResolveAnchor(def, settings)
     local growthX = settings.growthX == "LEFT" and "LEFT" or "RIGHT"
     local growthY = settings.growthY == "DOWN" and "DOWN" or "UP"
     local gap = Number(settings.gap, 0)
+    -- The distance from the row this one hangs on (`after`); `gap` stays the
+    -- distance from the host (review finding 4).
+    local afterGap = Number(settings.afterGap, gap)
     local shift = Number(settings.shift, 0)
 
     local resolved = {}
@@ -373,7 +391,7 @@ local function ResolveAnchor(def, settings)
         resolved.afterOwnPoint = resolved.point
         resolved.x = out * gap
         resolved.y = shift
-        resolved.afterX = out * gap
+        resolved.afterX = out * afterGap
         resolved.afterY = 0
     else
         local anchor = ANCHORS[settings.anchor] or ANCHORS.TOPLEFT
@@ -393,13 +411,13 @@ local function ResolveAnchor(def, settings)
             resolved.afterPoint = ((anchor.outY > 0) and "TOP" or "BOTTOM") .. flowH
             resolved.afterOwnPoint = ((anchor.outY > 0) and "BOTTOM" or "TOP") .. flowH
             resolved.afterX = 0
-            resolved.afterY = anchor.outY * gap
+            resolved.afterY = anchor.outY * afterGap
         else
             resolved.x = anchor.outX * gap
             resolved.y = shift
             resolved.afterPoint = flowV .. ((anchor.outX < 0) and "LEFT" or "RIGHT")
             resolved.afterOwnPoint = flowV .. ((anchor.outX < 0) and "RIGHT" or "LEFT")
-            resolved.afterX = anchor.outX * gap
+            resolved.afterX = anchor.outX * afterGap
             resolved.afterY = 0
         end
     end
@@ -457,11 +475,13 @@ end
 ---------------------------------------------------------------------------
 
 -- The wrap width: the row's own, or the host's width.
+-- A wrap width taken from the host gets WRAP_SLACK; the host width itself is
+-- returned second, for NeedsRefresh.
 local function LineSize(settings, host)
     local maxWidth = Number(settings.maxWidth, 0)
     if maxWidth > 0 then return maxWidth, nil end
     local width = host and host:GetWidth()
-    if _G.type(width) == "number" and width > 0 then return width, width end
+    if _G.type(width) == "number" and width > 0 then return width + WRAP_SLACK, width end
     return nil, nil
 end
 
@@ -497,7 +517,12 @@ local function Configure(def, settings, host, entry)
         GROUP_OTHERS, resolved.othersFilter ~= nil) and ok
 
     if def.enchants then
-        ok = Call("SetItemEnchantmentLayout", container.SetItemEnchantmentLayout, container, layout) and ok
+        local placements = _G.CustomAuraContainerItemEnchantmentPlacement
+        ok = Call("SetItemEnchantmentLayout", container.SetItemEnchantmentLayout, container, {
+            elementSpacing = step,
+            lineSpacing = step,
+            placement = placements and placements.AfterAuraGroups,
+        }) and ok
     end
 
     local lineSize, hostWidth = LineSize(settings, host)
