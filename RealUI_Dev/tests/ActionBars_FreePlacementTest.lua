@@ -12,8 +12,9 @@
 -- the bottom bars (LB-D19: a 4.2.x Healing store raises them by 0); the
 -- movers' data rules (phase 5: which bars get a mover in each mode, the drop
 -- arithmetic round-trips every placed bar's saved offsets, and the pixel snap
--- moves a corner by less than one physical pixel). It shows no mover and
--- drags nothing.
+-- moves a corner by less than one physical pixel; a drop is written only on
+-- the profile and record it started on; the X/Y sliders reach the screen).
+-- It shows no mover and drags nothing.
 --
 -- Not covered here (CHECKPOINT C's manual part): the copy action and the
 -- all-layouts bar switch, which write ANOTHER profile's saved variables.
@@ -358,6 +359,53 @@ local function RunChecks(AB, fail)
                     fail("mover pixel snap, %s: moved the corner by more than one pixel", _G.tostring(t.key))
                 end
             end
+        end
+    end
+
+    -- The drop guard (review finding 1): a drop is written only on the
+    -- profile and record table the drag started on. Made-up state, no drag.
+    if AB.WouldDropWrite and AB.GetMoverRecord then
+        local current = AB.db:GetCurrentProfile()
+        for _, key in _G.ipairs({ 2, 6, "stance", "pet" }) do
+            local record = AB:GetMoverRecord(key)
+            if not AB:WouldDropWrite(key, current, record) then
+                fail("drop guard, %s: refused a drop on the profile and record it started on", _G.tostring(key))
+            end
+            if AB:WouldDropWrite(key, current .. " (another profile)", record) then
+                fail("drop guard, %s: would write after the bars profile changed", _G.tostring(key))
+            end
+            if AB:WouldDropWrite(key, current, {}) then
+                fail("drop guard, %s: would write after the record table was replaced", _G.tostring(key))
+            end
+        end
+    else
+        _G.print("|cffffcc00[SKIP]|r drop guard: RealUI_ActionBars without the guard accessors")
+    end
+
+    -- The X/Y slider limits (review finding 5): at least 2000, at least the
+    -- screen's larger side over the smallest bar scale, and every saved
+    -- offset of a placed frame inside them.
+    local limitWant = _G.math.max(2000, _G.math.ceil(_G.math.max(_G.UIParent:GetWidth(),
+        _G.UIParent:GetHeight()) / 0.5))
+    local sliders = {
+        bar4 = options.args.bar4 and options.args.bar4.args.position.args,
+        stance = options.args.stance and options.args.stance.args.position.args,
+        pet = options.args.pet and options.args.pet.args.position.args,
+    }
+    for name, args in _G.pairs(sliders) do
+        for _, axis in _G.ipairs({ "x", "y" }) do
+            local slider = args[axis]
+            if not (slider.max >= limitWant and slider.min == -slider.max) then
+                fail("%s %s slider: %s..%s, expected at least -%d..%d", name, axis,
+                    _G.tostring(slider.min), _G.tostring(slider.max), limitWant, limitWant)
+            end
+        end
+    end
+    local limit = sliders.bar4 and sliders.bar4.x.max or limitWant
+    for _, t in _G.ipairs(AB:GetMoverTargets()) do
+        if _G.type(t.x) == "number" and _G.type(t.y) == "number"
+            and (_G.math.abs(t.x) > limit or _G.math.abs(t.y) > limit) then
+            fail("%s: saved offset %.1f,%.1f is outside the X/Y sliders (±%d)", _G.tostring(t.key), t.x, t.y, limit)
         end
     end
 end
