@@ -293,6 +293,10 @@ function barMixin:ApplyConfig()
         _G.UnregisterStateDriver(self, "vis")
         self:Hide()
     end
+    -- B239 phase 5: a bar switched on or off gains or loses its mover. The
+    -- movers are insecure frames anchored to the bars; nothing here touches
+    -- a bar.
+    if private.RefreshMovers then private.RefreshMovers() end
 end
 
 -- LAB abbreviates hotkey text only through LibKeyBound, which failed our
