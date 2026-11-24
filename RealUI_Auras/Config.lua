@@ -138,6 +138,39 @@ local function Setter(rowKey, key)
     end
 end
 
+-- A spell's name for the hide list, or nil when the client knows no such
+-- spell. C_Spell.GetSpellName exists on retail and Forever; without it every
+-- number is taken as it is.
+local function SpellName(spellID)
+    local api = _G.C_Spell
+    if not (api and api.GetSpellName) then return ("Spell %d"):format(spellID) end
+    local ok, name = _G.pcall(api.GetSpellName, spellID)
+    if ok and _G.type(name) == "string" and name ~= "" then return name end
+end
+
+-- Write the row's hide list and ask for the refresh: the one writer, as
+-- Setter (task 6.2).
+local function SetHidden(rowKey, spellID, hidden)
+    local settings = AurasAddon.Rows.GetSettings(rowKey)
+    if not settings then return end
+    settings.hideSpells = settings.hideSpells or {}
+    settings.hideSpells[spellID] = hidden or nil
+    if not AurasAddon:RequestRefresh(rowKey) then
+        _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
+    end
+    NotifyChange()
+end
+
+-- The row's hidden spells as select values: ID -> "Name (ID)".
+local function HiddenValues(rowKey)
+    local out = {}
+    local list = AurasAddon.Filters.HiddenSpellIDs(Settings(rowKey))
+    for spellID in next, list or {} do
+        out[spellID] = ("%s (%d)"):format(SpellName(spellID) or "unknown spell", spellID)
+    end
+    return out
+end
+
 -- Why a row's controls are greyed out, or nil.
 local function RowBlocked(rowKey)
     if not AurasAddon:IsActive() then
@@ -198,6 +231,26 @@ function BuildUnitOptions(tab, order)
             fontSize = "medium",
             order = 2,
             hidden = function() return RowBlocked("playerDebuffs") == nil end,
+        }
+        -- Task 6.1 (AS-D12 a): moved from the HuD's unit frame options.
+        args.privateAuras = {
+            name = "Private auras",
+            desc = "Show the auras Blizzard keeps private (boss mechanics) in a row of six"
+                .. " below the player frame. Blizzard draws them; RealUI only places them."
+                .. " In both placements. Applies to all characters, at once; in combat, when"
+                .. " combat ends.",
+            type = "toggle",
+            width = "full",
+            order = 3,
+            disabled = function() return not AurasAddon:IsActive() end,
+            get = function() return AurasAddon.Private.IsEnabled() end,
+            set = function(_, value)
+                AurasAddon.db.profile.privateAuras = value and true or false
+                if not AurasAddon:RequestRefresh() then
+                    _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
+                end
+                NotifyChange()
+            end,
         }
     end
     for index, rowKey in ipairs(tab.rows) do
@@ -402,6 +455,62 @@ function BuildRowOptions(rowKey, order)
                 end,
                 get = Getter(rowKey, "greyOthers"),
                 set = Setter(rowKey, "greyOthers"),
+            },
+            -- Task 6.2 (AS-D16 a): one "Hide these spells" list per row.
+            hideAdd = {
+                name = "Hide a spell",
+                -- Review finding 4: the engine never matches a buff on an
+                -- enemy creature or boss by spell ID, so on the boss buff row
+                -- the list does nothing; the text says so first.
+                desc = (rowKey == "bossBuffs"
+                        and "On boss frames this list does nothing: Blizzard does not let an addon"
+                            .. " pick out a buff on an enemy creature or boss. "
+                        or "")
+                    .. "Type a spell ID and press Enter (or paste a spell link): that "
+                    .. (isDebuff and "debuff" or "buff") .. " no longer shows in this row."
+                    .. " Other rows are not affected. Blizzard lets an addon hide a spell only"
+                    .. " where it may identify it: your buffs and those of friendly players,"
+                    .. " debuffs on enemies, and a few spells it marks as never secret"
+                    .. " (Exhaustion, Sated). Not a buff on an enemy creature or boss, and"
+                    .. " not most of your own debuffs: there the spell still shows.",
+                type = "input",
+                order = 30,
+                disabled = Off,
+                get = function() return "" end,
+                set = function(_, text)
+                    local spellID, reason = AurasAddon.Filters.ParseSpellID(text)
+                    if spellID and not SpellName(spellID) then
+                        spellID, reason = nil, ("there is no spell with the ID %d"):format(spellID)
+                    end
+                    if not spellID then
+                        _G.print("|cff30d0ffRealUI Auras|r: " .. reason .. ".")
+                        return
+                    end
+                    SetHidden(rowKey, spellID, true)
+                end,
+            },
+            hideRemove = {
+                name = "Show again",
+                desc = "Pick a hidden spell to show it in this row again.",
+                type = "select",
+                order = 31,
+                values = function() return HiddenValues(rowKey) end,
+                disabled = function() return Off() or next(HiddenValues(rowKey)) == nil end,
+                get = function() return nil end,
+                set = function(_, spellID) SetHidden(rowKey, spellID, false) end,
+            },
+            hideList = {
+                name = function()
+                    local values = HiddenValues(rowKey)
+                    local names = {}
+                    for _, label in next, values do names[#names + 1] = label end
+                    table.sort(names)
+                    if #names == 0 then return "Hidden spells: none." end
+                    return "Hidden spells: " .. table.concat(names, ", ") .. "."
+                end,
+                type = "description",
+                width = "full",
+                order = 32,
             },
         },
     }
