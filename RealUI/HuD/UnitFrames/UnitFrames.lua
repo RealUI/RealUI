@@ -314,21 +314,8 @@ function UnitFrames:RefreshUnits(event) --luacheck: ignore 561
                 end
             end
 
-            -- Toggle Private Auras
-            if frame._privateAurasFrame then
-                if db.misc.showPrivateAuras then
-                    if not frame.PrivateAuras then
-                        frame.PrivateAuras = frame._privateAurasFrame
-                        -- oUF 14: EnableElement defaults to the frame's __unit
-                        frame:EnableElement("PrivateAuras")
-                    end
-                else
-                    if frame.PrivateAuras then
-                        frame:DisableElement("PrivateAuras")
-                        frame.PrivateAuras = nil
-                    end
-                end
-            end
+            -- Private auras: RealUI_Auras' anchor row since 4.3.0
+            -- (aura-setup-review 6.1, AS-D12 a), not an oUF element here.
 
             -- Toggle Health Prediction sub-widgets
             if frame.Health then
@@ -873,7 +860,10 @@ function UnitFrames:OnInitialize()
                 statusTextOutline = "outline",
                 alwaysDisplayFullHealth = true,
                 showPrediction = true,
-                showPrivateAuras = true,
+                -- showPrivateAuras: moved to RealUI_Auras in 4.3.0
+                -- (aura-setup-review 6.1). No default here any more, so a
+                -- saved `false` stays in the profile, unread except by
+                -- RealUI_Auras' one-time carry (Migration.lua).
                 alternativeBarStyle = false,
                 textColors = {
                     health = nil,
