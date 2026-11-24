@@ -90,9 +90,23 @@ function Filters.GetBaseFilter(kind)
     return BASE_FILTER[kind] or BASE_FILTER.buff
 end
 
+--- The spell IDs the Cooldown Manager tracks, for the row that leaves them
+--- out (task 7.2, AS-D7 a): `playerBuffs` only, while "Leave out buffs the
+--- Cooldown Manager shows" is on. nil otherwise, and whenever Tracked.lua
+--- has no list (Cooldown Manager off, unreadable, or never built).
+local function TrackedSpellIDs(rowKey)
+    if rowKey ~= "playerBuffs" then return nil end
+    local db = AurasAddon.db
+    if db and db.profile.hideTracked == false then return nil end
+    local Tracked = AurasAddon.Tracked
+    return Tracked and Tracked.GetList()
+end
+
 --- Resolve a row's settings into engine arguments.
 -- @param kind      "buff" or "debuff"
 -- @param settings  the row's settings table (may be nil or partly filled)
+-- @param rowKey    the row's key; `playerBuffs` also leaves out the
+--                  Cooldown Manager's tracked buffs (task 7.2). nil: none.
 -- @return a new table:
 --   filter         filter string of the row's main aura group
 --   othersFilter   filter string of the greyed "not cast by me" group, or nil
@@ -103,7 +117,7 @@ end
 --                  own table must never pick up a row's cut-off.
 --   sortMethod, sortDirection   engine enum values, or nil when the engine's
 --                  enums are missing
-function Filters.Resolve(kind, settings)
+function Filters.Resolve(kind, settings, rowKey)
     settings = settings or {}
     local base = Filters.GetBaseFilter(kind)
     local preset = Filters.presets[settings.filterPreset or "all"] or Filters.presets.all
@@ -140,6 +154,16 @@ function Filters.Resolve(kind, settings)
     -- enemies; and any spell Blizzard marks never secret (Exhaustion, Sated).
     -- Elsewhere the engine ignores the list for that aura.
     local hide = Filters.HiddenSpellIDs(settings)
+    -- The Cooldown Manager's tracked buffs (task 7.2) go into the same new
+    -- map, after the hide list: one assignment of excludeSpellIDs, and the
+    -- saved hideSpells is never written.
+    local tracked = TrackedSpellIDs(rowKey)
+    if tracked and _G.next(tracked) then
+        hide = hide or {}
+        for spellID in _G.next, tracked do
+            hide[spellID] = true
+        end
+    end
     if hide then
         candidates = candidates or {}
         candidates.excludeSpellIDs = hide
