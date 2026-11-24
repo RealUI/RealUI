@@ -76,6 +76,9 @@ AurasAddon.rowDefs = {
 --   maxDuration   seconds; hides longer and permanent auras; 0 is off
 --   greyOthers    "Grey out auras not cast by me": mine first, then the
 --                 others desaturated (AS-D5 a)
+--   hideSpells    "Hide these spells" (task 6.2, AS-D16 a): spell ID -> true,
+--                 handed to the engine as the row's `excludeSpellIDs`
+--                 (Filters.Resolve). Empty by default.
 local function Row(overrides)
     local row = {
         enabled = false,
@@ -95,6 +98,7 @@ local function Row(overrides)
         sortReverse = false,
         maxDuration = 0,
         greyOthers = false,
+        hideSpells = {},
     }
     for key, value in _G.next, overrides do
         row[key] = value
@@ -167,6 +171,9 @@ AurasAddon.defaults = {
         cooldownViewer = {
             buffIconCountdown = false,
         },
+        -- The player's private aura anchor row (Private.lua, task 6.1): on.
+        -- One value for every character, like `placement`.
+        privateAuras = true,
         layouts = {
             [1] = { rows = RowDefaults(1) },
             [2] = { rows = RowDefaults(2) },
