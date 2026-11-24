@@ -172,10 +172,11 @@ function BuildUnitOptions(tab, order)
         args.placement = {
             name = "Your buffs and debuffs",
             desc = "Above the player frame: RealUI draws your debuffs and buffs above the player"
-                .. " frame, and Blizzard's buff and debuff frames at the top right are made"
-                .. " invisible (their icons still show a tooltip and take a right-click there)."
-                .. " Blizzard's frames: they show your auras at the top right and the two rows"
-                .. " below are not drawn. Applies to all characters, at once.",
+                .. " frame, and Blizzard's frame for each kind at the top right is made invisible"
+                .. " while its row below is on (its icons still show a tooltip and take a"
+                .. " right-click there). Blizzard's frames: they show your auras at the top right"
+                .. " and the two rows below are not drawn. Applies to all characters, at once;"
+                .. " in combat, when combat ends.",
             type = "select",
             values = {
                 hud = "Above the player frame",
@@ -293,6 +294,13 @@ function BuildRowOptions(rowKey, order)
             },
             gap = {
                 name = "Distance from the frame",
+                desc = function()
+                    -- A row that stacks on another row of its frame (`after`).
+                    if Settings(rowKey).after then
+                        return "Used while this row is not stacked on the other row of this frame:"
+                            .. " when that row is off or has another anchor."
+                    end
+                end,
                 type = "range",
                 min = 0, max = 100, step = 1,
                 order = 11,
