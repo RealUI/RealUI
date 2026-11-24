@@ -8,7 +8,8 @@
 -- field fall back to the engine's; the first options edit completes a
 -- partial record; reset (one bar, all bars, refused ids); the Scale
 -- conversion (bars 1-5 in Free, bar 6 once placed by hand, none in the HuD
--- layout); AB:GetLayoutBand()'s info in both modes.
+-- layout); AB:GetLayoutBand()'s info in both modes; the Vertical baseline of
+-- the bottom bars (LB-D19: a 4.2.x Healing store raises them by 0).
 --
 -- Not covered here (CHECKPOINT C's manual part): the copy action and the
 -- all-layouts bar switch, which write ANOTHER profile's saved variables.
@@ -261,6 +262,39 @@ local function RunChecks(AB, fail)
     naga(nil, nagaNew)
     if not (Near(bars[6].position.x, 300 * nagaScale / nagaNew) and Near(bars[6].position.y, 120 * nagaScale / nagaNew)) then
         fail("bar 6 placed by hand: scale gave x,y %s,%s", _G.tostring(bars[6].position.x), _G.tostring(bars[6].position.y))
+    end
+
+    -- 7. LB-D19: the Vertical baseline the bottom bars are measured against
+    --    (Integration.lua GetVerticalBaseline -> RealUI core). Data only, on
+    --    made-up stores; no profile is read or written. Raise = max(0,
+    --    stored - baseline).
+    local HP = _G.RealUI and _G.RealUI.HuDPositioning
+    local oldHeal, newHeal
+    if HP and HP.GetActionBarsYState then
+        -- Not `HP and HP:Get...()`: an `and` keeps only the first return.
+        local _
+        _, _, oldHeal, newHeal = HP:GetActionBarsYState(2, nil)
+    end
+    if not (oldHeal and newHeal) then
+        _G.print("|cffffcc00[SKIP]|r vertical baseline: RealUI core has no GetActionBarsYState, or it is not calculated yet")
+    else
+        local function Raise(store)
+            local _, baseline = HP:GetActionBarsYState(2, store)
+            return _G.math.max(0, (store.ActionBarsY or newHeal) - baseline)
+        end
+        local marker = HP.BAR_Y_MARKER or "barGapDefault"
+        local cases = {
+            { "4.2.x Healing, untouched", { ActionBarsY = oldHeal }, 0 },
+            { "4.2.x Healing, moved +20.5", { ActionBarsY = oldHeal + 20.5 }, 20.5 },
+            { "4.3.0 Healing, no value", {}, 0 },
+            { "4.3.0 Healing, marked", { ActionBarsY = newHeal, [marker] = true }, 0 },
+        }
+        for _, case in _G.ipairs(cases) do
+            local got = Raise(case[2])
+            if not Near(got, case[3]) then
+                fail("vertical baseline, %s: bottom raise %.2f, expected %.2f", case[1], got, case[3])
+            end
+        end
     end
 
     -- HuD layout: bars 1-5 are the engine's, nothing converts.
