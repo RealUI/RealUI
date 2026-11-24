@@ -252,6 +252,30 @@ function BuildUnitOptions(tab, order)
                 NotifyChange()
             end,
         }
+        -- Task 7.2 (AS-D7 a): the buff row skips what the Cooldown Manager shows.
+        args.hideTracked = {
+            name = "Leave out buffs the Cooldown Manager shows",
+            desc = "Your buff row above the player frame skips the buffs your Cooldown Manager"
+                .. " tracks (its Tracked Buffs and Tracked Bars), so each shows in one place."
+                .. " The list follows your spec and what you choose in the Cooldown Manager's"
+                .. " settings, once that window is closed, and is updated out of combat."
+                .. " It does nothing while the Cooldown Manager is off, in corner placement"
+                .. " (Blizzard's frames show every buff), or when RealUI cannot read your"
+                .. " Cooldown Manager layout. If you hid the buff viewers in Edit Mode, turn"
+                .. " this off. Applies to all characters.",
+            type = "toggle",
+            width = "full",
+            order = 4,
+            disabled = function() return not AurasAddon:IsActive() end,
+            get = function() return AurasAddon.db.profile.hideTracked ~= false end,
+            set = function(_, value)
+                AurasAddon.db.profile.hideTracked = value and true or false
+                if not AurasAddon:RequestRefresh("playerBuffs") then
+                    _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
+                end
+                NotifyChange()
+            end,
+        }
     end
     for index, rowKey in ipairs(tab.rows) do
         args[rowKey] = BuildRowOptions(rowKey, 10 * index)
