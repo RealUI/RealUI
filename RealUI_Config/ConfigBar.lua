@@ -1766,8 +1766,35 @@ do -- UnitFrames
     for groupSlug, group in next, groups do
         if groupSlug == "boss" or groupSlug == "arena" then
             local args = groupSlug == "boss" and group.args or group.args.options.args
+            -- layout-blueprint 6.5: one setting for both kinds (LB-D8 a), shown
+            -- on both tabs. Applied at once, as LB-D22 decided for the raid
+            -- controls; in combat when combat ends, with one chat line. The
+            -- choice is UnitFrames:SetBossPlacement's, in one place.
+            local function NearTargetChosen()
+                return UnitFrames:GetBossPlacement() == "target"
+            end
+            args.placement = {
+                name = L["UnitFrames_BossPlacement"],
+                desc = L["UnitFrames_BossPlacementDesc"],
+                type = "select",
+                width = "full",
+                order = 1,
+                values = {
+                    target = L["UnitFrames_BossPlacementTarget"],
+                    edge = L["UnitFrames_BossPlacementEdge"],
+                },
+                sorting = { "target", "edge" },
+                get = function() return UnitFrames:GetBossPlacement() end,
+                set = function(_, value)
+                    if UnitFrames:SetBossPlacement(value) and _G.InCombatLockdown() then
+                        _G.print(L["UnitFrames_BossPlacementCombat"])
+                    end
+                end,
+            }
             args.horizontal = {
                 name = L["HuD_Horizontal"],
+                desc = L["UnitFrames_BossPlacementEdgeOnly"],
+                disabled = NearTargetChosen,
                 type = "range",
                 width = "full",
                 min = -round(uiWidth * 0.85),
@@ -1789,6 +1816,8 @@ do -- UnitFrames
             }
             args.vertical = {
                 name = L["HuD_Vertical"],
+                desc = L["UnitFrames_BossPlacementEdgeOnly"],
+                disabled = NearTargetChosen,
                 type = "range",
                 width = "full",
                 min = -round(uiHeight * 0.4),
