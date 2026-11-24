@@ -41,8 +41,9 @@ local LAYOUT_NAMES = {
 }
 
 -- EditMode system enum value for ObjectiveTracker. Mirrors the local
--- constant in EditModeTemplates.lua, which is not exported. Any file that
--- needs this value must declare its own local copy (see also Container.lua).
+-- constant in EditModeTemplates.lua (exported there since 4.3.0 as
+-- Templates.SYSTEM_OBJECTIVE_TRACKER, with the other systems the new-defaults
+-- items write; see also Container.lua, which keeps its own copy).
 local SYSTEM_OBJECTIVE_TRACKER = 12
 
 -- B126: same deal for the ChatFrame system, plus its left inset. CHAT_X must
@@ -1282,10 +1283,32 @@ end
 -- Per-system template reset (B150)
 ---------------------------------------------------------------------------
 
-local function TemplateEntries(layout, system)
+--[[ The index list (the one shared change for layout-blueprint 7.2,
+     hud-tooltip 5.1 and the earlier aura-setup-review part, 2026-11-24).
+
+     IsSystemAtTemplate, ResetSystemToTemplate and IsSystemAtAnchor take an
+     optional `indexes` list after the system: the systemIndex values to look
+     at, e.g. `{ 3 }` for system 6, so an item that owns the external
+     defensives never reads or writes the buff and debuff frames (6_1, 6_2).
+     Without a list every index of the system is used, exactly as before
+     (the `encounterEvents` item). A system with no index (chat, tracker,
+     talking head, ...) takes no list: nil and 0 are the same there
+     (FindSystemInfo), so `{ 0 }` would also do. ]]
+local function IndexWanted(indexes, systemIndex)
+    if not indexes then return true end
+    local have = systemIndex or 0
+    for i = 1, #indexes do
+        if (indexes[i] or 0) == have then
+            return true
+        end
+    end
+    return false
+end
+
+local function TemplateEntries(layout, system, indexes)
     local entries = {}
     for _, entry in ipairs(layout.systems) do
-        if entry.system == system then
+        if entry.system == system and IndexWanted(indexes, entry.systemIndex) then
             entries[#entries + 1] = entry
         end
     end
@@ -1301,8 +1324,9 @@ end
 --- Whether the active RealUI layout places every index of `system` where the
 -- template does. Anchors only; settings are the user's to tune.
 -- @param system number  EditMode system enum value
+-- @param indexes table|nil  systemIndex values to check; nil checks every index
 -- @return boolean|nil  nil when the active layout is not RealUI's or unreadable
-function EditModeManager:IsSystemAtTemplate(system)
+function EditModeManager:IsSystemAtTemplate(system, indexes)
     local ok, data = pcall(C_EditMode.GetLayouts)
     if not ok or not data then return nil end
 
@@ -1314,13 +1338,42 @@ function EditModeManager:IsSystemAtTemplate(system)
     local built = self:BuildLayout(role, state.currentDisplayPreset or "standard")
     if not built then return nil end
 
-    for _, entry in ipairs(TemplateEntries(built, system)) do
+    for _, entry in ipairs(TemplateEntries(built, system, indexes)) do
         local sysInfo = self:FindSystemInfo(saved, system, entry.systemIndex)
         if not (sysInfo and AnchorsMatch(sysInfo.anchorInfo, entry.anchorInfo)) then
             return false
         end
     end
     return true
+end
+
+--- Whether the active RealUI layout places `system` at a given anchor, for an
+-- item that has to recognise an older default (hud-tooltip, HT-D3 a: the
+-- 4.2.x tooltip spot). IsSystemAtTemplate with the comparison anchor passed
+-- in instead of built; it reads the saved layout data only.
+-- @param system number  EditMode system enum value
+-- @param anchor table  { point, relativePoint, offsetX, offsetY }
+-- @param indexes table|nil  systemIndex values to check; nil checks every
+--   saved entry of the system
+-- @return boolean|nil  false also when the layout holds no entry of the
+--   system; nil when the active layout is not RealUI's or unreadable
+function EditModeManager:IsSystemAtAnchor(system, anchor, indexes)
+    local ok, data = pcall(C_EditMode.GetLayouts)
+    if not ok or not data then return nil end
+
+    local layoutIdx = self:GetActiveRealUILayoutIndex(data)
+    if not layoutIdx then return nil end
+
+    local found = false
+    for _, sysInfo in ipairs(data.layouts[layoutIdx].systems or {}) do
+        if sysInfo.system == system and IndexWanted(indexes, sysInfo.systemIndex) then
+            if not AnchorsMatch(sysInfo.anchorInfo, anchor) then
+                return false
+            end
+            found = true
+        end
+    end
+    return found
 end
 
 --- Rewrites every index of one system in both RealUI layouts from the
@@ -1330,8 +1383,10 @@ end
 --
 -- Callers must be user-initiated and end in a reload, like SetChatAnchor.
 -- @param system number  EditMode system enum value
+-- @param indexes table|nil  systemIndex values to write; nil writes every
+--   index of the system, as before
 -- @return boolean  true if the layouts were written
-function EditModeManager:ResetSystemToTemplate(system)
+function EditModeManager:ResetSystemToTemplate(system, indexes)
     if InCombatLockdown() then
         debug("Combat lockdown — skipping ResetSystemToTemplate", system)
         return false
@@ -1352,7 +1407,7 @@ function EditModeManager:ResetSystemToTemplate(system)
         local built = index and self:BuildLayout(role, state.currentDisplayPreset or "standard")
         if built then
             local saved = data.layouts[index]
-            for _, entry in ipairs(TemplateEntries(built, system)) do
+            for _, entry in ipairs(TemplateEntries(built, system, indexes)) do
                 local sysInfo = self:FindSystemInfo(saved, system, entry.systemIndex)
                 if sysInfo then
                     sysInfo.anchorInfo = Templates.DeepCopy(entry.anchorInfo)
