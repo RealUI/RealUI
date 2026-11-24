@@ -191,6 +191,9 @@ function AurasAddon:OnEnable()
     self:RegisterEvent("PLAYER_REGEN_ENABLED")
     self:RegisterEvent("PLAYER_ENTERING_WORLD")
     self.Placement.OnEnable()
+    -- The Cooldown Manager's tracked buffs (Tracked.lua, task 7.1): its own
+    -- events; a changed list asks for the player buff row's refresh.
+    self.Tracked.OnEnable()
 
     -- The HuD spawns its frames through oUF's factory, at once or on
     -- PLAYER_LOGIN, so they may exist already. If they do not, the spawn
@@ -214,6 +217,7 @@ function AurasAddon:OnDisable()
     -- ends: the queue's frame event is gone, so ask once more then. Flush
     -- ends in the fade, which sets alpha 1 (RealUI_Auras is not active).
     pending.all = true
+    self.Tracked.OnDisable()
     self.Placement.OnDisable()
     if not Flush() then
         local waiter = _G.CreateFrame("Frame")
