@@ -179,11 +179,15 @@ _G.tinsert(UnitFrames.units, function()
         -- truth-tests it. oUF's documented opt-out: the frames show when the
         -- gates open instead of during prep. Drop once oUF#895 is fixed upstream.
         arena:SetAttribute("oUF-enableArenaPrep", false)
+        -- Frame 1 on UnitFrames:GetBossAnchor, frames 2 to 5 chained by
+        -- ChainBossColumn: the boss column's placement (layout-blueprint 6.2),
+        -- also used by RepositionFrames. Out of combat (oUF:Factory).
         if i == 1 then
-            arena:SetPoint("RIGHT", "RealUIPositionersBossFrames", "LEFT", db.positions[UnitFrames.layoutSize].boss.x, db.positions[UnitFrames.layoutSize].boss.y)
+            arena:SetPoint(UnitFrames:GetBossAnchor())
         else
-            arena:SetPoint("TOP", _G["RealUIArenaFrame" .. i - 1], "BOTTOM", 0, -db.boss.gap)
+            UnitFrames:ChainBossColumn("arena")
         end
-        FramePoint:PositionFrame(UnitFrames, arena, {"profile", "units", "arena", "framePoint"})
+        -- Through the group queue, as the boss column (Boss.lua).
+        FramePoint:PositionFrame(UnitFrames, arena, {"profile", "units", "arena", "framePoint"}, UnitFrames.QueueSecure)
     end
 end)
