@@ -81,6 +81,12 @@ local function Flush()
     if AurasAddon.Placement then
         AurasAddon.Placement.UpdateFade()
     end
+    -- The tracked buff list is built only while something reads it (review
+    -- finding 5): the option, the placement, the buff row or a layout switch
+    -- may have changed that. Asks for a build only on a change.
+    if AurasAddon.Tracked then
+        AurasAddon.Tracked.CheckUse()
+    end
     return true
 end
 
