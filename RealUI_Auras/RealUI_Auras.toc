@@ -20,5 +20,6 @@ Private.lua
 Placement.lua
 Migration.lua
 CooldownViewer.lua
+Tracked.lua
 Presets.lua
 Config.lua
