@@ -13,7 +13,21 @@ local POINTS = {
     LEFT = "Left", RIGHT = "Right", CENTER = "Center",
 }
 
+-- B239 phase 5 (review finding 5): the X/Y sliders of the bars and the
+-- stance/pet bars reach every point a mover drop can write. Offsets are in
+-- the bar's scaled space, so the widest is the screen's larger side divided
+-- by the smallest bar scale (0.5, the Scale slider's min); never less than
+-- the 2000 these sliders always had. Read when the options are built
+-- (BuildOptions runs on every registry request), in UIParent units.
+local MIN_BAR_SCALE = 0.5
+local function OffsetLimit()
+    local w, h = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
+    local side = _G.math.max(w or 0, h or 0)
+    return _G.math.max(2000, _G.math.ceil(side / MIN_BAR_SCALE))
+end
+
 local function BarOptions(id)
+    local limit = OffsetLimit()
     local function db()
         return AB.dbActionBars.profile.actionbars[id]
     end
@@ -173,12 +187,12 @@ local function BarOptions(id)
                         set = function(_, v) setPosition("point", v) end,
                     },
                     x = {
-                        type = "range", name = "X", min = -2000, max = 2000, step = 1, order = 2,
+                        type = "range", name = "X", min = -limit, max = limit, step = 1, order = 2,
                         get = function() return geometry().position.x end,
                         set = function(_, v) setPosition("x", v) end,
                     },
                     y = {
-                        type = "range", name = "Y", min = -2000, max = 2000, step = 1, order = 3,
+                        type = "range", name = "Y", min = -limit, max = limit, step = 1, order = 3,
                         get = function() return geometry().position.y end,
                         set = function(_, v) setPosition("y", v) end,
                     },
@@ -219,6 +233,7 @@ local function BarOptions(id)
 end
 
 local function AuxBarOptions(displayName, order, getDB)
+    local limit = OffsetLimit()
     local function refresh()
         private.QueueSecure(private.BuildStancePetBars)
     end
@@ -249,12 +264,12 @@ local function AuxBarOptions(displayName, order, getDB)
                         set = function(_, v) getDB().position.point = v; refresh() end,
                     },
                     x = {
-                        type = "range", name = "X", min = -2000, max = 2000, step = 1, order = 2,
+                        type = "range", name = "X", min = -limit, max = limit, step = 1, order = 2,
                         get = function() return getDB().position.x end,
                         set = function(_, v) getDB().position.x = v; refresh() end,
                     },
                     y = {
-                        type = "range", name = "Y", min = -2000, max = 2000, step = 1, order = 3,
+                        type = "range", name = "Y", min = -limit, max = limit, step = 1, order = 3,
                         get = function() return getDB().position.y end,
                         set = function(_, v) getDB().position.y = v; refresh() end,
                     },
