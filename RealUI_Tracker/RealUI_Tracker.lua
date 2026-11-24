@@ -17,7 +17,7 @@ local RealUI_Tracker = LibStub("AceAddon-3.0"):NewAddon(ADDON_NAME, "AceEvent-3.
      derived value if it is ever touched. ]]
 local DEFAULT_POSITION = (_G.RealUI and _G.RealUI.EditModeTemplates
     and _G.RealUI.EditModeTemplates.trackerDefaultPosition)
-    or { anchorFrom = "TOPRIGHT", anchorTo = "TOPRIGHT", x = -36, y = -210 }
+    or { anchorFrom = "TOPRIGHT", anchorTo = "TOPRIGHT", x = -44, y = -210 }
 
 function RealUI_Tracker:OnInitialize()
     self.db = LibStub("AceDB-3.0"):New("RealUI_TrackerDB", {

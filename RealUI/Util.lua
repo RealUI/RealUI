@@ -384,8 +384,9 @@ end
 -- is 16 *scaled* pixels (Scale.Value) — at high resolutions that exceeds the
 -- old hardcoded 32/52 units, so the chat box sat on the bar. Compute from the
 -- live frame, with the same scale math as a fallback before it exists. The
--- old numbers are reproduced exactly at scale 1: 16 bar + 16 margin (+20 for
--- the healing layout's grid frames).
+-- old number is reproduced exactly at scale 1: 16 bar + 16 margin. Both
+-- layouts get the same offset since LB-D18 (2026-11-22, layout-blueprint
+-- 7.9); `layout` is kept so the callers need no change.
 function RealUI.GetChatYOffset(layout)
     -- The Infobar is a modded frame with its own scale, so its GetHeight is in
     -- ITS units; convert to UIParent's. Unconverted, plus a fixed 16 for the
@@ -402,11 +403,7 @@ function RealUI.GetChatYOffset(layout)
     local editBox = _G.ChatFrame1EditBox
     local editHeight = editBox and editBox:GetHeight() or 0
     if editHeight == 0 then editHeight = 32 end
-    local yOfs = math.ceil(barHeight + editHeight + 4)
-    if layout == 2 then
-        yOfs = yOfs + 20
-    end
-    return yOfs
+    return math.ceil(barHeight + editHeight + 4)
 end
 
 
