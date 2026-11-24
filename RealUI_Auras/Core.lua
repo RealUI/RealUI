@@ -71,6 +71,11 @@ local function Flush()
         end
         _G.wipe(pending.rows)
     end
+    -- The private aura anchor row (Private.lua, task 6.1) follows whatever
+    -- changed: the placement, the toggle, the module, the host. Idempotent.
+    if AurasAddon.Private then
+        AurasAddon.Private.Refresh()
+    end
     -- The player rows may have been built or retired: Blizzard's two frames
     -- follow (Placement.lua, task 5.2; applies only a change).
     if AurasAddon.Placement then
@@ -139,6 +144,9 @@ function AurasAddon:REALUI_UNITFRAME_UPDATED(_, frame, _, reason)
     end
 
     Rows.OnHostUpdated(frame)
+    if self.Private then
+        self.Private.OnHostUpdated(frame)
+    end
 end
 
 function AurasAddon:OnInitialize()
@@ -147,6 +155,9 @@ function AurasAddon:OnInitialize()
     -- 4.3.0: the HuD's aura settings move into the rows, once per account
     -- (Migration.lua). Before OnEnable builds any row.
     self.Migration.Run()
+    -- 4.3.0, task 6.1: the HuD's private aura toggle, its own once-per-account
+    -- carry (schema 2 is already stamped on accounts that ran the build).
+    self.Migration.CarryPrivateAuras()
 
     -- Register with the install wizard (API defined by realui-display-wizard spec)
     if RealUI and RealUI.InstallWizard and RealUI.InstallWizard.RegisterStage then
