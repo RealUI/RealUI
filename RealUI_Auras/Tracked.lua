@@ -202,6 +202,141 @@ function Tracked.CheckUse()
     end
 end
 
+---------------------------------------------------------------------------
+-- The buff viewers' Edit Mode "Visible" setting (AS-D25 a, review of phase
+-- 7, finding 3). A viewer shows by it: Always, In Combat or Hidden
+-- (Blizzard_CooldownViewer/CooldownViewer.lua:1907-1915). Only a viewer on
+-- Always shows its buffs whenever the row could be set, so only its category
+-- is left out of the row. In Combat counts as not shown: the row cannot be
+-- set again in combat, so those buffs show in the viewer and in the row
+-- during combat (accepted by the owner).
+--
+-- Read from the saved layouts, C_EditMode.GetLayouts(); no viewer frame:
+--   * activeLayout counts Blizzard's presets first, then the saved layouts
+--     (Blizzard_EditMode/Shared/EditModeManager.lua:946-948). Every preset
+--     uses Modern's Cooldown Viewer map, with both buff viewers on Always
+--     (Mainline/EditModePresetLayouts.lua:661, :716, :739).
+--   * A saved layout without the viewer, or without the setting, gets
+--     Modern's value added when Blizzard loads it (ReconcileWithModern,
+--     EditModeManager.lua:793-827): Always.
+--   * Anything else unreadable, malformed or secret makes the list nil.
+---------------------------------------------------------------------------
+local numPresetLayouts
+
+local function PresetLayoutCount()
+    if numPresetLayouts then return numPresetLayouts end
+    local manager = _G.EditModePresetLayoutManager
+    if not (manager and manager.GetCopyOfPresetLayouts) then return nil end
+    local ok, presets = _G.pcall(manager.GetCopyOfPresetLayouts, manager)
+    if ok and _G.type(presets) == "table" and #presets > 0 then
+        numPresetLayouts = #presets
+    end
+    return numPresetLayouts
+end
+
+-- The last successful read (review of steps 29 to 32, finding 2):
+-- C_EditMode.GetLayouts() copies every saved layout, so it is read again
+-- only when `viewerDirty` is set. That happens at OnEnable and OnDisable, on
+-- EDIT_MODE_LAYOUTS_UPDATED, on "EditMode.Exit", on the player's spec change
+-- (the active layout can follow the spec without a layouts event: Blizzard's
+-- own Edit Mode reads the layouts again there, EditModeManager.lua:193-198),
+-- and on PLAYER_ENTERING_WORLD (a loading screen; once, cheap). A failed read
+-- is not kept: the flag stays set and the next pass reads again.
+local viewerDirty = true
+local viewerShown       -- {[category] = bool} from the last successful read
+local viewerReadout     -- for GetState: viewer name -> what was read, kept until the next successful read
+
+local function MarkViewersDirty()
+    viewerDirty = true
+end
+
+-- The setting of one viewer in `layout`: its value, and where it came from.
+local function ViewerSetting(layout, system, index, setting, always)
+    local systems = Lookup(layout, "systems")
+    if _G.type(systems) ~= "table" then _G.error(Unshaped) end
+    for _, info in _G.ipairs(systems) do
+        if _G.type(info) ~= "table" then _G.error(Unshaped) end
+        if KeyNumber(Lookup(info, "system")) == system and KeyNumber(Lookup(info, "systemIndex")) == index then
+            local settings = Lookup(info, "settings")
+            if _G.type(settings) ~= "table" then _G.error(Unshaped) end
+            for _, entry in _G.ipairs(settings) do
+                if _G.type(entry) ~= "table" then _G.error(Unshaped) end
+                if KeyNumber(Lookup(entry, "setting")) == setting then
+                    local value = KeyNumber(Lookup(entry, "value"))
+                    if value == nil then _G.error(Unshaped) end
+                    return value, "saved"
+                end
+            end
+            return always, "no setting saved (Blizzard's default, Always)"
+        end
+    end
+    return always, "no entry saved (Blizzard's default, Always)"
+end
+
+-- Which of the two tracked categories its viewer shows: {[category] = bool},
+-- or nil and a reason. Errors (Unreadable, Unshaped) fail the pass.
+local function ReadViewers(categories)
+    local E = _G.Enum
+    local systemEnum = E and E.EditModeSystem and E.EditModeSystem.CooldownViewer
+    local indices = E and E.EditModeCooldownViewerSystemIndices
+    local settingEnum = E and E.EditModeCooldownViewerSetting and E.EditModeCooldownViewerSetting.VisibleSetting
+    local visible = E and E.CooldownViewerVisibleSetting
+    local always = visible and visible.Always
+    if not (systemEnum and indices and indices.BuffIcon and indices.BuffBar and settingEnum and always) then
+        return nil, "no Edit Mode enums"
+    end
+    local api = _G.C_EditMode
+    if not (api and api.GetLayouts) then return nil, "no Edit Mode API" end
+
+    local data = api.GetLayouts()
+    if not Readable(data) then _G.error(Unreadable) end
+    if _G.type(data) ~= "table" then return nil, "Edit Mode layouts unreadable" end
+    local active = KeyNumber(Lookup(data, "activeLayout"))
+    local presets = PresetLayoutCount()
+    if not (active and presets) then return nil, "the active Edit Mode layout cannot be told" end
+
+    local viewers = {
+        { category = categories.TrackedBuff, index = indices.BuffIcon, name = "Tracked Buffs" },
+        { category = categories.TrackedBar, index = indices.BuffBar, name = "Tracked Bars" },
+    }
+    local shown, readout = {}, {}
+    local layout
+    if active > presets then
+        local layouts = Lookup(data, "layouts")
+        layout = _G.type(layouts) == "table" and layouts[active - presets]
+        if not Readable(layout) then _G.error(Unreadable) end
+        if _G.type(layout) ~= "table" then return nil, "the active Edit Mode layout is missing" end
+    end
+    for _, viewer in _G.ipairs(viewers) do
+        local value, source
+        if layout then
+            value, source = ViewerSetting(layout, systemEnum, viewer.index, settingEnum, always)
+        else
+            value, source = always, "a preset layout (Always)"
+        end
+        -- Only the exact Always value shows: anything else keeps the
+        -- buffs in the row (twice at worst, never nowhere).
+        shown[viewer.category] = value == always
+        local label = "other (" .. _G.tostring(value) .. ")"
+        for key, enumValue in _G.next, visible do
+            if enumValue == value then label = key end
+        end
+        readout[viewer.name] = label .. ", " .. source
+    end
+    return shown, nil, readout
+end
+
+-- The kept read while it is still good, else a new read (finding 2). Only a
+-- read that returned both viewers is kept; an error or a nil leaves the flag
+-- set, so the next pass reads again.
+local function ViewersShown(categories)
+    if not viewerDirty and viewerShown then return viewerShown end
+    local shown, why, readout = ReadViewers(categories)
+    if not shown then return nil, why end
+    viewerShown, viewerReadout, viewerDirty = shown, readout, false
+    return shown
+end
+
 -- One pass. @return the list (may be empty), or nil and a reason.
 local function Build()
     if not Tracked.IsUsed() then return nil, "not in use" end
@@ -216,9 +351,12 @@ local function Build()
     local categories = _G.Enum and _G.Enum.CooldownViewerCategory
     local flags = _G.Enum and _G.Enum.CooldownSetSpellFlags
     if not (categories and flags) then return nil, "no category enums" end
+    -- Only the categories whose viewer is on Always (AS-D25 a).
+    local viewersShown, viewerWhy = ViewersShown(categories)
+    if not viewersShown then return nil, viewerWhy end
     _G.wipe(SHOWN)
-    SHOWN[categories.TrackedBuff] = true
-    SHOWN[categories.TrackedBar] = true
+    SHOWN[categories.TrackedBuff] = viewersShown[categories.TrackedBuff] or nil
+    SHOWN[categories.TrackedBar] = viewersShown[categories.TrackedBar] or nil
 
     local specTag = SpecTag()
     if not specTag then return nil, "no specialization" end
@@ -321,8 +459,15 @@ local function OnEvent(_, event, arg1)
     elseif event == "CVAR_UPDATE" then
         if arg1 == "cooldownViewerEnabled" then Tracked.Request() end
     elseif event == "PLAYER_SPECIALIZATION_CHANGED" then
-        if arg1 == nil or arg1 == "player" then Tracked.Request() end
+        if arg1 == nil or arg1 == "player" then
+            MarkViewersDirty() -- the active Edit Mode layout may follow the spec
+            Tracked.Request()
+        end
     else
+        -- A flag only, also in combat: the read waits for the rebuild.
+        if event == "EDIT_MODE_LAYOUTS_UPDATED" or event == "PLAYER_ENTERING_WORLD" then
+            MarkViewersDirty()
+        end
         Tracked.Request()
     end
 end
@@ -331,14 +476,22 @@ local EVENTS = {
     "PLAYER_ENTERING_WORLD", "PLAYER_REGEN_ENABLED", "COOLDOWN_VIEWER_DATA_LOADED",
     "COOLDOWN_VIEWER_SPELL_OVERRIDE_UPDATED", "PLAYER_SPECIALIZATION_CHANGED",
     "TRAIT_CONFIG_UPDATED", "SPELLS_CHANGED", "CVAR_UPDATE",
+    "EDIT_MODE_LAYOUTS_UPDATED", -- the buff viewers' Visible setting (AS-D25 a)
 }
 
 local function OnSettingsChanged()
     Tracked.Request()
 end
 
+-- Edit Mode closing: the only callback that marks the viewers' read stale.
+local function OnEditModeExit()
+    MarkViewersDirty()
+    Tracked.Request()
+end
+
 function Tracked.OnEnable()
     enabled = true
+    MarkViewersDirty()
     if not eventFrame then
         eventFrame = _G.CreateFrame("Frame")
         eventFrame:SetScript("OnEvent", OnEvent)
@@ -350,6 +503,8 @@ function Tracked.OnEnable()
     if registry then
         registry:RegisterCallback("CooldownViewerSettings.OnHide", OnSettingsChanged, Tracked)
         registry:RegisterCallback("CooldownViewerSettings.OnDataChanged", OnSettingsChanged, Tracked)
+        -- Edit Mode closing: the viewers' Visible setting may have changed.
+        registry:RegisterCallback("EditMode.Exit", OnEditModeExit, Tracked)
     end
     Tracked.Request()
 end
@@ -359,11 +514,13 @@ function Tracked.OnDisable()
     generation = generation + 1
     lastUsed = nil
     _G.wipe(cache)
+    MarkViewersDirty() -- the readout stays for GetState; the values are read again
     if eventFrame then eventFrame:UnregisterAllEvents() end
     local registry = _G.EventRegistry
     if registry then
         registry:UnregisterCallback("CooldownViewerSettings.OnHide", Tracked)
         registry:UnregisterCallback("CooldownViewerSettings.OnDataChanged", Tracked)
+        registry:UnregisterCallback("EditMode.Exit", Tracked)
     end
     list, pending, scheduled = nil, false, false
 end
@@ -378,6 +535,14 @@ function Tracked.GetState()
         count = #ids,
         spellIDs = ids,
         whyNil = lastReason,
+        -- The two buff viewers' Edit Mode "Visible" setting as last read
+        -- successfully (AS-D25 a): "Always", "InCombat", "Hidden", and where
+        -- it came from; kept while the list is nil for another reason.
+        -- "not read yet" until the first read (the list never used).
+        viewers = {
+            trackedBuffs = viewerReadout and viewerReadout["Tracked Buffs"] or "not read yet",
+            trackedBars = viewerReadout and viewerReadout["Tracked Bars"] or "not read yet",
+        },
         waitingForCombatEnd = pending,
         hideTracked = AurasAddon.db and AurasAddon.db.profile.hideTracked ~= false,
         used = Tracked.IsUsed(),
