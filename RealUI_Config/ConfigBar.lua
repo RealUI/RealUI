@@ -916,17 +916,8 @@ do -- UnitFrames
                         end,
                         order = 42,
                     },
-                    showPrivateAuras = {
-                        name = "Private Auras",
-                        desc = "Show Blizzard private aura anchors below the player frame (visible during certain boss encounters).",
-                        type = "toggle",
-                        get = function() return UnitFrames.db.profile.misc.showPrivateAuras end,
-                        set = function(_, value)
-                            UnitFrames.db.profile.misc.showPrivateAuras = value
-                            UnitFrames:RefreshUnits("PrivateAuras")
-                        end,
-                        order = 43,
-                    },
+                    -- The "Private Auras" toggle moved to the Auras page's
+                    -- Player tab in 4.3.0 (aura-setup-review 6.1, AS-D12 a).
                     -- Health Bar Colors
                     healthBarHeader = {
                         name = "Health Bar Colors",
