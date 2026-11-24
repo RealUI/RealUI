@@ -1190,6 +1190,14 @@ function RealUI:OnInitialize()
     self.db:SetProfile(private.layoutToProfile[2]) -- create healing profile
     self.db:SetProfile(private.layoutToProfile[1]) -- switch back to default
 
+    -- LB-D24 (layout-blueprint 14): once per account, an existing account's
+    -- layout stores with no bar height keep the 4.2.x default. Here, before
+    -- `verinfo` is rewritten below and before anything fills a store or
+    -- places a bar. See HuDPositioning:KeepOldBarHeights.
+    if self.HuDPositioning and self.HuDPositioning.KeepOldBarHeights then
+        self.HuDPositioning:KeepOldBarHeights(self.db)
+    end
+
     -- NOTE: LDS:EnhanceDatabase and SetDualSpecProfile calls are handled
     -- exclusively by DualSpecSystem:PostInitialize() -> SetupLibDualSpec()
     -- to avoid duplicate/conflicting profile mappings.
