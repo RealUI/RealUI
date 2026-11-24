@@ -174,6 +174,10 @@ AurasAddon.defaults = {
         -- The player's private aura anchor row (Private.lua, task 6.1): on.
         -- One value for every character, like `placement`.
         privateAuras = true,
+        -- "Leave out buffs the Cooldown Manager shows" (Tracked.lua, task
+        -- 7.2, AS-D7 a): the player buff row skips them. On; one value for
+        -- every character.
+        hideTracked = true,
         layouts = {
             [1] = { rows = RowDefaults(1) },
             [2] = { rows = RowDefaults(2) },
