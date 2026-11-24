@@ -127,6 +127,34 @@ local items = {
         end,
     },
     {
+        -- 4.3.0 (spec aura-setup-review, task 5.6; AS-D1 a, AS-D2 b, AS-D18 b):
+        -- the player's buffs and debuffs as two rows above the player frame,
+        -- Blizzard's frames at the top right faded. The placement is
+        -- RealUI_Auras' one value for every character, so the item is a
+        -- shared setting: the wizard applies it on a first-time account only,
+        -- and the dialog adds the account line under the description. It
+        -- writes no Edit Mode layout (AS-D2 b), so it is not an editModeItem.
+        -- Placement.Set applies at once out of combat and when combat ends
+        -- in combat (review finding 2), so the dialog may count it applied.
+        id = "auraPlacement",
+        round = "4.3.0",
+        installApply = "account",
+        label = "Your buffs and debuffs above the player frame",
+        desc = "RealUI draws your debuffs and buffs in two rows above the player frame, and Blizzard's buff and debuff frames at the top right are made invisible while those rows are shown. Their icons there still show a tooltip and take a right-click.",
+        changed = "4.3.0",
+        available = function()
+            return AuraRowsAvailable()
+        end,
+        isApplied = function()
+            local Auras = _G.RealUI_Auras
+            if not (Auras and Auras.Placement) then return nil end
+            return Auras.Placement.Get() == "hud"
+        end,
+        apply = function()
+            _G.RealUI_Auras.Placement.Set("hud")
+        end,
+    },
+    {
         id = "statusText",
         label = "Health and power values shown on bars",
         desc = "Status Text now defaults to \"Both\". The old default rendered blank.",
