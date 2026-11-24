@@ -145,15 +145,21 @@ UnitFrames.boss = {
 
 -- Init
 _G.tinsert(UnitFrames.units, function()
-    local db = UnitFrames.db.profile
-
+    -- Frame 1 on UnitFrames:GetBossAnchor (the target frame under "target",
+    -- the boss positioner under "edge"), frames 2 to 5 chained by
+    -- ChainBossColumn: the placement RepositionFrames also uses
+    -- (layout-blueprint 6.2). The spawn runs out of combat (oUF:Factory).
+    -- The target frame spawns first (Units.xml loads before Groups.xml).
+    -- The mover is registered with the group queue (Raid.lua), so in combat
+    -- FramePoint's restore of a saved drag runs after PlaceBossColumn's queued
+    -- placement, in order, and the saved position still wins.
     for i = 1, 5 do
         local boss = oUF:Spawn("boss" .. i, "RealUIBossFrame" .. i)
         if i == 1 then
-            boss:SetPoint("RIGHT", "RealUIPositionersBossFrames", "LEFT", db.positions[UnitFrames.layoutSize].boss.x, db.positions[UnitFrames.layoutSize].boss.y)
-            FramePoint:PositionFrame(UnitFrames, boss, {"profile", "units", "boss", "framePoint"})
+            boss:SetPoint(UnitFrames:GetBossAnchor())
+            FramePoint:PositionFrame(UnitFrames, boss, {"profile", "units", "boss", "framePoint"}, UnitFrames.QueueSecure)
         else
-            boss:SetPoint("TOP", _G["RealUIBossFrame" .. i - 1], "BOTTOM", 0, -db.boss.gap)
+            UnitFrames:ChainBossColumn("boss")
         end
     end
 end)
