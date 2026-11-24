@@ -20,8 +20,12 @@ local _, ns = ... -- luacheck: ignore
 --     previews are sized to their cells (review finding 5), so this is the
 --     cells' position. The 1, 5 and 8 group counts need the 40-player preview
 --     (task 4.2) and are not checked yet.
--- Property 14 (the band reads 166 on both layouts) is for after group 14 and
--- is not checked.
+--   * property 14 (layout-blueprint group 14, LB-D19): the band is 166 high
+--     (within 0.5) in every step, on the layout the test runs on; run it on
+--     each layout. SKIP when this layout's store is not at the 4.3.0 default
+--     (unmarked, a 4.2.x value, or moved with the Vertical slider), or the
+--     bars are in Free placement. Below 2160 high a height other than 166 is
+--     a NOTE (task 14.6 asks the owner), not a FAIL.
 --
 -- It needs the linked position with no saved drag on this layout; otherwise
 -- it reports SKIP for the offset checks. It shows the previews if test mode
@@ -32,6 +36,8 @@ local _, ns = ... -- luacheck: ignore
 local HALF = 0.5
 local STEP_DELAY = 0.2
 local MARGIN = 4
+local BAND_HEIGHT = 166 -- LB-D19: the 158-high block plus 4 above and 4 below
+local DAILY_HEIGHT = 2160 -- the screen the 166 is computed for
 
 local function Print(text, ...)
     _G.print("|cff00ccff[grouplink]|r " .. text:format(...))
@@ -92,6 +98,22 @@ local function CheckStep(step, UF, first)
     else
         Record(step, false, "link or band has no readable rectangle")
         return
+    end
+
+    -- Property 14: the band is 166 high at the 4.3.0 default.
+    if first.p14 == true then
+        local height = info and info.height
+        if _G.type(height) ~= "number" then
+            Record(step, false, "property 14: the band reports no height")
+        elseif _G.math.abs(height - BAND_HEIGHT) <= HALF then
+            Record(step, true, "property 14: band %.2f high", height)
+        elseif first.daily then
+            Record(step, false, "property 14: band %.2f high, expected %d", height, BAND_HEIGHT)
+        else
+            Record(step, "note", "property 14: band %.2f high on this screen; 166 is the 2160-high value (task 14.6)", height)
+        end
+    else
+        Record(step, "skip", "property 14: %s", first.p14)
     end
 
     -- Property 1: the anchors' offsets are constant.
@@ -183,6 +205,31 @@ function ns.commands:grouplink()
         linked = UF:GetGroupPosition() == "bars" and not UF:HasGroupDrag(),
         blocks = {},
     }
+
+    -- Property 14 applies only where this layout's stored bar height is the
+    -- 4.3.0 default: no value, or the new default with its marker
+    -- (HuDPositioning:GetActionBarsYState, group 14). Read only.
+    do
+        local HP = RealUI.HuDPositioning
+        local store = RealUI.db.profile.positions and RealUI.db.profile.positions[layout]
+        local AB = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+        local state, baseline, _, newDefault
+        if HP and HP.GetActionBarsYState then
+            state, baseline, _, newDefault = HP:GetActionBarsYState(layout, store)
+        end
+        if not state then
+            first.p14 = "RealUI core has no bar gap state, or it is not calculated yet"
+        elseif AB and AB.GetPlacement and AB:GetPlacement() == "free" then
+            first.p14 = "the bars are in Free placement"
+        elseif state ~= "new" or baseline ~= newDefault then
+            first.p14 = ("this layout's bar height is not the 4.3.0 default (%s%s): apply barGap or reset the profile")
+                :format(state, (baseline ~= newDefault) and ", unmarked" or "")
+        else
+            first.p14 = true
+        end
+        local _, screenHeight = _G.GetPhysicalScreenSize()
+        first.daily = (screenHeight or 0) >= DAILY_HEIGHT
+    end
     local shownByUs = not RealUI.isConfigMode
     if shownByUs then
         UF:ToggleRaidTestMode(true)
