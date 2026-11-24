@@ -20,8 +20,10 @@
 --   * Nothing is written onto a host, a container or a button. All state is
 --     in the tables below.
 --   * The engine cannot remove an aura group or destroy a container. A row
---     has two aura groups, built once: its filter, and the greyed "not cast
---     by me" half, off until the option asks for it (B194). A container that
+--     has two aura groups, built once: its filter, and the "not cast by me"
+--     half, off until the row splits (B194): for "Grey out auras not cast by
+--     me", greyed; or, on the player buff row only, for the Cooldown
+--     Manager's tracked buffs (AS-D24 a), plain. A container that
 --     is no longer wanted is parked: SetEnabled(false), Hide(). It is taken
 --     back into use when the same row asks for the same build again.
 --   * Build, park, anchor and configure run out of combat only. Refresh,
@@ -204,11 +206,23 @@ function Rows.IsWanted(rowKey)
     return true
 end
 
+-- Whether the row's "not cast by me" group is built plain instead of grey
+-- (AS-D24 a). Only the player buff row splits without "Grey out auras not
+-- cast by me" (for the Cooldown Manager's tracked buffs, Filters.Resolve),
+-- and its others half then draws exactly like its main half. Every other row
+-- splits only for the grey option, so its others group stays grey.
+local function OthersPlain(rowKey, settings)
+    return rowKey == Filters.SPLIT_ROW and not settings.greyOthers
+end
+
 -- Only what the buttons are built from needs another container: the icon
--- size. Kind, cancel and pandemic are fixed per row; filters, sort, count,
--- spacing, wrap and anchor are live.
-local function Signature(settings)
+-- size, and the look of the others group (grey or plain; the grey is set on
+-- each button once, when the engine creates it, and buttons are never
+-- touched afterwards). Kind, cancel and pandemic are fixed per row; filters,
+-- sort, count, spacing, wrap and anchor are live.
+local function Signature(rowKey, settings)
     return LOOK_VERSION .. ":" .. Whole(settings.size, 28)
+        .. (OthersPlain(rowKey, settings) and ":plain" or "")
 end
 
 ---------------------------------------------------------------------------
@@ -291,8 +305,10 @@ local function MakeInitializer(def, size, grey, dispelColors)
 end
 
 -- A new container on `host`, with both aura groups. The groups get their
--- real filters, counts and layout from Configure.
-local function Build(def, settings, host)
+-- real filters, counts and layout from Configure. `othersPlain`: the "not
+-- cast by me" group draws like the main group instead of grey (AS-D24 a,
+-- OthersPlain).
+local function Build(def, settings, host, othersPlain)
     local RealUI = _G.RealUI
     local UnitFrames = HostInterface()
     if not (RealUI and RealUI.StyleAuraButton and UnitFrames) then return nil end
@@ -314,7 +330,7 @@ local function Build(def, settings, host)
             initializeFrame = MakeInitializer(def, size, false, dispelColors),
         })
         and Call("AddAuraGroup others", container.AddAuraGroup, container, GROUP_OTHERS, base .. "|!PLAYER", {
-            initializeFrame = MakeInitializer(def, size, true, dispelColors),
+            initializeFrame = MakeInitializer(def, size, not othersPlain, dispelColors),
         })
         and Call("SetAuraGroupEnabled others", container.SetAuraGroupEnabled, container, GROUP_OTHERS, false)
     if built and def.enchants then
@@ -607,14 +623,14 @@ end
 -- bound and shown.
 local function Apply(rowKey, def, settings, host)
     local entry = GetEntry(rowKey, host, true)
-    local signature = Signature(settings)
+    local signature = Signature(rowKey, settings)
     if not entry.container or entry.signature ~= signature then
         Park(entry)
         local container = entry.pool[signature]
         if container then
             stats.retired = stats.retired - 1
         else
-            container = Build(def, settings, host)
+            container = Build(def, settings, host, OthersPlain(rowKey, settings))
             if not container then return false end
             entry.pool[signature] = container
         end
@@ -824,9 +840,10 @@ end
 --- The size of a row at its full count, from its settings (Requirement 4.5,
 -- 15.2): the rectangle of its button rects, which is what the engine sizes
 -- the container to. Each icon's 1px border lies outside it.
--- With "Grey out auras not cast by me" the row has two halves of `count`
--- icons each, and both are counted; a row with `enchants` adds one icon per
--- weapon slot.
+-- While the row is split (Filters.Resolve: "Grey out auras not cast by me",
+-- or the player buff row leaving out tracked buffs, AS-D24 a) it has two
+-- halves of `count` icons each, and both are counted; a row with `enchants`
+-- adds one icon per weapon slot.
 -- @param rowKey   a key of AurasAddon.rowOrder
 -- @param layoutId 1 or 2; the current layout by default. A row that wraps
 --                 at its host's width (maxWidth 0) uses the width the host
