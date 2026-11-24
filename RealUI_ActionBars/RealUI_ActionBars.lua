@@ -448,6 +448,8 @@ _G.SlashCmdList.REALUIACTIONBARS = function(input)
         -- B239 phase 2: the layout band and its info (Integration.lua). Added
         -- lines, after every bar.
         if private.DumpLayoutBand then private.DumpLayoutBand() end
+        -- LB-D19: the Vertical baseline the bottom bars were measured against.
+        if private.DumpVerticalBaseline then private.DumpVerticalBaseline() end
     elseif input == "layout" then
         local ok, applied, reason = _G.pcall(private.ApplyRealUILayout)
         if not ok then
