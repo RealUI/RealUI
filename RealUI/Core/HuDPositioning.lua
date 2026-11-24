@@ -554,6 +554,141 @@ function HuDPositioning:WriteActionBarsY(store, value, marked)
     store.ActionBarsY = value
 end
 
+--[[ LB-D24 (owner, 2026-11-24, answer b: "Keep the old position"; review
+     finding 2). A layout store with no ActionBarsY reads the code default,
+     and 4.3.0 changed it: on 4.2.8 such a store read the old default, so its
+     bars would move at the update without the player applying barGap. Once
+     per account, at the first login with this code, every such store of an
+     EXISTING account gets the old calculated default written in, without the
+     marker: the bars stay where 4.2.8 had them, the store reads as a 4.2.x
+     one ("old"), and barGap offers the change.
+
+     When. Core.lua calls this right after the core database is created
+     (OnInitialize), before anything can fill a store or read a bar height:
+     this module's fill needs the database and runs only on a later
+     recalculation; the bars' first layout pass is at PLAYER_LOGIN. The flag
+     below makes it run once per account. It does not hang on the version
+     stamp: Core.lua rewrites db.global.verinfo later in OnInitialize, and the
+     version string of a development build is whatever its TOC says.
+
+     Existing or not. db.global.verinfo is an AceDB default `{}`; Core.lua
+     writes `verinfo.string` at the end of every OnInitialize. So a saved
+     `verinfo.string`, read here before that write, means the account has
+     logged in before. A first-time account has none, and neither has an
+     account after `/realui resetall` (RealUIDB is wiped, ResetEverything):
+     both get the flag and no write, so they keep the new gap.
+     `tags.firsttime` is not used: it stays true on an existing account whose
+     install wizard never finished, and those accounts had 4.2.x bars too.
+
+     What. For every profile in the core database's raw store
+     (db.sv.profiles; other profiles are not loaded):
+       - a layout store that exists and holds no ActionBarsY gets the old
+         default for that layout;
+       - a layout store that does not exist is created with it where that
+         layout reads it: the layout's own built-in profile ("RealUI" for
+         layout 1, "RealUI-Healing" for 2), and both layouts of a custom
+         profile (LB-D25). A missing store read the old default on 4.2.8
+         through RealUI.defaultPositions, the same as an empty one, so its
+         bars stay too. The other-layout copy inside a built-in profile is
+         not created: no layout reads it.
+     No other ActionBarsY key is written, no marker, and nothing in a store
+     that holds a value. The value is what a 4.2.8 fill stored on this screen:
+     CalculatePositionValue of the 4.2.x base, WITHOUT the low-resolution +20
+     (review step 22, finding 2). That +20 sits in the calculated table only
+     until the first recalculation, and every fill ran inside one; with it,
+     a store under 1080 high would read "moved" for the rest of its life.
+
+     The B102 flag (review step 22, finding 1). The older "Action bar height
+     at Large HuD" item (NewDefaults.lua, abHeightB102) subtracts the HuD size
+     offset from a built-in layout profile's stored B102 keys while that
+     profile's `settings.b102Migrated` is unset. A height written here is
+     pre-offset, as every fill's is, and the fills set the flag; so does this,
+     on a built-in layout profile whose own layout store gets the write, when
+     that store holds no other B102 key (CastBarPlayerY, CastBarTargetY). A
+     store that does hold one, with the flag unset, may carry the doubled
+     offset from before B102: the older item is legitimately pending there and
+     the flag is left alone. A custom profile's flag is not touched: the older
+     item reaches only the two built-in layout profiles.
+
+     AceDB keeps the write: the profile defaults' `positions` is an empty
+     table with no keys under it (Core.lua, ProfileSystem.lua), so
+     removeDefaults never strips an ActionBarsY, and the old default is not
+     the new code default anyway.
+     @param db  the core AceDB database (RealUI.db)
+     @return the number of stores written, or nil when it did not run (the
+             flag is set, or the defaults are not calculated yet: tried again
+             at the next login) ]]
+local OLD_HEIGHTS_FLAG = "barGapOldHeightsKept"
+HuDPositioning.OLD_HEIGHTS_FLAG = OLD_HEIGHTS_FLAG
+
+function HuDPositioning:KeepOldBarHeights(db)
+    local global = db and db.global
+    if type(global) ~= "table" or global[OLD_HEIGHTS_FLAG] then return nil end
+
+    local saved = global.verinfo
+    if not (type(saved) == "table" and type(saved.string) == "string") then
+        -- A first-time account, or one after /realui resetall: the new gap.
+        global[OLD_HEIGHTS_FLAG] = true
+        return 0
+    end
+
+    local olds = {}
+    for layoutId = 1, 2 do
+        -- Calculated yet? (GetActionBarsYState is nil before.) The value is
+        -- the fill's, without the low-resolution extra (finding 2).
+        if self:GetActionBarsYState(layoutId, nil) == nil then return nil end
+        olds[layoutId] = self:CalculatePositionValue("ActionBarsY", BAR_Y_OLD_BASE[layoutId], layoutId)
+    end
+
+    -- The built-in profile of each layout; any other profile is custom and
+    -- may run either layout.
+    local ownLayout = {}
+    local LM = RealUI.LayoutManager
+    for layoutId = 1, 2 do
+        local config = LM and LM.GetLayoutConfiguration and LM:GetLayoutConfiguration(layoutId)
+        if config and config.profile then
+            ownLayout[config.profile] = layoutId
+        end
+    end
+
+    local profiles = (db.sv and db.sv.profiles) or db.profiles
+    local written = 0
+    for name, profile in next, (type(profiles) == "table" and profiles or {}) do
+        if type(profile) == "table" then
+            local own = ownLayout[name]
+            for layoutId = 1, 2 do
+                local positions = profile.positions
+                local store = type(positions) == "table" and positions[layoutId] or nil
+                if store == nil and (own == nil or own == layoutId) then
+                    if type(positions) ~= "table" then
+                        positions = {}
+                        profile.positions = positions
+                    end
+                    store = {}
+                    positions[layoutId] = store
+                end
+                if type(store) == "table" and store.ActionBarsY == nil then
+                    store.ActionBarsY = olds[layoutId]
+                    written = written + 1
+                    -- Finding 1: the built-in profile's own store, with no
+                    -- other B102 key that could still carry the doubled
+                    -- offset: nothing is left for the older item to fix.
+                    if own == layoutId and store.CastBarPlayerY == nil and store.CastBarTargetY == nil then
+                        if type(profile.settings) ~= "table" then
+                            profile.settings = {}
+                        end
+                        profile.settings.b102Migrated = true
+                    end
+                end
+            end
+        end
+    end
+
+    global[OLD_HEIGHTS_FLAG] = true
+    debug("LB-D24: old bar height kept in", written, "store(s)")
+    return written
+end
+
 -- Resolution-Specific Optimization
 
 function HuDPositioning:ApplyResolutionOptimizations()
