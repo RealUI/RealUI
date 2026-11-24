@@ -9,6 +9,26 @@ RealUI_Auras.CooldownViewer = CooldownViewer
 -- Factory-default sentinel: CBOR-encoded empty layout [4, []]
 local EMPTY_PAYLOAD = "a2JpAAA="
 
+-- Set when a merge wrote a new layout in this session. Blizzard's Cooldown
+-- Manager keeps the layouts it loaded until the reload the merge asks for,
+-- so until then the saved data and what the viewers show differ, and the
+-- tracked buff list (Tracked.lua) stays nil (aura-setup-review, review of
+-- phase 7, finding 4). A reload clears it.
+local mergePending = false
+
+--- Whether a preset was merged in this session and the reload is still due.
+function CooldownViewer.IsMergePending()
+    return mergePending
+end
+
+local function MarkMerged()
+    mergePending = true
+    local Tracked = RealUI_Auras.Tracked
+    if Tracked and Tracked.Request then
+        Tracked.Request()
+    end
+end
+
 ---------------------------------------------------------------------------
 -- Codec
 ---------------------------------------------------------------------------
@@ -65,6 +85,7 @@ function CooldownViewer.MergePreset(presetStr)
         local ok, err = pcall(C_CooldownViewer.SetLayoutData, presetStr)
         if not ok then return 0, 0, err end
         SetCVar("cooldownViewerEnabled", 1)
+        MarkMerged()
         return 1, 0
     end
 
@@ -141,6 +162,7 @@ function CooldownViewer.MergePreset(presetStr)
     if not ok then return 0, 0, err end
     if added > 0 then
         SetCVar("cooldownViewerEnabled", 1)
+        MarkMerged()
     end
     return added, skipped
 end
