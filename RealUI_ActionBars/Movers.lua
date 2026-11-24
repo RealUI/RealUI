@@ -52,8 +52,10 @@ local watcher                  -- the poll frame (always shown, script set only 
 local movers = {}              -- key -> mover frame
 local editModeActive = false   -- between EditMode.Enter and EditMode.Exit
 local moveToggle = false       -- /rab move
+local toggleClearedByExit = false  -- AF-D15 b: the exit cleared the toggle; the watch says so
 local layerWanted = false
 local activeDrag               -- the mover being dragged, or nil
+local dragProfile, dragRecord  -- the bars profile and the record table the drag started on
 
 --[[ Values read from frames can be nil or secret (12.x). Nothing is compared
      or computed with a coordinate until this says it is a readable number. ]]
@@ -126,24 +128,37 @@ local function TargetLabel(key)
 end
 
 --- Write a drop into the target's user-owned point, in the active bars
---- profile, and queue the bar's apply. Only this one target is written.
-local function SaveTarget(key, x, y)
+--- profile, and queue the bar's apply (none with `noApply`, for the commit
+--- on a profile shutdown). Only this one target is written.
+local function SaveTarget(key, x, y, noApply)
     if key == "stance" or key == "pet" then
         local _, _, position = GetAnchoring(key)
         position.x, position.y = x, y
-        private.QueueSecure(private.BuildStancePetBars)
+        if not noApply then private.QueueSecure(private.BuildStancePetBars) end
     elseif key <= 5 then
         local free = private.SeedFree(key)
         free.position.x, free.position.y = x, y
-        private.RefreshBar(key)
+        if not noApply then private.RefreshBar(key) end
     else
         local position = AB.dbActionBars.profile.actionbars[key].position
         position.x, position.y = x, y
         position.auto = false  -- a drag is an edit (requirement 7.2, Options.lua)
-        private.RefreshBar(key)
+        if not noApply then private.RefreshBar(key) end
     end
+    if noApply then return end
     local registry = _G.LibStub("AceConfigRegistry-3.0", true)
     if registry then registry:NotifyChange("RealUI_ActionBars") end
+end
+
+--- The saved-variable table a drop on `key` writes into: the bar record
+--- (`actionbars[id]`, whose `free` or `position` the drop sets) or the
+--- stance/pet `position` table. AceDB gives the active profile new tables on
+--- every SetProfile, ResetProfile, CopyProfile and profile import, so the
+--- identity of this table tells whether the records changed under a drag.
+local function RecordOf(key)
+    if key == "stance" then return AB.dbStanceBar.profile.position end
+    if key == "pet" then return AB.dbPetBar.profile.position end
+    return AB.dbActionBars.profile.actionbars[key]
 end
 
 --- Re-apply the target from its saved point (a drop given up on).
@@ -213,39 +228,82 @@ local function OnDragUpdate(mover)
     frame:SetPoint(corner, _G.UIParent, position.point, x, y)
 end
 
+--- True when the bars profile and the target's record are still the ones
+--- the drag started on. A drop is written only then: the guard makes the
+--- write safe whatever changed the profile, also by a path that fires no
+--- callback this file listens to.
+local function DragTargetUnchanged(key)
+    return AB.db:GetCurrentProfile() == dragProfile and RecordOf(key) == dragRecord
+end
+
+--- End the drag state: the mover stops, loses its per-frame update, is no
+--- longer the active drag and is put back on its bar. Writes nothing.
+local function ReleaseDrag(mover)
+    mover:StopMovingOrSizing()
+    mover:SetScript("OnUpdate", nil)
+    if activeDrag == mover then
+        activeDrag, dragProfile, dragRecord = nil, nil, nil
+    end
+    AttachToBar(mover)
+end
+
 local FinishDrag
 --- Stop the drag and save it. StopMovingOrSizing first and unconditionally
 --- (FramePoint.OnDragStop's lesson). A nil or secret rect is retried on the
 --- next frame, up to DROP_RETRIES; after that the old point is kept.
-function FinishDrag(mover, retries)
+--
+-- `commit` (from the profile shutdown, Movers below): write the point into
+-- the profile that is about to be left, and nothing else: no bar method, no
+-- retry (the records are about to change), no apply (the incoming profile's
+-- OnProfileUpdate re-applies every bar).
+function FinishDrag(mover, retries, commit)
+    -- Only the active drag is finished. A retry timer can outlive its drag
+    -- (an OnHide finished it first): it then only makes sure the move stopped.
+    if activeDrag ~= mover then
+        mover:StopMovingOrSizing()
+        return
+    end
     mover:StopMovingOrSizing()
     mover:SetScript("OnUpdate", nil)
     local key = mover.key
     local frame, corner, position = GetAnchoring(key)
     local left, bottom, width, height = ReadRect(mover)
-    if not left then
+    if not left and not commit then
         retries = (retries or 0) + 1
         if retries <= DROP_RETRIES then
             _G.C_Timer.After(0, function() FinishDrag(mover, retries) end)
             return
         end
-        if activeDrag == mover then activeDrag = nil end
-        RefreshTarget(key)  -- give up: back to the saved point
-    else
-        -- Cleared BEFORE the save: the save refreshes the bar, whose
-        -- ApplyConfig calls RefreshMovers, which must see no drag in progress
-        -- (or it would finish this one again).
-        if activeDrag == mover then activeDrag = nil end
-        if frame and position and position.point then
-            local x, y = private.RectToOffsets(left, bottom, width, height, corner, position.point,
-                frame:GetScale(), true)
-            if _G.InCombatLockdown() then
-                Print(("%s is placed when combat ends."):format(TargetLabel(key)))
-            end
-            SaveTarget(key, x, y)
-        end
     end
-    AttachToBar(mover)
+    -- Read before the release, which clears them.
+    local unchanged = DragTargetUnchanged(key)
+    -- Released BEFORE the save: the save refreshes the bar, whose ApplyConfig
+    -- calls RefreshMovers, which must see no drag in progress (or it would
+    -- finish this one again).
+    ReleaseDrag(mover)
+    if not left then
+        if not commit then RefreshTarget(key) end  -- give up: back to the saved point
+        return
+    end
+    if not unchanged then
+        -- The bars profile or this bar's record changed under the drag: the
+        -- point belongs to records that are gone. Write nothing.
+        Print(("%s: drag discarded, the bar profile changed."):format(TargetLabel(key)))
+        if not commit then RefreshTarget(key) end
+        return
+    end
+    if frame and position and position.point then
+        local x, y = private.RectToOffsets(left, bottom, width, height, corner, position.point,
+            frame:GetScale(), true)
+        if commit then
+            SaveTarget(key, x, y, true)
+            return
+        end
+        if _G.InCombatLockdown() then
+            Print(("%s is placed when combat ends."):format(TargetLabel(key)))
+        end
+        SaveTarget(key, x, y)
+    end
 end
 
 local function OnDragStart(mover)
@@ -257,6 +315,7 @@ local function OnDragStart(mover)
     mover:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", left, bottom)
     mover:SetSize(width, height)
     activeDrag = mover
+    dragProfile, dragRecord = AB.db:GetCurrentProfile(), RecordOf(mover.key)
     mover:StartMoving()
     mover:SetScript("OnUpdate", OnDragUpdate)
 end
@@ -291,6 +350,18 @@ local function CreateMover(key)
     mover:RegisterForDrag("LeftButton")
     mover:SetScript("OnDragStart", OnDragStart)
     mover:SetScript("OnDragStop", OnDragStop)
+    -- A drag can end with no drop when the mover is hidden through an
+    -- ancestor (Alt+Z, a cinematic, a loading screen hide UIParent): finish
+    -- it as a drop where the mover was, which is where the bar already sits.
+    -- The client may or may not stop the move itself; FinishDrag stops it
+    -- either way, and a late OnDragStop then finds no active drag.
+    mover:SetScript("OnHide", function(self)
+        if activeDrag == self then FinishDrag(self) end
+    end)
+    -- Named and movable: without this, a drag makes it user-placed and the
+    -- client saves its point in layout-local.txt. Blizzard's selection frames
+    -- set the same (EditModeSystemTemplates.xml, dontSavePosition).
+    mover:SetDontSavePosition(true)
 
     local Aurora = _G.Aurora
     if Aurora and Aurora.Base and Aurora.Base.SetBackdrop and Aurora.Color then
@@ -347,6 +418,10 @@ local elapsedSinceCheck = 0
 --- anything to watch. The manager frame is read with IsShown only.
 local function Evaluate()
     local inCombat = _G.InCombatLockdown()
+    if toggleClearedByExit then
+        toggleClearedByExit = false
+        Print("bar movers off: Edit Mode closed.")
+    end
     if moveToggle and inCombat then
         moveToggle = false
         Print("bar movers off: combat started.")
@@ -386,7 +461,21 @@ end
 
 local function OnEditModeExit()
     editModeActive = false
-    StartWatch()  -- one more tick hides the layer, then the watch stops itself
+    -- AF-D15 b (owner, 2026-11-25): leaving Edit Mode clears `/rab move`, so
+    -- no movers remain once Edit Mode is closed. Cleared here, at exit only:
+    -- this one place covers the toggle switched on before Edit Mode and the
+    -- one typed while it was open, and inside Edit Mode the toggle keeps
+    -- doing what it does outside it. A flag of this file; nothing on a bar.
+    -- The chat line is printed by the watch's next tick, not here: this
+    -- callback runs inside Blizzard's Edit Mode exit and only sets state.
+    if moveToggle then
+        moveToggle = false
+        toggleClearedByExit = true
+    end
+    -- One more tick hides the layer (finishing a drag in progress first,
+    -- SetLayerShown), then the watch stops itself: neither Edit Mode nor
+    -- the toggle needs it.
+    StartWatch()
 end
 
 --- Called from AB:OnEnable after the bars exist (task 5.1). Skipped when the
@@ -406,19 +495,55 @@ function private.WatchEditMode()
 end
 
 --- `/rab move` (AF-D4, task 5.5): show or hide the movers outside Edit
---- Mode. Refused in combat; switches itself off when combat starts.
+--- Mode. Refused in combat; switches itself off when combat starts and when
+--- Edit Mode is closed (AF-D15 b, OnEditModeExit).
 function private.ToggleMovers()
     if _G.InCombatLockdown() then
         Print("bar movers are not available in combat.")
         return
     end
     moveToggle = not moveToggle
-    Print(moveToggle and "bar movers on (/rab move again to hide them)." or "bar movers off.")
+    toggleClearedByExit = false  -- a pending exit notice is stale now
+    Print(moveToggle and "bar movers on: the bars cannot be clicked while they show (/rab move again to hide them)."
+        or "bar movers off.")
     StartWatch()
+end
+
+--[[ Profile changes during a drag (Fable review, phase 5, finding 1).
+
+     The drop must land in the profile the drag started on, or nowhere. AceDB
+     fires "OnProfileShutdown" on the bars' root database at the start of
+     SetProfile, while the outgoing profile is still active
+     (AceDB-3.0.lua:498-502): the drag is committed there, into that profile,
+     with no bar method and no apply. CopyProfile, ResetProfile and a profile
+     import (ProfileExporter writes the tables, then fires OnProfileChanged
+     itself) fire no shutdown, so AB:OnProfileUpdate cancels a drag still
+     running, without a write. The guard in FinishDrag (profile name and
+     record table) covers anything else. ]]
+
+--- AceDB "OnProfileShutdown" on AB.db (RealUI_ActionBars.lua registers it).
+function private.CommitDragOnProfileShutdown()
+    if activeDrag then FinishDrag(activeDrag, nil, true) end
+end
+
+--- Top of AB:OnProfileUpdate: a drag still running is cancelled, no write;
+--- the queued ApplyAllBars, and RefreshTarget for the stance and pet bars,
+--- put the bar where the incoming profile says.
+function private.CancelDrag()
+    local mover = activeDrag
+    if not mover then return end
+    ReleaseDrag(mover)
+    RefreshTarget(mover.key)
 end
 
 -- Public, read-only: for RealUI_Dev's free-placement test.
 function AB:RectToOffsets(...) return private.RectToOffsets(...) end
+-- The drop guard on made-up state: would a drop on `key` be written if the
+-- drag had started on `profileName` and `record`? Reads only.
+function AB:WouldDropWrite(key, profileName, record)
+    return AB.db:GetCurrentProfile() == profileName and RecordOf(key) == record
+end
+function AB:GetMoverRecord(key) return RecordOf(key) end
 function AB:GetMoverTargets()
     local targets = {}
     for _, key in _G.ipairs(TargetKeys()) do
