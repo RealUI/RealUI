@@ -43,19 +43,50 @@ local list          -- spellID -> true, or nil
 local enabled = false
 local pending = false     -- a rebuild waits for the end of combat
 local scheduled = false   -- a rebuild is queued for the next frame
+local generation = 0      -- bumped by OnDisable: a timer queued before it does nothing
 local eventFrame
 local lastReason          -- why the last pass gave nil (for /dump)
+local lastUsed            -- what IsUsed said at the last check (CheckUse)
+local cache = {}          -- the decoded overrides for one layout string and spec
 
 local function Readable(value)
     return not _G.canaccessvalue or _G.canaccessvalue(value)
 end
 
--- A plain number, never secret. A secret anywhere fails the pass.
+-- A plain number, never secret. A secret anywhere fails the pass. The
+-- secret check comes first: nothing is compared before it (review finding 7).
 local Unreadable = {}
 local function Number(value)
-    if value == nil then return nil end
     if not Readable(value) then _G.error(Unreadable) end
     if _G.type(value) ~= "number" then return nil end
+    return value
+end
+
+-- A key or value of the decoded layout as a number (review finding 2). The
+-- CBOR round trip has returned numeric keys as strings (CooldownViewer.lua,
+-- MergePreset), and Blizzard's reader calls tonumber on them too. A key of
+-- neither shape fails the pass: Unshaped, so it reads as unreadable, never
+-- as "no layout".
+local Unshaped = {}
+local function KeyNumber(value)
+    if not Readable(value) then _G.error(Unreadable) end
+    local kind = _G.type(value)
+    if kind == "nil" then return nil end
+    if kind == "number" then return value end
+    if kind == "string" then
+        local number = _G.tonumber(value)
+        if number then return number end
+    end
+    _G.error(Unshaped)
+end
+
+-- t[key] for a number key, also when the decode gave it as a string.
+local function Lookup(t, key)
+    if _G.type(t) ~= "table" or key == nil then return nil end
+    local value = t[key]
+    if not Readable(value) then _G.error(Unreadable) end
+    if value == nil then value = t[_G.tostring(key)] end
+    if not Readable(value) then _G.error(Unreadable) end
     return value
 end
 
@@ -81,33 +112,33 @@ local function SpecTag()
     end
 end
 
--- The category overrides of the spec's active layout: cooldownID -> category,
--- an empty table for the default layout, or nil and a reason.
-local function Overrides(specTag)
-    local data = _G.C_CooldownViewer.GetLayoutData()
-    if not Readable(data) then _G.error(Unreadable) end
+-- The category overrides of the spec's active layout, decoded from `data`:
+-- cooldownID -> category, an empty table for the default layout, or nil and
+-- a reason. Every decoded key goes through KeyNumber or Lookup (finding 2).
+local function DecodeOverrides(data, specTag)
     if _G.type(data) ~= "string" or data == "" then
         return {} -- never saved: every cooldown in its default category
     end
     local decoded = AurasAddon.CooldownViewer.Decode(data)
-    local version = Number(decoded[FIELD_VERSION])
+    local version = KeyNumber(Lookup(decoded, FIELD_VERSION))
     if not version or version < 4 then return nil, "layout data format " .. _G.tostring(version) end
 
-    local active = decoded[FIELD_ACTIVE] or {}
-    local specLayouts = (decoded[FIELD_LAYOUTS] or {})[specTag]
-    local layoutID = Number(active[specTag])
+    local active = Lookup(decoded, FIELD_ACTIVE) or {}
+    local specLayouts = Lookup(Lookup(decoded, FIELD_LAYOUTS), specTag)
+    local layoutID = KeyNumber(Lookup(active, specTag))
     if layoutID == DEFAULT_LAYOUT_ID then return {} end
     if _G.type(specLayouts) ~= "table" then return {} end -- no layout for this spec
 
     local layout
     if layoutID then
-        layout = specLayouts[layoutID]
+        layout = Lookup(specLayouts, layoutID)
     end
     if not layout then
         -- Blizzard takes the spec's only layout; with several it takes the
         -- one `pairs` meets first, which cannot be told from here.
         local count = 0
-        for _, candidate in _G.next, specLayouts do
+        for key, candidate in _G.next, specLayouts do
+            KeyNumber(key) -- a layout ID of neither shape fails the pass
             count = count + 1
             layout = candidate
         end
@@ -116,16 +147,30 @@ local function Overrides(specTag)
     if _G.type(layout) ~= "table" then return {} end
 
     local out = {}
-    for category, ids in _G.next, layout[LAYOUT_CATEGORY_OVERRIDES] or {} do
-        category = Number(category)
-        if category and _G.type(ids) == "table" then
-            for _, cooldownID in _G.next, ids do
-                cooldownID = Number(cooldownID)
-                if cooldownID then out[cooldownID] = category end
+    local overrides = Lookup(layout, LAYOUT_CATEGORY_OVERRIDES) or {}
+    for rawCategory, ids in _G.next, overrides do
+        local category = KeyNumber(rawCategory)
+        if _G.type(ids) == "table" then
+            for _, rawID in _G.next, ids do
+                out[KeyNumber(rawID)] = category
             end
         end
     end
     return out
+end
+
+-- DecodeOverrides, kept while the layout string and the spec are the same
+-- (review finding 5): SPELLS_CHANGED and TRAIT_CONFIG_UPDATED fire often and
+-- the layout rarely changes. A failed decode is not kept.
+local function Overrides(specTag)
+    local data = _G.C_CooldownViewer.GetLayoutData()
+    if not Readable(data) then _G.error(Unreadable) end
+    if cache.data == data and cache.specTag == specTag and cache.overrides then
+        return cache.overrides
+    end
+    local overrides, reason = DecodeOverrides(data, specTag)
+    cache.data, cache.specTag, cache.overrides = data, specTag, overrides
+    return overrides, reason
 end
 
 local function AddSpell(ids, spellID)
@@ -133,8 +178,39 @@ local function AddSpell(ids, spellID)
     if spellID and spellID > 0 then ids[spellID] = true end
 end
 
+--- Whether anything reads the list (review finding 5): the option on, the
+--- player buff row on in the current layout, HuD placement, RealUI_Auras
+--- active. Otherwise nothing is decoded and the list is nil.
+function Tracked.IsUsed()
+    local db = AurasAddon.db
+    if not (db and db.profile.hideTracked ~= false) then return false end
+    if not AurasAddon:IsActive() then return false end
+    local Placement, Rows = AurasAddon.Placement, AurasAddon.Rows
+    if not (Placement and Placement.Get() == "hud") then return false end
+    local settings = Rows and Rows.GetSettings("playerBuffs")
+    return (settings and settings.enabled) and true or false
+end
+
+--- Core's Flush calls this after every refresh: when the answer of IsUsed
+--- changed (the option, the placement, the row, a layout switch), the list
+--- is built or dropped.
+function Tracked.CheckUse()
+    local used = Tracked.IsUsed()
+    if used ~= lastUsed then
+        lastUsed = used
+        Tracked.Request()
+    end
+end
+
 -- One pass. @return the list (may be empty), or nil and a reason.
 local function Build()
+    if not Tracked.IsUsed() then return nil, "not in use" end
+    -- A preset merged in this session is in the saved data but not in the
+    -- Cooldown Manager until the reload (review finding 4).
+    local CooldownViewer = AurasAddon.CooldownViewer
+    if CooldownViewer and CooldownViewer.IsMergePending and CooldownViewer.IsMergePending() then
+        return nil, "a Cooldown Manager preset was added; reload to apply it"
+    end
     local on, why = CooldownViewerOn()
     if not on then return nil, why end
     local categories = _G.Enum and _G.Enum.CooldownViewerCategory
@@ -192,21 +268,23 @@ end
 --- @return true when it ran
 function Tracked.Rebuild()
     scheduled = false
+    -- Nothing after OnDisable (review finding 8).
+    if not enabled then return false end
     if _G.InCombatLockdown() then
         pending = true
         return false
     end
     pending = false
     local new, why
-    if enabled then
-        local ok, result, reason = _G.pcall(Build)
-        if ok then
-            new, why = result, reason
-        else
-            new, why = nil, result == Unreadable and "a secret value" or _G.tostring(result)
-        end
+    local ok, result, reason = _G.pcall(Build)
+    if ok then
+        new, why = result, reason
+    elseif result == Unreadable then
+        new, why = nil, "a secret value"
+    elseif result == Unshaped then
+        new, why = nil, "a layout key that is neither a number nor a numeric string"
     else
-        why = "RealUI_Auras disabled"
+        new, why = nil, _G.tostring(result)
     end
     lastReason = new == nil and why or nil
     if not Same(new, list) then
@@ -222,9 +300,13 @@ function Tracked.Request()
         pending = true
         return
     end
-    if scheduled then return end
+    if scheduled or not enabled then return end
     scheduled = true
-    _G.C_Timer.After(0, Tracked.Rebuild)
+    local queuedIn = generation
+    _G.C_Timer.After(0, function()
+        -- A timer queued before OnDisable does nothing (review finding 8).
+        if queuedIn == generation then Tracked.Rebuild() end
+    end)
 end
 
 --- The tracked spell IDs (spellID -> true), or nil. The live table: do not
@@ -274,6 +356,9 @@ end
 
 function Tracked.OnDisable()
     enabled = false
+    generation = generation + 1
+    lastUsed = nil
+    _G.wipe(cache)
     if eventFrame then eventFrame:UnregisterAllEvents() end
     local registry = _G.EventRegistry
     if registry then
@@ -295,5 +380,6 @@ function Tracked.GetState()
         whyNil = lastReason,
         waitingForCombatEnd = pending,
         hideTracked = AurasAddon.db and AurasAddon.db.profile.hideTracked ~= false,
+        used = Tracked.IsUsed(),
     }
 end
