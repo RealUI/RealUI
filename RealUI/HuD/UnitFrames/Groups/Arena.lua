@@ -187,7 +187,12 @@ _G.tinsert(UnitFrames.units, function()
         else
             UnitFrames:ChainBossColumn("arena")
         end
-        -- Through the group queue, as the boss column (Boss.lua).
-        FramePoint:PositionFrame(UnitFrames, arena, {"profile", "units", "arena", "framePoint"}, UnitFrames.QueueSecure)
+        -- Only frame 1 gets a mover, as in Boss.lua: the five used to share
+        -- one saved table, so a drag put all five on one spot (review
+        -- finding 11). Frames 2 to 5 stay chained to frame 1. Through the
+        -- group queue, as the boss column.
+        if i == 1 then
+            FramePoint:PositionFrame(UnitFrames, arena, {"profile", "units", "arena", "framePoint"}, UnitFrames.QueueSecure)
+        end
     end
 end)
