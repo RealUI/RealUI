@@ -127,13 +127,27 @@ end
 -- the HuD's did. Both wrap at the frame's width
 -- (7 icons a line on DPS/Tank, 8 on Healing) and grow right and up.
 -- A line of 28px icons takes 32 (the icon and the 4-unit step), so the stack
--- is 20 + 32 x (debuff lines + buff lines) - 2 high:
+-- is 20 + 32 x (debuff lines + buff lines) - 2 high. The room holds 8 lines
+-- on DPS/Tank (274 of 290) and 9 on Healing (306 of 314).
+-- An unsplit buff row of 32 always fits:
 --   DPS/Tank: 16 debuffs = 3 lines, 32 buffs (plus up to 2 enchants) = 5
 --             lines, 8 lines = 274 of 290.
 --   Healing:  16 debuffs = 2 lines, 32 buffs = 5 lines with the enchants,
 --             7 lines = 242 of 314.
--- 40 buffs would take a sixth line on DPS/Tank, 306 of 290, when 15 or more
--- debuffs are up at once. Session B measures it (task 8.3).
+-- 32 is the count of EACH HALF once the row is split: for the Cooldown
+-- Manager's tracked buffs (AS-D24 a, on by default whenever a tracked buff
+-- applies) or for "Grey out auras not cast by me" (AS-D21 a). A split row
+-- can show up to 64 icons plus the enchants, and stops fitting at:
+--   DPS/Tank: the 36th icon (enchants included) with 15 or more debuffs up
+--             (3 debuff lines leave 5 buff lines, 35 icons); the 43rd with
+--             8 to 14 debuffs (6 lines, 42); the 50th with 1 to 7 (7 lines,
+--             49). The first extra line ends at 306, 16 into the encounter
+--             timeline's preview rows, and each further line 32 more.
+--   Healing:  the 57th icon (2 debuff lines leave 7 buff lines, 56 icons).
+-- Nothing reserves this room: the row is as long as the buffs that are up,
+-- and Rows.GetExtent, which counts both halves, has no caller. The owner
+-- kept it so (AS-D26 a, "Keep and record"): the unsplit cap dropped the 33rd
+-- buff without notice. Session B looks at a raid-sized buff row (task 8.3).
 local function RowDefaults(layoutId) -- luacheck: ignore 212
     return {
         playerDebuffs = Row({ enabled = true }),
