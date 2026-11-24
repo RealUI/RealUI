@@ -79,8 +79,14 @@ local OFF_SCREEN_Y = -5000
 -- settings, which is a bigger change than this fix. Deliberately not done.
 local SIDE_BAR_INSET     = 1                                    -- Integration.lua: x = -border
 local SIDE_BAR_COLUMN    = 29                                   -- buttonSize 27 + 2 borders
-local TRACKER_EDGE_GAP   = 6
-local TRACKER_X = -(SIDE_BAR_INSET + SIDE_BAR_COLUMN + TRACKER_EDGE_GAP)  -- -36
+--
+-- TRACKER_EDGE_GAP was 6 (x -36). It is 14 since LB-D18 (2026-11-22;
+-- layout-blueprint 7.10): the tracker's header strips reach past the
+-- frame's own rectangle, so at -36 they still met the side bars (task 2.10,
+-- T2). 8 further left clears them. The boss column's Healing gap (LB-D7, 56)
+-- is measured against this spot.
+local TRACKER_EDGE_GAP   = 14
+local TRACKER_X = -(SIDE_BAR_INSET + SIDE_BAR_COLUMN + TRACKER_EDGE_GAP)  -- -44
 local TRACKER_Y = -210
 
 -- B126: the chat frame's left inset. Shared with CharacterInit:SetupChatFrames
@@ -289,8 +295,14 @@ Templates.base = {
             { setting = 3, value = 0 },
             { setting = 16, value = 0 },
         }),
+    -- Party (4) and raid (5) frames, Blizzard's: bottom centre on both
+    -- layouts, where RealUI's own linked block sits (LB-D18, 2026-11-22;
+    -- layout-blueprint 7.6). 86.2 is that block's bottom at 1+2 on the daily
+    -- preset: the band's bottom 82.16 + 4. RealUI's party and raid frames
+    -- replace these while they are on. The DPS/Tank override that put them at
+    -- BOTTOM 0,220 / 0,200 with empty settings is gone; settings unchanged.
     Entry(SYSTEM_UNIT_FRAME, 4, -- Party frames
-        Anchor("TOPLEFT", "UIParent", "TOPLEFT", 680.70001220703, -1064.6999511719),
+        Anchor("BOTTOM", "UIParent", "BOTTOM", 0, 86.2),
         {
             { setting = 4, value = 0 },
             { setting = 5, value = 0 },
@@ -309,8 +321,8 @@ Templates.base = {
             { setting = 21, value = 5 },
             { setting = 22, value = 5 },
         }),
-    Entry(SYSTEM_UNIT_FRAME, 5, -- Raid frames
-        Anchor("TOPLEFT", "UIParent", "TOPLEFT", 948.09997558594, -866.70001220703),
+    Entry(SYSTEM_UNIT_FRAME, 5, -- Raid frames (see party frames above)
+        Anchor("BOTTOM", "UIParent", "BOTTOM", 0, 86.2),
         {
             { setting = 9, value = 0 },
             { setting = 10, value = 26 },
@@ -422,9 +434,10 @@ Templates.base = {
     -- (which owns system 8) put it straight back. Measured on a 3.4.0 profile as
     -- exactly 36.2 / 52.3 — the template constant, not user drift.
     --
-    -- y cannot be a constant: GetChatYOffset reads the live Infobar height and
-    -- adds 20 for the healing layout, so the same number means different
-    -- placements at different resolutions. The 0 below is a placeholder.
+    -- y cannot be a constant: GetChatYOffset reads the live Infobar height,
+    -- so the same number means different placements at different
+    -- resolutions. Both layouts get the same y since LB-D18 (2026-11-22;
+    -- the healing layout's +20 is gone). The 0 below is a placeholder.
     Entry(SYSTEM_CHAT_FRAME, nil,
         Anchor("BOTTOMLEFT", "UIParent", "BOTTOMLEFT", CHAT_X, 0),
         {
@@ -565,9 +578,18 @@ Templates.base = {
     -- System 20: Cooldown Viewer
     -- Index 1 = Essential Cooldowns, Index 2 = Utility Cooldowns
     -- Index 3 = Tracked Buffs (icons), Index 4 = Tracked Buff Bars
+    --
+    -- LB-D18 (2026-11-22; layout-blueprint 7.11): one spot per row on both
+    -- layouts, computed against the LB-D19 bar gap (the top bar 32.41 higher
+    -- on DPS/Tank): the three icon rows centred at x 0, from DPS/Tank's saved
+    -- rows + 32.41; the buff bars with their left edge 4 clear of a centred
+    -- 40-player raid block, at Healing's height (clear of the player
+    -- tooltip). Healing overrides keep only their counts and sizes. Setting 1
+    -- is IconLimit, setting 3 IconSize. Computed from measuring session A;
+    -- session B (M13) confirms them (layout-blueprint 8.4 bakes a difference).
     -- =====================================================================
     Entry(SYSTEM_COOLDOWN_VIEWER, 1, -- Essential Cooldowns
-        Anchor("TOPLEFT", "UIParent", "TOPLEFT", 794.43096923828, -692.32843017578),
+        Anchor("CENTER", "UIParent", "CENTER", 0, -147.6),
         {
             { setting = 0, value = 0 },
             { setting = 1, value = 12 },
@@ -583,7 +605,7 @@ Templates.base = {
             { setting = 10, value = 1 },
         }),
     Entry(SYSTEM_COOLDOWN_VIEWER, 2, -- Utility Cooldowns
-        Anchor("TOPLEFT", "UIParent", "TOPLEFT", 804.86645507812, -736.42578125),
+        Anchor("CENTER", "UIParent", "CENTER", 0, -185.6),
         {
             { setting = 0, value = 0 },
             { setting = 1, value = 14 },
@@ -597,7 +619,7 @@ Templates.base = {
             { setting = 10, value = 1 },
         }),
     Entry(SYSTEM_COOLDOWN_VIEWER, 3, -- Tracked Buffs (BuffIcon)
-        Anchor("CENTER", "UIParent", "CENTER", -8.7646551132202, -250.50135803223),
+        Anchor("CENTER", "UIParent", "CENTER", 0, -218.1),
         {
             { setting = 0, value = 0 },
             { setting = 1, value = 1 },
@@ -611,7 +633,7 @@ Templates.base = {
             { setting = 10, value = 1 },
         }),
     Entry(SYSTEM_COOLDOWN_VIEWER, 4, -- Tracked Buff Bars
-        Anchor("BOTTOM", "UIParent", "BOTTOM", 391.52154541016, 175.15902709961),
+        Anchor("BOTTOM", "UIParent", "BOTTOM", 458.0, 203.6),
         {
             { setting = 0, value = 1 },
             { setting = 1, value = 1 },
@@ -734,54 +756,42 @@ Templates.base = {
 ---------------------------------------------------------------------------
 Templates.overrides = {}
 
--- DPS/Tank overrides: party frames compact horizontal at bottom, raid compact
-Templates.overrides.dpstank = {
-    -- Party frames: compact, horizontal, bottom of screen
-    ["3_4"] = Entry(SYSTEM_UNIT_FRAME, 4,
-        Anchor("BOTTOM", "UIParent", "BOTTOM", 0, 220),
-        {}),
-    -- Raid frames: compact, bottom-center
-    ["3_5"] = Entry(SYSTEM_UNIT_FRAME, 5,
-        Anchor("BOTTOM", "UIParent", "BOTTOM", 0, 200),
-        {}),
-}
+-- DPS/Tank ("dpstank") has no overrides: it is the base (LB-D18, 2026-11-22;
+-- its party and raid override moved into the base, layout-blueprint 7.6).
+-- BuildLayout skips the merge for a role with no table.
 
--- Healing overrides: encounter bar repositioned, talking head centered, CDV tuned for healer
--- Party/raid frames (3_4, 3_5) match base — no override needed
+-- Healing overrides: only what the role needs (LB-D18, 2026-11-22). The
+-- extra abilities box (5_nil) and the talking head (7_nil) take the base's
+-- spot on both layouts; party/raid frames (3_4, 3_5) match base.
 Templates.overrides.healing = {
-    -- Encounter bar: bottom-center for healer layout
+    -- Encounter bar: beside the bottom bars on Healing, kept different from
+    -- DPS/Tank's spot under the player frame by the owner (LB-D18).
     ["4_nil"] = Entry(SYSTEM_ENCOUNTER_BAR, nil,
         Anchor("BOTTOM", "UIParent", "BOTTOM", -337.72973632812, 137.04301452637),
         {}),
-    -- Extra abilities: shifted up for healer layout
-    ["5_nil"] = Entry(SYSTEM_EXTRA_ABILITIES, nil,
-        Anchor("BOTTOM", "UIParent", "BOTTOM", 0, 380),
-        {}),
-    -- External Defensives: repositioned for healer view, fewer rows (setting 5=3 vs base 4)
+    -- External Defensives: the base's position (LB-D18), smaller icons on
+    -- Healing: setting 5 is IconSize, 3 here against the base's 4.
     ["6_3"] = Entry(SYSTEM_AURA_FRAME, 3,
-        Anchor("TOPLEFT", "UIParent", "TOPLEFT", 658.40002441406, -618),
+        Anchor("TOPLEFT", "UIParent", "TOPLEFT", 664.12640380859, -696.42596435547),
         {
             { setting = 0, value = 1 },
             { setting = 1, value = 1 },
             { setting = 2, value = 0 },
             { setting = 3, value = 10 },
-            { setting = 5, value = 3 },
+            { setting = 5, value = 3 },    -- IconSize (base 4)
             { setting = 6, value = 5 },
             { setting = 8, value = 0 },
             { setting = 9, value = 100 },
         }),
-    -- Talking Head: top-center for healer layout
-    ["7_nil"] = Entry(SYSTEM_TALKING_HEAD, nil,
-        Anchor("TOP", "UIParent", "TOP", 18.717330932617, -94.512390136719),
-        {}),
-    -- Cooldown Viewer (idx=1): center anchor, 20-icon limit for healer
+    -- Cooldown Viewer (idx=1), Essential: the base's centred spot (LB-D18),
+    -- 20-icon limit kept on Healing.
     ["20_1"] = Entry(SYSTEM_COOLDOWN_VIEWER, 1,
-        Anchor("CENTER", "UIParent", "CENTER", -21.464200973511, -142.56060791016),
+        Anchor("CENTER", "UIParent", "CENTER", 0, -147.6),
         {
             { setting = 0, value = 0 },    -- Orientation = Horizontal
             { setting = 1, value = 20 },   -- IconLimit
             { setting = 2, value = 1 },    -- IconDirection = Right
-            { setting = 3, value = 3 },    -- BarCount
+            { setting = 3, value = 3 },    -- IconSize
             { setting = 4, value = 7 },    -- IconPadding (gap = value - 4; see Essential entry)
             { setting = 5, value = 100 },  -- Opacity
             { setting = 6, value = 0 },
@@ -789,14 +799,15 @@ Templates.overrides.healing = {
             { setting = 9, value = 1 },    -- ShowTimer
             { setting = 10, value = 1 },   -- ShowTooltips
         }),
-    -- Cooldown Viewer (idx=2): 20-icon limit, 4 bars for healer
+    -- Cooldown Viewer (idx=2), Utility: the base's centred spot (LB-D18),
+    -- Healing keeps its 20-icon limit and IconSize 4 (base 14 and 5).
     ["20_2"] = Entry(SYSTEM_COOLDOWN_VIEWER, 2,
-        Anchor("TOPLEFT", "UIParent", "TOPLEFT", 779.38739013672, -697.49383544922),
+        Anchor("CENTER", "UIParent", "CENTER", 0, -185.6),
         {
             { setting = 0, value = 0 },    -- Orientation = Horizontal
             { setting = 1, value = 20 },   -- IconLimit
             { setting = 2, value = 1 },    -- IconDirection = Right
-            { setting = 3, value = 4 },    -- BarCount
+            { setting = 3, value = 4 },    -- IconSize
             { setting = 4, value = 7 },    -- IconPadding (gap = value - 4; see Essential entry)
             { setting = 5, value = 100 },  -- Opacity
             { setting = 6, value = 0 },
@@ -804,29 +815,18 @@ Templates.overrides.healing = {
             { setting = 9, value = 1 },    -- ShowTimer
             { setting = 10, value = 1 },   -- ShowTooltips
         }),
-    -- Cooldown Viewer (idx=3): Tracked Buffs, repositioned for healer
-    ["20_3"] = Entry(SYSTEM_COOLDOWN_VIEWER, 3,
-        Anchor("TOPLEFT", "UIParent", "TOPLEFT", 817.06176757812, -728.20593261719),
-        {
-            { setting = 0, value = 0 },    -- Orientation = Horizontal
-            { setting = 1, value = 1 },    -- IconLimit
-            { setting = 2, value = 1 },    -- IconDirection = Right
-            { setting = 3, value = 2 },    -- BarCount
-            { setting = 4, value = 7 },    -- IconPadding (gap = value - 4; see Essential entry)
-            { setting = 5, value = 100 },  -- Opacity
-            { setting = 6, value = 0 },
-            { setting = 8, value = 1 },    -- HideWhenInactive
-            { setting = 9, value = 1 },    -- ShowTimer
-            { setting = 10, value = 1 },   -- ShowTooltips
-        }),
-    -- Cooldown Viewer (idx=4): Tracked Buff Bars, 3 bars for healer
+    -- Cooldown Viewer (idx=3), Tracked Buffs: no override; the base's centred
+    -- spot and settings on both layouts (LB-D18; its settings equalled the
+    -- base's).
+    -- Cooldown Viewer (idx=4), Tracked Buff Bars: the base's spot (LB-D18),
+    -- smaller icons kept on Healing (IconSize 3, base 5).
     ["20_4"] = Entry(SYSTEM_COOLDOWN_VIEWER, 4,
-        Anchor("BOTTOM", "UIParent", "BOTTOM", 352.61993408203, 203.55081176758),
+        Anchor("BOTTOM", "UIParent", "BOTTOM", 458.0, 203.6),
         {
             { setting = 0, value = 1 },    -- Mode = Bars
             { setting = 1, value = 1 },
             { setting = 2, value = 0 },
-            { setting = 3, value = 3 },    -- BarCount
+            { setting = 3, value = 3 },    -- IconSize
             { setting = 4, value = 0 },    -- Padding
             { setting = 5, value = 100 },  -- Opacity
             { setting = 6, value = 0 },
@@ -880,10 +880,9 @@ Templates.displayAdjustments = {
     ["4k_desk"] = {
         -- Minimap offset scaled
         ["2_nil"]  = { offsetX = -5, offsetY = -5 },
-        -- Objective tracker offset
-        ["12_nil"] = { offsetX = -15, offsetY = -10 },
-        -- Chat frame offset
-        ["8_nil"]  = { offsetX = 5, offsetY = 5 },
+        -- No objective tracker (12_nil, was -15,-10) or chat (8_nil, was
+        -- +5,+5) delta: both sit where LB-D18 puts them on this preset, the
+        -- owner's daily one (LB-D21, 2026-11-23; layout-blueprint 7.12).
         -- Buffs offset
         ["6_1"]    = { offsetX = -15, offsetY = -5 },
         ["6_2"]    = { offsetX = -15, offsetY = -5 },
@@ -991,6 +990,19 @@ Templates.BLIZZARD_BAR_CLUSTER = {
 }
 Templates.SYSTEM_ACTION_BAR = SYSTEM_ACTION_BAR
 Templates.SYSTEM_ENCOUNTER_EVENTS = SYSTEM_ENCOUNTER_EVENTS
+-- The one shared change (layout-blueprint 7.2, hud-tooltip 5.1, 2026-11-24):
+-- the systems the 4.3.0 new-defaults items write through
+-- EditModeManager:ResetSystemToTemplate / IsSystemAtTemplate / IsSystemAtAnchor.
+-- `editModeLayouts` writes 3_4, 3_5, 5_nil, 6_3, 7_nil, 8_nil, 12_nil and
+-- 20_1 to 20_4 (with index lists for 3, 6 and 20); `hudTooltip` writes 11_nil.
+Templates.SYSTEM_UNIT_FRAME = SYSTEM_UNIT_FRAME
+Templates.SYSTEM_EXTRA_ABILITIES = SYSTEM_EXTRA_ABILITIES
+Templates.SYSTEM_AURA_FRAME = SYSTEM_AURA_FRAME
+Templates.SYSTEM_TALKING_HEAD = SYSTEM_TALKING_HEAD
+Templates.SYSTEM_CHAT_FRAME = SYSTEM_CHAT_FRAME
+Templates.SYSTEM_HUD_TOOLTIP = SYSTEM_HUD_TOOLTIP
+Templates.SYSTEM_OBJECTIVE_TRACKER = SYSTEM_OBJECTIVE_TRACKER
+Templates.SYSTEM_COOLDOWN_VIEWER = SYSTEM_COOLDOWN_VIEWER
 
 function Templates.DeepCopy(orig)
     if type(orig) ~= "table" then
@@ -1040,9 +1052,9 @@ end
 -- Must run BEFORE ApplyDisplayAdjustments — those are deltas added on top, and
 -- computing afterwards would discard them.
 --
--- Chat (system 8): `RealUI.GetChatYOffset` reads the live Infobar height and
--- adds 20 for the healing layout, so a fixed y means different placements at
--- different resolutions and roles. Falls back to leaving the placeholder alone
+-- Chat (system 8): `RealUI.GetChatYOffset` reads the live Infobar height, so
+-- a fixed y means different placements at different resolutions (the same y
+-- on both roles since LB-D18). Falls back to leaving the placeholder alone
 -- if the helper is somehow unavailable, which is better than writing a 0 that
 -- would put chat on the screen edge.
 --
