@@ -14,6 +14,13 @@ local stanceBar, petBar
 function private.GetStanceBar() return stanceBar end
 function private.GetPetBar() return petBar end
 
+-- The stance/pet movers follow every rebuild: enable, forms gained or lost
+-- (UPDATE_SHAPESHIFT_FORMS rebuilds the stance bar alone), the relayout
+-- hooks below. Insecure frames only (Movers.lua RefreshMovers).
+local function RefreshMovers()
+    if private.RefreshMovers then private.RefreshMovers() end
+end
+
 local function AdoptButtons(holder, buttonPrefix, kind, count, size, padding, growH, growV)
     local dirH = (growH == "LEFT") and -1 or 1
     local vertical = (growV ~= nil)
@@ -66,6 +73,7 @@ function private.BuildStanceBar()
             _G.UnregisterStateDriver(stanceBar, "vis")
             stanceBar:Hide()
         end
+        RefreshMovers()
         return
     end
 
@@ -89,6 +97,7 @@ function private.BuildStanceBar()
         _G.UnregisterStateDriver(stanceBar, "vis")
         stanceBar:Hide()
     end
+    RefreshMovers()
 end
 
 function private.BuildPetBar()
@@ -98,6 +107,7 @@ function private.BuildPetBar()
             _G.UnregisterStateDriver(petBar, "vis")
             petBar:Hide()
         end
+        RefreshMovers()
         return
     end
 
@@ -111,6 +121,7 @@ function private.BuildPetBar()
     -- Vertical column (the shipped RealUI look: rows = 10).
     AdoptButtons(petBar, "PetActionButton", "Pet", 10, db.buttonSize, db.padding, nil, "DOWN")
     private.ApplyVisibility(petBar, db.visibility)
+    RefreshMovers()
 end
 
 local layoutHooksInstalled
@@ -141,6 +152,4 @@ function private.BuildStancePetBars()
     private.BuildStanceBar()
     private.BuildPetBar()
     InstallRelayoutHooks()
-    -- B239 phase 5: the stance/pet movers follow enable and forms changes.
-    if private.RefreshMovers then private.RefreshMovers() end
 end
