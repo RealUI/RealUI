@@ -48,6 +48,10 @@ function AB:OnInitialize()
     self.db.RegisterCallback(self, "OnProfileChanged", "OnProfileUpdate")
     self.db.RegisterCallback(self, "OnProfileCopied", "OnProfileUpdate")
     self.db.RegisterCallback(self, "OnProfileReset", "OnProfileUpdate")
+    -- B239 phase 5 (review finding 1): a bar drag in progress is committed
+    -- into the profile being left. Fired by SetProfile on this root database
+    -- before anything changes (Movers.lua, "Profile changes during a drag").
+    self.db.RegisterCallback(self, "OnProfileShutdown", "OnProfileShutdown")
 
     -- One-shot Bartender4 conversion. MUST be here rather than in OnEnable:
     -- Bartender4DB is only in memory while BT4 is installed, and OnEnable
@@ -156,7 +160,14 @@ function AB:OnEnable()
     end)
 end
 
+function AB:OnProfileShutdown()
+    if private.CommitDragOnProfileShutdown then private.CommitDragOnProfileShutdown() end
+end
+
 function AB:OnProfileUpdate()
+    -- A drag still running here (copy, reset, import: no shutdown fired) is
+    -- cancelled without a write before the bars take the new records.
+    if private.CancelDrag then private.CancelDrag() end
     private.QueueSecure(function()
         private.ApplyAllBars()
         private.ApplyBindings()
