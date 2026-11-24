@@ -484,6 +484,7 @@ do -- Other
                         name = "Enable Razer Naga Action Bar",
                         desc = "Enable action bar 6 for use with Razer Naga or similar multi-button mice. This bar appears at the bottom center of the screen.",
                         type = "toggle",
+                        width = "full",
                         get = function() return ActionBars.db.profile.enableNagaBar end,
                         set = function(info, value)
                             ActionBars.db.profile.enableNagaBar = value
