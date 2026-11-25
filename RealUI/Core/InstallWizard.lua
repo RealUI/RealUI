@@ -728,6 +728,20 @@ function InstallWizard:Complete()
     _G.StaticPopup_Show("REALUI_SETUP_RELOAD")
 end
 
+--- SetCVar for a CVar this client has. C_CVar.GetCVarInfo returns nothing for
+--- a CVar the client does not know: on retail 12.1.5 that is nameplateMotion
+--- and useCompactPartyFrames (owner's dumps, 2026-11-25; neither is used by
+--- the live, PTR or Forever UI source). SetCVar's API requires a valid CVar,
+--- so a missing one is skipped rather than set.
+--- @return boolean  true when the CVar exists and was set
+local function SetExistingCVar(cvar, value)
+    if _G.C_CVar.GetCVarInfo(cvar) == nil then
+        debug("CVar not on this client, skipped:", cvar)
+        return false
+    end
+    return _G.SetCVar(cvar, value) and true or false
+end
+
 -- Apply account-wide CVars (first-time setup only)
 function InstallWizard:ApplyAccountCVars()
     local accountCVars = {
@@ -780,6 +794,11 @@ function InstallWizard:ApplyAccountCVars()
         -- Quality of Life
         ["guildShowOffline"] = 0,                  -- Hide Offline Guild Members
         ["profanityFilter"] = 0,                   -- Turn off Profanity Filter
+
+        -- Nameplates. Moved from the character list (2026-11-26): the client
+        -- stores it per account (GetCVarInfo: isStoredServerAccount true on
+        -- retail 12.1.5), so a later character's wizard must not set it (X9).
+        ["nameplateShowAll"] = 1,                  -- Always show nameplates
     }
 
     -- Check if RealUI_CombatText is loaded. On the 12.x code path (Midnight
@@ -789,7 +808,7 @@ function InstallWizard:ApplyAccountCVars()
     end
 
     for cvar, value in next, accountCVars do
-        _G.SetCVar(cvar, value)
+        SetExistingCVar(cvar, value)
     end
 
     debug("Account CVars applied")
@@ -798,15 +817,17 @@ end
 -- Apply character-specific CVars (first-time setup only)
 function InstallWizard:ApplyCharacterCVars()
     local characterCVars = {
-        -- Nameplates
+        -- Nameplates. nameplateShowAll moved to the account list (2026-11-26).
+        -- nameplateMotion does not exist on retail 12.1.5; SetExistingCVar
+        -- skips it there.
         ["nameplateMotion"] = 1,                       -- Stacking Nameplates
-        ["nameplateShowAll"] = 1,                      -- Always show nameplates
         ["nameplateShowSelf"] = 0,                     -- Hide Personal Resource Display
 
         -- Combat
         ["displaySpellActivationOverlays"] = 1,        -- Turn on Spell Alerts
 
-        -- Raid/Party
+        -- Raid/Party. Does not exist on retail 12.1.5 (raid-style party frames
+        -- are an Edit Mode setting there, UseRaidStylePartyFrames); skipped.
         ["useCompactPartyFrames"] = 1,                 -- Raid-style party frames
 
         -- Quality of Life
@@ -814,7 +835,7 @@ function InstallWizard:ApplyCharacterCVars()
     }
 
     for cvar, value in next, characterCVars do
-        _G.SetCVar(cvar, value)
+        SetExistingCVar(cvar, value)
     end
 
     debug("Character CVars applied")
