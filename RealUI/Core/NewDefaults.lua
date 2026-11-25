@@ -89,7 +89,16 @@ end
      saved before 4.3.0 is one). The item is a notice: available and applied
      when the current layout's block follows the bars, unavailable with the
      reason otherwise; it writes nothing. ]]
-local GROUP_DRAG_REASON = "You placed these frames yourself. Reset position on the Party / Raid tab moves them to the action bars."
+-- The drag reason names the block that was placed (owner's run 2026-11-25:
+-- in a raid the raid block sat at the bars while the item said "these
+-- frames", which a placed party block alone also triggers). "Reset position"
+-- on the Party / Raid tab clears both anchors of the current layout
+-- (UnitFrames:ResetGroupPositions), so the second sentence holds in each case.
+local GROUP_DRAG_REASON = {
+    both = "You placed these frames yourself. Reset position on the Party / Raid tab moves them to the action bars.",
+    raid = "You placed the raid frames yourself. Reset position on the Party / Raid tab moves them to the action bars.",
+    party = "You placed the party frames yourself. Reset position on the Party / Raid tab moves them to the action bars.",
+}
 
 local function GroupLinkState()
     local UnitFrames = RealUI:GetModule("UnitFrames", true)
@@ -114,15 +123,20 @@ local function GroupLinkState()
     -- Per anchor, as Groups/Raid.lua's IsLinked resolves it: a saved drag wins
     -- (linked when it carries anchorTo = "bars"), else the position choice.
     local undragged = false
+    local placed = {}
     for _, which in ipairs({ "raid", "party" }) do
         local saved = type(ldb) == "table" and ldb[which]
         if type(saved) == "table" and next(saved) ~= nil then
             if saved.anchorTo ~= "bars" then
-                return false, GROUP_DRAG_REASON, true
+                placed[which] = true
             end
         else
             undragged = true
         end
+    end
+    if placed.raid or placed.party then
+        local key = (placed.raid and placed.party) and "both" or (placed.raid and "raid" or "party")
+        return false, GROUP_DRAG_REASON[key], true
     end
     if undragged and UnitFrames:GetGroupPosition() ~= "bars" then
         return false, "You chose Left side for these frames", true
@@ -946,14 +960,21 @@ local function BuildDialog()
             check:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", -28, -8)
         end
 
+        -- The label hangs from the checkbox's top, not its middle, and the
+        -- description hangs from the label's bottom, so a label that wraps
+        -- (a long reason in brackets) pushes its description down instead of
+        -- running over it (owner's run 2026-11-25, the group item's drag
+        -- reason). A one-line label sits where it did: centred on the 24-high
+        -- box, the description 22 below the box's top, as before.
         local label = content:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Med1")
-        label:SetPoint("LEFT", check, "RIGHT", 4, 0)
+        label:SetPoint("TOPLEFT", check, "TOPRIGHT", 4, -5)
         label:SetPoint("RIGHT", content, -4, 0)
         label:SetJustifyH("LEFT")
+        label:SetJustifyV("TOP")
         check.label = label
 
         local desc = content:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Small")
-        desc:SetPoint("TOPLEFT", check, "BOTTOMLEFT", 28, 2)
+        desc:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -3)
         desc:SetPoint("RIGHT", content, -4, 0)
         desc:SetJustifyH("LEFT")
         desc:SetTextColor(0.7, 0.7, 0.7)
