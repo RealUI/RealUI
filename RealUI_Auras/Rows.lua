@@ -191,6 +191,80 @@ function Rows.GetSettings(rowKey, layoutId)
     return layout and layout.rows and layout.rows[rowKey]
 end
 
+-- A row's defaults for a layout: Defaults.lua's own table
+-- (AurasAddon.defaults.profile.layouts[n].rows[rowKey]), never a copy.
+local function RowDefaultsFor(rowKey, layoutId)
+    local defaults = AurasAddon.defaults
+    local layouts = defaults and defaults.profile and defaults.profile.layouts
+    local layout = layouts and layouts[layoutId]
+    return layout and layout.rows and layout.rows[rowKey]
+end
+
+local function LayoutOf(layoutId)
+    return layoutId == 2 and 2 or (layoutId == 1 and 1 or Rows.GetLayout())
+end
+
+-- Whether two saved values are the same. The one table a row holds is
+-- `hideSpells` (spell ID -> true); a false entry counts as absent.
+local function SameValue(a, b)
+    if _G.type(a) ~= "table" or _G.type(b) ~= "table" then return a == b end
+    for k, v in _G.next, a do
+        if v and not b[k] then return false end
+    end
+    for k, v in _G.next, b do
+        if v and not a[k] then return false end
+    end
+    return true
+end
+
+--- Whether a row holds its defaults on a layout (the current one by
+--- default): every key equal to Defaults.lua's value, and no other key.
+--- "Reset this row" (AS-D27 a) is greyed while this is true. Also for /dump:
+--- `/dump RealUI_Auras.Rows.IsDefault("targetBuffs")`.
+--- @return true or false; nil for an unknown row
+function Rows.IsDefault(rowKey, layoutId)
+    layoutId = LayoutOf(layoutId)
+    local settings = Rows.GetSettings(rowKey, layoutId)
+    local defaults = RowDefaultsFor(rowKey, layoutId)
+    if not (settings and defaults) then return nil end
+    for key, value in _G.next, defaults do
+        if not SameValue(settings[key], value) then return false end
+    end
+    for key in _G.next, settings do
+        if defaults[key] == nil then return false end
+    end
+    return true
+end
+
+--- Put one row back to its defaults on a layout (the current one by
+--- default): "Reset this row" (AS-D27 a). Every key is set to Defaults.lua's
+--- value (a table value as a new empty or copied table), and a key Defaults
+--- does not know is removed. AceDB strips default-equal values when it saves,
+--- so the saved row ends up empty. Only this row and this layout; the
+--- page-level settings (placement, the Cooldown Manager option, private
+--- auras) are not row settings and are not touched. Writes only: the caller
+--- asks for the refresh (AurasAddon:RequestRefresh), as every control does.
+--- @return true when the row was reset
+function Rows.ResetRow(rowKey, layoutId)
+    layoutId = LayoutOf(layoutId)
+    local settings = Rows.GetSettings(rowKey, layoutId)
+    local defaults = RowDefaultsFor(rowKey, layoutId)
+    if not (settings and defaults) then return false end
+    for key in _G.next, settings do
+        if defaults[key] == nil then settings[key] = nil end
+    end
+    for key, value in _G.next, defaults do
+        if _G.type(value) == "table" then
+            local copy = {}
+            for k, v in _G.next, value do copy[k] = v end
+            settings[key] = copy
+        else
+            settings[key] = value
+        end
+    end
+    return true
+end
+
 --- Whether a row is to be drawn in the current layout.
 -- The player's two rows are drawn only in HuD placement, whatever their own
 -- settings say (Requirement 5.4); in corner placement Blizzard's own frames
