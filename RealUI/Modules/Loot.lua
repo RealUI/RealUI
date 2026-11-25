@@ -77,6 +77,24 @@ local GroupLootIconSize = 32
 local grouplootlist, grouplootframes = {}, {}
 local RealUIGroupLootFrame
 
+-- B283: one entry per roll. A roll can reach the list from START_LOOT_ROLL and
+-- from the GetActiveLootRollIDs re-fill in InitializeGroupLoot; a second add
+-- for a listed roll keeps the one entry and only fills in a missing rollTime.
+-- @return true when the roll was added, false when it was already listed
+local function AddGroupLootRoll(rollId, rollTime, source)
+    for _, value in next, grouplootlist do
+        if value.rollId == rollId then
+            if rollTime and not value.rollTime then
+                value.rollTime = rollTime
+            end
+            GroupLootDebug(source, "rollId=".._G.tostring(rollId), "already listed")
+            return false
+        end
+    end
+    _G.tinsert(grouplootlist, {rollId = rollId, rollTime = rollTime})
+    return true
+end
+
 local function GroupLootOnEvent(self, event, ...)
     if event == "START_LOOT_ROLL" then
         local rollId, rollTime = ...
@@ -92,7 +110,7 @@ local function GroupLootOnEvent(self, event, ...)
             "transmog=".._G.tostring(canTransmog),
             "linkType=".._G.tostring(type(rollLink) == "string" and rollLink:match("|H([^:|]+):") or nil)
         )
-        _G.tinsert(grouplootlist, {rollId = rollId, rollTime = rollTime})
+        AddGroupLootRoll(rollId, rollTime, "START_LOOT_ROLL")
         Loot:UpdateGroupLoot()
     elseif event == "CONFIRM_LOOT_ROLL" then
         -- Server requires confirmation before the roll registers (e.g. housing decors,
@@ -377,12 +395,19 @@ function Loot:GroupLootPosition()
 end
 
 function Loot:InitializeGroupLoot()
-    RealUIGroupLootFrame = _G.CreateFrame("Frame", "RealUI_GroupLoot", _G.UIParent)
-    RealUIGroupLootFrame:RegisterEvent("START_LOOT_ROLL")
-    RealUIGroupLootFrame:RegisterEvent("LOOT_ROLLS_COMPLETE")
-    RealUIGroupLootFrame:RegisterEvent("CONFIRM_LOOT_ROLL")
-    RealUIGroupLootFrame:RegisterEvent("CONFIRM_DISENCHANT_ROLL")
-    RealUIGroupLootFrame:SetScript("OnEvent", GroupLootOnEvent)
+    -- B283: RefreshMod runs on PLAYER_LOGIN and again on every RealUI profile
+    -- change (ModuleFramework OnProfileUpdate), so this runs more than once
+    -- per session. The event frame is made once: each run used to make a new
+    -- one listening to START_LOOT_ROLL, and every roll was listed once per
+    -- frame (two after one profile switch, e.g. a spec with its own profile).
+    if not RealUIGroupLootFrame then
+        RealUIGroupLootFrame = _G.CreateFrame("Frame", "RealUI_GroupLoot", _G.UIParent)
+        RealUIGroupLootFrame:RegisterEvent("START_LOOT_ROLL")
+        RealUIGroupLootFrame:RegisterEvent("LOOT_ROLLS_COMPLETE")
+        RealUIGroupLootFrame:RegisterEvent("CONFIRM_LOOT_ROLL")
+        RealUIGroupLootFrame:RegisterEvent("CONFIRM_DISENCHANT_ROLL")
+        RealUIGroupLootFrame:SetScript("OnEvent", GroupLootOnEvent)
+    end
     RealUIGroupLootFrame:SetFrameStrata("HIGH")
     RealUIGroupLootFrame:SetWidth(db.grouplootwidth)
     RealUIGroupLootFrame:SetHeight(24)
@@ -411,7 +436,7 @@ function Loot:InitializeGroupLoot()
     local pendingIDs = _G.GetActiveLootRollIDs and _G.GetActiveLootRollIDs()
     if pendingIDs then
         for i = 1, #pendingIDs do
-            _G.tinsert(grouplootlist, {rollId = pendingIDs[i]})
+            AddGroupLootRoll(pendingIDs[i], nil, "GetActiveLootRollIDs")
         end
         if #pendingIDs > 0 then
             self:UpdateGroupLoot()
