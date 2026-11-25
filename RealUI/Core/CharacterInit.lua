@@ -308,11 +308,14 @@ function CharacterInit:ApplyInitialSettings()
     _G.SetChatWindowAlpha(1, 0)
     _G.SetChatWindowAlpha(2, 0)
 
-    -- Character-specific CVars
+    -- Character-specific CVars: the same list as InstallWizard:ApplyCharacterCVars.
+    -- nameplateShowAll is stored per account (retail 12.1.5) and is set only by
+    -- the wizard's account step on a first-time account (X9), not here. A CVar
+    -- the client does not have (nameplateMotion and useCompactPartyFrames on
+    -- retail 12.1.5) is skipped: C_CVar.GetCVarInfo returns nothing for it.
     local characterCVars = {
         -- Nameplates
         ["nameplateMotion"] = 1,          -- Stacking Nameplates
-        ["nameplateShowAll"] = 1,         -- Always show nameplates
         ["nameplateShowSelf"] = 0,        -- Hide Personal Resource Display
 
         -- Combat
@@ -326,7 +329,11 @@ function CharacterInit:ApplyInitialSettings()
     }
 
     for cvar, value in next, characterCVars do
-        _G.SetCVar(cvar, value)
+        if _G.C_CVar.GetCVarInfo(cvar) ~= nil then
+            _G.SetCVar(cvar, value)
+        else
+            debug("CVar not on this client, skipped:", cvar)
+        end
     end
 
     debug("Initial settings applied")
