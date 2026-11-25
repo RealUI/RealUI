@@ -53,6 +53,12 @@ local ANCHOR_LABELS = {
 
 local LAYOUT_NAMES = { "DPS/Tank", "Healing" }
 
+-- rowKey -> its tab's name, for the "Reset this row" confirm (AS-D27 a).
+local ROW_UNIT_NAMES = {}
+for _, tab in ipairs(UNIT_TABS) do
+    for _, rowKey in ipairs(tab.rows) do ROW_UNIT_NAMES[rowKey] = tab.name end
+end
+
 ---------------------------------------------------------------------------
 -- Public: RealUI_Config pulls this into the RealUI options tree when it
 -- loads. Pulling avoids racing RealUI_Config's InitializeOptions, which only
@@ -537,6 +543,36 @@ function BuildRowOptions(rowKey, order)
                 type = "description",
                 width = "full",
                 order = 32,
+            },
+            -- AS-D27 a: this row's controls back to their defaults, this
+            -- layout only. Not the page-level settings above the boxes.
+            reset = {
+                name = "Reset this row",
+                desc = function()
+                    if AurasAddon.Rows.IsDefault(rowKey) then
+                        return "This row already holds its defaults on this layout."
+                    end
+                    return "Puts every setting in this box back to its default, the hidden spells"
+                        .. " included, on the " .. (LAYOUT_NAMES[AurasAddon.Rows.GetLayout()] or "current")
+                        .. " layout only. The other layout and the other rows keep theirs."
+                end,
+                type = "execute",
+                order = 40,
+                disabled = function()
+                    return Blocked() or AurasAddon.Rows.IsDefault(rowKey) ~= false
+                end,
+                confirm = function()
+                    return ("Put the %s %s row back to its defaults on the %s layout?"):format(
+                        ROW_UNIT_NAMES[rowKey] or "", isDebuff and "Debuffs" or "Buffs",
+                        LAYOUT_NAMES[AurasAddon.Rows.GetLayout()] or "current")
+                end,
+                func = function()
+                    if not AurasAddon.Rows.ResetRow(rowKey) then return end
+                    if not AurasAddon:RequestRefresh(rowKey) then
+                        _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
+                    end
+                    NotifyChange()
+                end,
             },
         },
     }
