@@ -73,6 +73,19 @@ local function ReadRect(frame)
     end
 end
 
+--- A bar's or holder's own rect in UIParent units (the movers' units). A
+--- bar's GetRect is in its own scaled space, so it is converted by the two
+--- effective scales; nil when any value is not readable. Reading a rect is
+--- legal in combat.
+local function ReadFrameRectInParent(frame)
+    local left, bottom, width, height = ReadRect(frame)
+    if not left then return nil end
+    local frameScale, parentScale = frame:GetEffectiveScale(), _G.UIParent:GetEffectiveScale()
+    if not (Readable(frameScale) and Readable(parentScale) and parentScale > 0) then return nil end
+    local ratio = frameScale / parentScale
+    return left * ratio, bottom * ratio, width * ratio, height * ratio
+end
+
 --[[ The targets: what each mover moves, how its saved point is anchored, and
      where a drop is written. Keys: bar ids 1-6, "stance", "pet". ]]
 
@@ -267,7 +280,20 @@ function FinishDrag(mover, retries, commit)
     mover:SetScript("OnUpdate", nil)
     local key = mover.key
     local frame, corner, position = GetAnchoring(key)
-    local left, bottom, width, height = ReadRect(mover)
+    -- Phase 6 (Fable review of phase 5, finding 3): in lockdown the bar no
+    -- longer follows the mover (OnDragUpdate stops re-pointing it), so the
+    -- point saved is the BAR's, where it already stands; the queued apply
+    -- then moves nothing when combat ends. Out of combat the bar has
+    -- followed the mover every frame, and the mover is measured as before.
+    -- If the bar's rect cannot be read, the mover's is used.
+    local inLockdown = _G.InCombatLockdown()
+    local left, bottom, width, height
+    if inLockdown and frame then
+        left, bottom, width, height = ReadFrameRectInParent(frame)
+    end
+    if not left then
+        left, bottom, width, height = ReadRect(mover)
+    end
     if not left and not commit then
         retries = (retries or 0) + 1
         if retries <= DROP_RETRIES then
@@ -299,8 +325,8 @@ function FinishDrag(mover, retries, commit)
             SaveTarget(key, x, y, true)
             return
         end
-        if _G.InCombatLockdown() then
-            Print(("%s is placed when combat ends."):format(TargetLabel(key)))
+        if inLockdown then
+            Print(("%s: drag ended by combat, saved where the bar stands."):format(TargetLabel(key)))
         end
         SaveTarget(key, x, y)
     end
@@ -443,6 +469,60 @@ local function OnWatchUpdate(_, elapsed)
     if elapsedSinceCheck < POLL_INTERVAL then return end
     elapsedSinceCheck = 0
     Evaluate()
+end
+
+--[[ Combat (phase 6, task 6.1; design.md decision 9 and the combat table).
+
+     PLAYER_REGEN_DISABLED fires as combat starts, before lockdown takes
+     effect (task 6.2 checks that in game): `/rab move` goes off with one
+     line, a drag in progress is committed, and the layer hides. Nothing on a
+     bar is called here except through FinishDrag's save, whose apply goes
+     through QueueSecure. If lockdown is already on, FinishDrag measures the
+     bar, saves that, and the queued apply runs at PLAYER_REGEN_ENABLED, with
+     one chat line.
+
+     The watch's own tick (Evaluate: want is false in combat) is the
+     fallback and normally runs second, up to 0.1 s later; by then the
+     handler has set layerWanted false and the toggle off, so it finds
+     nothing to change. Running both is harmless: each acts only on a change.
+
+     After combat the queue runs first (AB:PLAYER_REGEN_ENABLED), then
+     OnCombatEnd lets the watch show the layer again if Edit Mode is still
+     active. `/rab move` stays off (AF-D15 b's rule that only Edit Mode
+     brings the movers back after it was switched off). ]]
+
+local devCombatTiming = false  -- 6.2: `/rab devcombat` toggles it for this session
+
+function private.ToggleDevCombatTiming()
+    devCombatTiming = not devCombatTiming
+    Print(("dev: combat timing print %s."):format(devCombatTiming and "on" or "off"))
+end
+
+function private.OnCombatStart()
+    if devCombatTiming then
+        Print(("dev: PLAYER_REGEN_DISABLED, InCombatLockdown() = %s"):format(
+            _G.tostring(_G.InCombatLockdown())))
+    end
+    if moveToggle then
+        moveToggle = false
+        Print("bar movers off: combat started.")
+    end
+    toggleClearedByExit = false  -- the combat line says it; no second line
+    if layerWanted then
+        layerWanted = false
+        SetLayerShown(false)  -- finishes a drag in progress first
+    elseif activeDrag then
+        FinishDrag(activeDrag)
+    end
+end
+
+function private.OnCombatEnd()
+    -- The queue has run (AB:PLAYER_REGEN_ENABLED calls this after it). The
+    -- watch is still running while Edit Mode is active; one check now
+    -- instead of on its next tick.
+    if editModeActive and watcher then
+        Evaluate()
+    end
 end
 
 local function StartWatch()
