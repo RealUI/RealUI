@@ -32,6 +32,9 @@ local function BarOptions(id)
         return AB.dbActionBars.profile.actionbars[id]
     end
     local function refresh()
+        -- B239 phase 6: a change made in combat is saved now and applied when
+        -- combat ends; one line per bar per combat (requirement 5.5).
+        private.NoteDeferredInCombat("bar" .. id, ("Bar %d changes when combat ends."):format(id))
         private.RefreshBar(id)
     end
 
@@ -235,6 +238,7 @@ end
 local function AuxBarOptions(displayName, order, getDB)
     local limit = OffsetLimit()
     local function refresh()
+        private.NoteDeferredInCombat(displayName, displayName .. " changes when combat ends.")
         private.QueueSecure(private.BuildStancePetBars)
     end
     return {
