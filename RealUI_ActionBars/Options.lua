@@ -202,13 +202,30 @@ local function BarOptions(id)
                 },
             },
             -- B239: bars 1-5 in Free only. Back to the spot the HuD layout
-            -- would give the bar; it stays Free.
+            -- would give the bar; it stays Free. B285: bar 6 in both modes,
+            -- back to its automatic spot.
             resetPosition = {
                 type = "execute", name = "Reset position", order = 10.5,
-                desc = "Put this bar back where the HuD layout would place it. It stays Free.",
-                hidden = function() return not (id <= 5 and private.IsFree()) end,
-                confirm = function() return ("Put %s back where the HuD layout would place it?"):format(barName()) end,
-                func = function() private.ResetFreePositions(id) end,
+                desc = function()
+                    if id == 6 then
+                        return "Put this bar back on its automatic spot: just above the Infobar, to the right of where the HuD layout stacks the main bars."
+                    end
+                    return "Put this bar back where the HuD layout would place it. It stays Free."
+                end,
+                hidden = function() return not (id == 6 or (id <= 5 and private.IsFree())) end,
+                confirm = function()
+                    if id == 6 then
+                        return ("Put %s back on its automatic spot?"):format(barName())
+                    end
+                    return ("Put %s back where the HuD layout would place it?"):format(barName())
+                end,
+                func = function()
+                    if id == 6 then
+                        private.ResetBarPosition(6)
+                    else
+                        private.ResetFreePositions(id)
+                    end
+                end,
             },
             visibility = {
                 type = "input", name = "Visibility conditional", width = "full", order = 11,
@@ -235,7 +252,7 @@ local function BarOptions(id)
     }
 end
 
-local function AuxBarOptions(displayName, order, getDB)
+local function AuxBarOptions(displayName, order, getDB, key)
     local limit = OffsetLimit()
     local function refresh()
         private.NoteDeferredInCombat(displayName, displayName .. " changes when combat ends.")
@@ -278,6 +295,15 @@ local function AuxBarOptions(displayName, order, getDB)
                         set = function(_, v) getDB().position.y = v; refresh() end,
                     },
                 },
+            },
+            -- B285: back to the shipped point, in both bar placement modes.
+            resetPosition = {
+                type = "execute", name = "Reset position", order = 4.5,
+                desc = ("Put the %s back on its default spot."):format(displayName),
+                confirm = function()
+                    return ("Put the %s back on its default spot?"):format(displayName)
+                end,
+                func = function() private.ResetBarPosition(key) end,
             },
             visibility = {
                 type = "input", name = "Visibility conditional", width = "full", order = 5,
@@ -364,8 +390,8 @@ local function BuildOptions()
                     if v then private.QueueSecure(private.ApplyExtraButtons) end
                 end,
             },
-            stance = AuxBarOptions("Stance Bar", 7, function() return AB.dbStanceBar.profile end),
-            pet = AuxBarOptions("Pet Bar", 8, function() return AB.dbPetBar.profile end),
+            stance = AuxBarOptions("Stance Bar", 7, function() return AB.dbStanceBar.profile end, "stance"),
+            pet = AuxBarOptions("Pet Bar", 8, function() return AB.dbPetBar.profile end, "pet"),
             -- Task 4.2: the vehicle-exit button gets position + scale only.
             -- Its visibility is Blizzard's (CanExitVehicle), so no visibility
             -- conditional or fade here — AuxBarOptions would offer both.
