@@ -542,9 +542,17 @@ _G.SlashCmdList.REALUIACTIONBARS = function(input)
         -- spots, for all of bars 1-5 or bar n. The bars stay Free.
         local arg = input:match("^resetpos%s+(.+)$")  -- nil for a bare "resetpos"
         local id = arg and _G.tonumber(arg)
+        -- B285: bar 6, the stance bar and the pet bar back to their default
+        -- spots, in both modes (ResetBarPosition).
+        local other = (id == 6 and 6) or ((arg == "stance" or arg == "pet") and arg) or nil
+        if other then
+            if private.ResetBarPosition(other) and not _G.InCombatLockdown() then
+                _G.print(("|cff30d0ffRealUI ActionBars|r: %s back on its default spot."):format(
+                    other == 6 and "bar 6" or (other .. " bar")))
+            end
         -- ResetFreePositions refuses an id outside 1-5 and resets nothing.
-        if (arg and not id) or not private.ResetFreePositions(id) then
-            _G.print("|cff30d0ffRealUI ActionBars|r: /rab resetpos [1-5] — reset the Free position of bars 1-5, or of one bar.")
+        elseif (arg and not id) or not private.ResetFreePositions(id) then
+            _G.print("|cff30d0ffRealUI ActionBars|r: /rab resetpos [1-5|6|stance|pet] — reset the Free position of bars 1-5, or of one bar; 6, stance and pet go back to their default spots.")
         elseif not _G.InCombatLockdown() then
             -- In combat ResetFreePositions has said it in one line already
             -- ("bar positions are reset when combat ends.").
