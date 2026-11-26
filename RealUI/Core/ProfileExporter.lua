@@ -496,6 +496,18 @@ function ProfileExporter:Import(encodedString, profileName)
                 if rab and rab.db then
                     local target = profileName or rab.db:GetCurrentProfile()
                     rab.db:SetProfile(target)
+                    -- AF-D16 (B239): an export made before 4.3.0 has no Bar
+                    -- Placement. The apply below writes only the keys the
+                    -- string carries, so a target in Free would stay Free
+                    -- with its `free` records replaced; it imports as HuD
+                    -- Layout instead. Every 4.3.0 export carries `placement`
+                    -- (AceDB copies the root default into the live profile),
+                    -- so those import unchanged. Written into the target
+                    -- before the apply fires OnProfileChanged; the decoded
+                    -- payload is left as it is.
+                    if scopeData.placement == nil then
+                        rab.db.profile.placement = "layout"
+                    end
                     ApplyProfileWithNamespaces(rab.db, scopeData)
                     importedScopes[#importedScopes + 1] = scope
                 end
