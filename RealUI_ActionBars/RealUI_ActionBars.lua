@@ -22,10 +22,43 @@ function private.QueueSecure(fn)
     pending[#pending + 1] = fn
 end
 
+--- B239 phase 6: one chat line per change made in combat, not one per call.
+--- An options slider fires its setter on every step, so a change is named
+--- by `key` and told once per combat; the list is cleared when combat ends.
+--- Only in lockdown; outside it the change applies at once and says nothing.
+local notedThisCombat = {}
+function private.NoteDeferredInCombat(key, text)
+    if not _G.InCombatLockdown() or notedThisCombat[key] then return end
+    notedThisCombat[key] = true
+    _G.print("|cff30d0ffRealUI ActionBars|r: " .. text)
+end
+
+-- B239 phase 6 (task 6.1): combat starts. Before lockdown takes effect, as a
+-- rule (task 6.2 checks it): the movers hide and a drag is committed
+-- (Movers.lua OnCombatStart).
+function AB:PLAYER_REGEN_DISABLED()
+    if private.OnCombatStart then private.OnCombatStart() end
+end
+
 function AB:PLAYER_REGEN_ENABLED()
+    -- Cleared first, so a failure below cannot keep a line from the next
+    -- combat (Fable review of phase 6, finding 2).
+    _G.wipe(notedThisCombat)
+    -- The queue is taken whole and replaced before anything runs: each
+    -- function runs once, in order. Lockdown is over, so a function queued by
+    -- a queued function runs at once inside QueueSecure (nested), not in a
+    -- later pass, and is never added to this list. Each runs through xpcall
+    -- with the game's error handler, so one that fails is reported and the
+    -- rest still run.
     local queue = pending
     pending = {}
-    for i = 1, #queue do queue[i]() end
+    local onError = _G.geterrorhandler()
+    for i = 1, #queue do
+        _G.xpcall(queue[i], onError)
+    end
+    -- B239 phase 6: after the queue, so the bars are where their records
+    -- say before the movers can show again (only while Edit Mode is open).
+    if private.OnCombatEnd then private.OnCombatEnd() end
 end
 
 --[[ Lifecycle ]]--
@@ -77,6 +110,7 @@ function AB:OnEnable()
     end
 
     self:RegisterEvent("PLAYER_REGEN_ENABLED")
+    self:RegisterEvent("PLAYER_REGEN_DISABLED")
 
     -- LAB only refreshes action-button cooldowns on ACTIONBAR_UPDATE_COOLDOWN.
     -- An item cooldown that starts around a loading screen (hearthstone)
@@ -165,11 +199,24 @@ function AB:OnProfileShutdown()
 end
 
 function AB:OnProfileUpdate()
+    -- The callbacks are registered in OnInitialize, and RealUI core switches
+    -- this database whether or not the addon runs. While it is disabled
+    -- (standing down for Bartender4) or not yet enabled, a profile change must
+    -- do nothing: building the stance and pet holders would take Blizzard's
+    -- buttons onto RealUI bars, and ApplyBindings would point the player's
+    -- keys at RealUI buttons that do not exist (Fable review of phase 6,
+    -- finding 1). OnEnable applies everything from the current profile.
+    if not self:IsEnabled() then return end
     -- A drag still running here (copy, reset, import: no shutdown fired) is
     -- cancelled without a write before the bars take the new records.
     if private.CancelDrag then private.CancelDrag() end
     private.QueueSecure(function()
         private.ApplyAllBars()
+        -- B239 phase 6 (Fable look at the phase 5 fixes, finding 4): the
+        -- stance and pet bars keep their `position` per bars profile too, so
+        -- they are rebuilt from the incoming profile with the bars. Reads the
+        -- bars' own namespaces only: no layout pass, no other profile.
+        private.BuildStancePetBars()
         private.ApplyBindings()
     end)
 end
@@ -498,7 +545,9 @@ _G.SlashCmdList.REALUIACTIONBARS = function(input)
         -- ResetFreePositions refuses an id outside 1-5 and resets nothing.
         if (arg and not id) or not private.ResetFreePositions(id) then
             _G.print("|cff30d0ffRealUI ActionBars|r: /rab resetpos [1-5] — reset the Free position of bars 1-5, or of one bar.")
-        else
+        elseif not _G.InCombatLockdown() then
+            -- In combat ResetFreePositions has said it in one line already
+            -- ("bar positions are reset when combat ends.").
             _G.print(("|cff30d0ffRealUI ActionBars|r: Free position of %s reset to the HuD layout spot%s."):format(
                 id and ("bar " .. id) or "bars 1-5",
                 private.IsFree() and "" or " (Bar Placement is HuD Layout: it applies when set to Free)"))
@@ -507,6 +556,10 @@ _G.SlashCmdList.REALUIACTIONBARS = function(input)
         -- B239: the mover toggle (AF-D4, task 5.5): movers outside Edit Mode,
         -- off by itself when combat starts (Movers.lua).
         if private.ToggleMovers then private.ToggleMovers() end
+    elseif input == "devcombat" then
+        -- B239 task 6.2, dev only: print InCombatLockdown() from inside the
+        -- PLAYER_REGEN_DISABLED handler. Session only; not in the usage line.
+        if private.ToggleDevCombatTiming then private.ToggleDevCombatTiming() end
     elseif private.OpenConfig then
         private.OpenConfig()
     else
