@@ -241,6 +241,56 @@ function private.ResetFreePositions(id)
     return true
 end
 
+--[[ B285: "Reset position" for the three bars the player places in both
+     modes: bar 6 (Naga), the stance bar and the pet bar. Active profile only.
+
+     Bar 6 goes back to its automatic spot, as on a profile that never moved
+     it: the shipped point with `auto = true`, which makes the next layout
+     pass (Integration.lua PlaceNagaBar) place it again, with the grow
+     directions that placement uses. Rows, size, scale and flyout stay. The
+     stance and pet bars get their shipped point; size, padding and enabled
+     stay. The values are written, not left for AceDB to fill in. Plain data;
+     the apply is queued. Disabled (standing down for Bartender4): data only,
+     as SetPlacement. ]]--
+
+local RESET_TARGETS = { [6] = true, stance = true, pet = true }
+
+local function ShippedPosition(key)
+    local ns = private.nsDefaults
+    if key == "stance" then return ns.StanceBar.profile.position end
+    if key == "pet" then return ns.PetBar.profile.position end
+    return ns.ActionBars.profile.actionbars[6].position
+end
+
+--- Put bar 6, "stance" or "pet" back on its default spot. Returns true, or
+--- false for any other key.
+function private.ResetBarPosition(key)
+    if not RESET_TARGETS[key] then return false end
+    local shipped = ShippedPosition(key)
+    local position
+    if key == "stance" then
+        position = AB.dbStanceBar.profile.position
+    elseif key == "pet" then
+        position = AB.dbPetBar.profile.position
+    else
+        position = AB.dbActionBars.profile.actionbars[6].position
+        position.auto = true
+    end
+    position.point, position.x, position.y = shipped.point, shipped.x, shipped.y
+    if AB:IsEnabled() then
+        if key == 6 then
+            QueueLayoutPass()  -- PlaceNagaBar runs inside the engine pass
+        else
+            private.QueueSecure(private.BuildStancePetBars)
+        end
+        if _G.InCombatLockdown() then
+            Print("bar positions are reset when combat ends.")
+        end
+    end
+    NotifyOptions()
+    return true
+end
+
 function AB:SetPlacement(mode) return private.SetPlacement(mode) end
 function AB:ResetFreePositions(id) return private.ResetFreePositions(id) end
 
