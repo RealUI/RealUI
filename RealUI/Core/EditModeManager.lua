@@ -62,12 +62,11 @@ local LAYOUT_NAMES = {
 -- items write; see also Container.lua, which keeps its own copy).
 local SYSTEM_OBJECTIVE_TRACKER = 12
 
--- B126: same deal for the ChatFrame system, plus its left inset. CHAT_X must
--- match `CHAT_X` in EditModeTemplates.lua and the 6 used by
--- CharacterInit:SetupChatFrames and the `chat` new-defaults item — those four
--- disagreeing is the bug this constant exists to stop recurring.
+-- B126: same deal for the ChatFrame system. Its left inset is `CHAT_X` in
+-- EditModeTemplates.lua (and the 6 of CharacterInit:SetupChatFrames and the
+-- `chat` new-defaults item); SetChatAnchor takes the whole anchor from the
+-- built template since B295, so this file keeps no copy of it.
 local SYSTEM_CHAT_FRAME = 8
-local CHAT_X = 6
 
 ---------------------------------------------------------------------------
 -- CooldownViewer
@@ -1248,6 +1247,15 @@ end
 --
 -- Combat and sole-writer guards match SetTrackerAnchor. Callers must be
 -- user-initiated and end in a reload — InstallWizard:Complete is both.
+--
+-- B295 (2026-11-29): the anchor is the template's, built as
+-- IsSystemAtTemplate builds it (BuildLayout with TemplatePresetId, so the
+-- display preset's chat delta is in it), and it is written into BOTH RealUI
+-- layouts, which share one chat spot since LB-D18. It used to be
+-- (CHAT_X, GetChatYOffset) without the preset's delta, into the active layout
+-- only, so after a full wizard run the other layout, and every preset with a
+-- chat delta (laptop, 4k_theater, ultrawide), read off the template. Only the
+-- anchor is written: the entry's settings (the chat frame's size) stay.
 -- @return boolean  true if the anchor was written
 function EditModeManager:SetChatAnchor()
     if InCombatLockdown() then
@@ -1255,43 +1263,46 @@ function EditModeManager:SetChatAnchor()
         return false
     end
 
-    if not RealUI.GetChatYOffset then return false end
-    local layoutId = (RealUI.cLayout == 2) and 2 or 1
-    local y = RealUI.GetChatYOffset(layoutId)
-    if not y then return false end
-
     local ok, data = pcall(C_EditMode.GetLayouts)
     if not ok or not data then
         debug("ERROR: C_EditMode.GetLayouts() failed:", data)
         return false
     end
 
-    local layoutIdx = self:GetActiveRealUILayoutIndex(data)
-    if not layoutIdx then
+    if not self:GetActiveRealUILayoutIndex(data) then
         debug("SetChatAnchor: active layout is not RealUI-managed, skipping")
         return false
     end
 
-    -- systemIndex 0 and nil are equivalent here — FindSystemInfo collapses them
-    -- (B126). Saved data uses nil; passing 0 matched nothing until that fix.
-    local sysInfo = self:FindSystemInfo(data.layouts[layoutIdx], SYSTEM_CHAT_FRAME, 0)
-    if not sysInfo or not sysInfo.anchorInfo then
-        debug("SetChatAnchor: system 8 entry not found in active layout")
+    local presetId = TemplatePresetId()
+    local targetType = self:GetCurrentLayoutType()
+    local wrote = false
+    for role, layoutName in pairs(LAYOUT_NAMES) do
+        local index = FindLayoutIndex(data, layoutName, targetType)
+        local built = index and self:BuildLayout(role, presetId)
+        -- systemIndex 0 and nil are equivalent here — FindSystemInfo collapses
+        -- them (B126). Saved data uses nil; passing 0 matched nothing until then.
+        local want = built and self:FindSystemInfo(built, SYSTEM_CHAT_FRAME, 0)
+        local sysInfo = index and self:FindSystemInfo(data.layouts[index], SYSTEM_CHAT_FRAME, 0)
+        if want and want.anchorInfo and sysInfo and sysInfo.anchorInfo then
+            local from, to = want.anchorInfo, sysInfo.anchorInfo
+            to.point         = from.point
+            to.relativeTo    = from.relativeTo
+            to.relativePoint = from.relativePoint
+            to.offsetX       = from.offsetX
+            to.offsetY       = from.offsetY
+            wrote = true
+            debug("SetChatAnchor:", layoutName, from.point, from.relativeTo, from.relativePoint,
+                from.offsetX, from.offsetY)
+        end
+    end
+
+    if not wrote then
+        debug("SetChatAnchor: no RealUI layout with a system 8 entry")
         return false
     end
 
-    sysInfo.anchorInfo.point         = "BOTTOMLEFT"
-    sysInfo.anchorInfo.relativeTo    = "UIParent"
-    sysInfo.anchorInfo.relativePoint = "BOTTOMLEFT"
-    sysInfo.anchorInfo.offsetX       = CHAT_X
-    sysInfo.anchorInfo.offsetY       = y
-
-    if not SaveLayouts(data, "SetChatAnchor") then
-        return false
-    end
-
-    debug("SetChatAnchor: wrote BOTTOMLEFT UIParent BOTTOMLEFT", CHAT_X, y)
-    return true
+    return SaveLayouts(data, "SetChatAnchor") and true or false
 end
 
 ---------------------------------------------------------------------------
