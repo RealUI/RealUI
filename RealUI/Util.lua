@@ -393,11 +393,20 @@ function RealUI.GetChatYOffset(layout)
     -- edit box, only fit at 1440p HiDPI and put the edit box over the Infobar
     -- anywhere the Infobar scale is not ~0.5.
     local infobar = _G.RealUI_Infobar
-    local barHeight = infobar and infobar:GetHeight()
-    if not barHeight or barHeight == 0 then
-        barHeight = RealUI.Scale and RealUI.Scale.Value(16) or 16
-    else
-        barHeight = barHeight * (infobar:GetScale() or 1)
+    -- B295: the Infobar's height (16, Infobar/Bar.lua BAR_HEIGHT) under the
+    -- STORED scale settings, which take effect at the next login, not under
+    -- the live frame's scale: a display preset applied in the setup wizard
+    -- changes the scale only at the wizard's closing reload, and the chat
+    -- position written before it must be the one the template check computes
+    -- after it. Equal to the live reading when no scale change is pending.
+    local barHeight = infobar and RealUI.GetSettledModdedHeight and RealUI.GetSettledModdedHeight(16)
+    if not barHeight then
+        barHeight = infobar and infobar:GetHeight()
+        if not barHeight or barHeight == 0 then
+            barHeight = RealUI.Scale and RealUI.Scale.Value(16) or 16
+        else
+            barHeight = barHeight * (infobar:GetScale() or 1)
+        end
     end
     -- Room for the edit box, which Blizzard anchors 2 below the chat frame.
     local editBox = _G.ChatFrame1EditBox
