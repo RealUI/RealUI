@@ -1015,3 +1015,40 @@ for _, method in next, positionMethods do
     ScaleAPI["RawSet"..method] = mt["Set"..method]
 end
 RealUI.Scale = ScaleAPI
+
+--[[ B295: the height, in UIParent units, of a modded frame sized with
+     Scale.Value(value), once the STORED scale settings are in effect.
+
+     A scale change (a display preset from the setup wizard or the config) is
+     only stored; UpdateUIScale and ResetScale apply it at the next login
+     (the UI Scale Strategy note above). Until that reload a live modded
+     frame keeps the old scale, so a position derived from it changes at the
+     reload: the setup wizard wrote the Edit Mode chat entry from the
+     Infobar's pre-preset scale, and the template check after the reload
+     computed another y. This reads the same rules from the stored settings:
+     uiMod and customScale as UpdateUIScale sets them at login, the frame
+     scale as ResetScale gives it. In a session with no pending change the
+     result equals the live frame's height times its scale.
+     @return number, or nil before the Skins database exists ]]
+function RealUI.GetSettledModdedHeight(value)
+    local db = private.skinsDB
+    if not db then return nil end
+    local _, physHeight = _G.GetPhysicalScreenSize()
+    if not physHeight or physHeight <= 0 then return nil end
+
+    local settledPixelScale = 768 / physHeight
+    local settledMod = (physHeight / 768) * (db.uiModScale or 1)
+    local height = floor(value * settledMod + 0.5)
+
+    local customScale = db.customScale or 1
+    if db.isPixelScale then
+        customScale = ScaleAPI.Round(settledPixelScale, 2)
+    end
+    local frameScale = 1
+    if db.isHighRes then
+        frameScale = customScale
+    elseif customScale > settledPixelScale then
+        frameScale = settledPixelScale / customScale
+    end
+    return height * frameScale
+end
