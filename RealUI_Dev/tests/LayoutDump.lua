@@ -117,9 +117,16 @@ function ns.commands:layoutdump()
 
     -- layout-blueprint 5.9 (LB-D3 a): the band against the raid block.
     local UF = RealUI:GetModule("UnitFrames", true)
-    local bandH, needH = UF and UF.GetGroupBandFit and UF:GetGroupBandFit()
-    _G.print(bandH and ("  band: height %s, raid block needs %s -> %s"):format(fmt(bandH), fmt(needH),
-        bandH < needH and "TOO SMALL, the block reaches above the band" or "fits")
+    -- Called in an if-block: an `and` chain keeps only the first return, which
+    -- left needH nil and threw on the compare below.
+    local bandH, needH
+    if UF and UF.GetGroupBandFit then
+        bandH, needH = UF:GetGroupBandFit()
+    end
+    local verdict = (type(bandH) == "number" and type(needH) == "number")
+        and (bandH < needH and "TOO SMALL, the block reaches above the band" or "fits")
+        or "can't tell"
+    _G.print(bandH and ("  band: height %s, raid block needs %s -> %s"):format(fmt(bandH), fmt(needH), verdict)
         or "  band: none (RealUI_ActionBars gives no band; the link is on the fallback)")
 
     _G.print("|cff00ccff[LayoutDump]|r position everything first (frames visible: set a target/focus that has a target), then paste this output back.")
