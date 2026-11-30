@@ -87,6 +87,10 @@ local function Flush()
     if AurasAddon.Tracked then
         AurasAddon.Tracked.CheckUse()
     end
+    -- The preview boxes of HuD test mode (task 8.1) follow the rows: a
+    -- setting, the placement, a layout switch, the boss side, and a preview
+    -- asked for in combat. Nothing while the preview is off.
+    Rows.UpdatePreview()
     return true
 end
 

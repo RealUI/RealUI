@@ -32,7 +32,9 @@
 --     combat, as oUF's element does.
 --   * A row's size is never read from its container (the engine sizes it
 --     with secret values). GetExtent computes it from the settings.
---   * Nothing but another aura container is anchored to a container.
+--   * Nothing but another aura container is anchored to a container. The
+--     preview boxes of HuD test mode (task 8.1, at the end of this file)
+--     hang on the hosts and on each other, never on a container.
 
 local AurasAddon = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras")
 local Filters = AurasAddon.Filters
@@ -922,9 +924,11 @@ end
 -- @param layoutId 1 or 2; the current layout by default. A row that wraps
 --                 at its host's width (maxWidth 0) uses the width the host
 --                 has now, whichever layout is asked for.
+-- @param icons    optional: the size at this many icons instead of the full
+--                 count (the AS-D26 reading of task 8.1: 36 buffs)
 -- @return width, height, icons per line, lines; or nil when the row is
 --         unknown or wraps at the width of a host that does not exist
-function Rows.GetExtent(rowKey, layoutId)
+function Rows.GetExtent(rowKey, layoutId, icons)
     local def = AurasAddon.rowDefs[rowKey]
     local settings = Rows.GetSettings(rowKey, layoutId)
     if not (def and settings) then return nil end
@@ -948,6 +952,9 @@ function Rows.GetExtent(rowKey, layoutId)
     if def.enchants then
         count = count + #ENCHANT_SLOTS
     end
+    if _G.type(icons) == "number" then
+        count = Whole(icons, 0)
+    end
     if count == 0 or size == 0 then return 0, 0, 0, 0 end
 
     -- The flow layout's rule: an icon goes on the line while the line,
@@ -958,4 +965,287 @@ function Rows.GetExtent(rowKey, layoutId)
     end
     local lines = _G.math.ceil(count / perLine)
     return perLine * size + (perLine - 1) * step, lines * size + (lines - 1) * step, perLine, lines
+end
+
+---------------------------------------------------------------------------
+-- Preview (task 8.1)
+--
+-- In HuD test mode every row that is drawn shows a box of its full extent
+-- (GetExtent), labelled with its row key, for measuring session B
+-- (layout-blueprint, "Measuring protocol", step 5). RealUI_Auras' own
+-- frames: a plain Frame per row and host frame, a child of the host so it
+-- shows and hides with it (boss frames in the test mode's demo, a target
+-- frame without a target). A box hangs on the host by the row's resolved
+-- anchor, or on the box of the row it hangs `after`, exactly as the row's
+-- container does, and never on a container. Nothing is written onto the
+-- host. The boxes take no mouse and ignore the HuD's fade.
+--
+-- Combat: the boxes are not protected (nothing protected hangs on them or
+-- under them), but they are anchored to secure unit frames, so they are
+-- built and placed out of combat only, like the rows. SetPreview(true) in
+-- combat places nothing; the boxes come with the queue's flush when combat
+-- ends (Core.lua's Flush ends in UpdatePreview). SetPreview(false) hides the
+-- boxes at once, in combat too: Hide on a frame of our own that nothing
+-- protected depends on.
+---------------------------------------------------------------------------
+
+local preview = {
+    wanted = false,  -- test mode is on
+    pending = false, -- asked for in combat, placed when combat ends
+}
+-- previewBoxes[rowKey][host] = box
+local previewBoxes = {}
+-- box -> { label = FontString, anchor = resolved anchor name, shown = bool }
+local boxInfo = {}
+
+local BOX_COLORS = {
+    buff = { 0.25, 0.85, 0.35 },
+    debuff = { 0.95, 0.30, 0.25 },
+}
+
+-- A 1-unit edge inside the box, so the box's outer edge is the extent.
+local BOX_EDGES = {
+    { "TOPLEFT", "TOPRIGHT", nil, 1 },
+    { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+    { "TOPLEFT", "BOTTOMLEFT", 1, nil },
+    { "TOPRIGHT", "BOTTOMRIGHT", 1, nil },
+}
+
+local function MakeBox(def, host)
+    local box = _G.CreateFrame("Frame", nil, host)
+    box:EnableMouse(false)
+    box:SetIgnoreParentAlpha(true)
+    box:SetFrameLevel(_G.math.min(host:GetFrameLevel() + 30, 9000))
+    local color = BOX_COLORS[def.kind] or BOX_COLORS.buff
+
+    local fill = box:CreateTexture(nil, "BACKGROUND")
+    fill:SetAllPoints()
+    fill:SetColorTexture(color[1], color[2], color[3], 0.18)
+
+    for _, edge in _G.ipairs(BOX_EDGES) do
+        local line = box:CreateTexture(nil, "BORDER")
+        line:SetColorTexture(color[1], color[2], color[3], 0.9)
+        line:SetPoint(edge[1])
+        line:SetPoint(edge[2])
+        if edge[3] then line:SetWidth(edge[3]) end
+        if edge[4] then line:SetHeight(edge[4]) end
+    end
+
+    local label = box:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -2)
+    label:SetJustifyH("LEFT")
+    label:SetTextColor(1, 1, 1)
+
+    boxInfo[box] = { label = label, shown = false }
+    box:Hide()
+    return box
+end
+
+local function GetBox(rowKey, def, host)
+    local rowBoxes = previewBoxes[rowKey]
+    if not rowBoxes then
+        rowBoxes = {}
+        previewBoxes[rowKey] = rowBoxes
+    end
+    local box = rowBoxes[host]
+    if not box then
+        box = MakeBox(def, host)
+        rowBoxes[host] = box
+    end
+    return box
+end
+
+local function HideBox(box)
+    box:Hide()
+    boxInfo[box].shown = false
+end
+
+local function HideAllBoxes()
+    for _, rowBoxes in _G.next, previewBoxes do
+        for _, box in _G.next, rowBoxes do
+            HideBox(box)
+        end
+    end
+end
+
+-- The box of the row named by `after`, under AfterContainer's rule: a row
+-- of the same host, earlier in the build order, whose box is shown on this
+-- host frame by the same anchor.
+local function AfterBox(rowKey, def, settings, host, anchorName)
+    local afterKey = settings.after
+    if not afterKey or afterKey == rowKey then return nil end
+    local afterDef = AurasAddon.rowDefs[afterKey]
+    if not (afterDef and afterDef.host == def.host) then return nil end
+    for _, key in _G.ipairs(AurasAddon.rowOrder) do
+        if key == rowKey then return nil end
+        if key == afterKey then break end
+    end
+    local box = previewBoxes[afterKey] and previewBoxes[afterKey][host]
+    local info = box and boxInfo[box]
+    if info and info.shown and info.anchor == anchorName then
+        return box
+    end
+end
+
+--- Bring the preview boxes in line with the rows: every row that is drawn
+--- gets a box on each of its host frames, every other box is hidden. Called
+--- by SetPreview and at the end of every refresh flush (Core.lua), so the
+--- boxes follow a setting, the placement, a layout switch or the boss side.
+--- Out of combat only; in combat it places nothing and returns false.
+function Rows.UpdatePreview()
+    if not preview.wanted then
+        HideAllBoxes()
+        preview.pending = false
+        return true
+    end
+    if _G.InCombatLockdown() then
+        preview.pending = true
+        return false
+    end
+    preview.pending = false
+
+    -- Every box counts as unplaced until this pass places it, so AfterBox
+    -- never chains to a box of the last pass; the unplaced are hidden at the
+    -- end (not first, so a box that stays does not flicker).
+    for _, info in _G.next, boxInfo do
+        info.shown = false
+    end
+    local UnitFrames = HostInterface()
+    if AurasAddon:IsActive() and UnitFrames then
+        for _, rowKey in _G.ipairs(AurasAddon.rowOrder) do
+            local def = AurasAddon.rowDefs[rowKey]
+            local settings = Rows.GetSettings(rowKey)
+            -- No host is not an error: arena frames switched off.
+            local hosts = Rows.IsWanted(rowKey) and UnitFrames:GetAuraHosts(def.host)
+            local width, height = Rows.GetExtent(rowKey)
+            if hosts and width and width > 0 and height > 0 then
+                local resolved = ResolveAnchor(def, settings)
+                for i = 1, #hosts do
+                    local host = hosts[i]
+                    local box = GetBox(rowKey, def, host)
+                    local info = boxInfo[box]
+                    box:ClearAllPoints()
+                    local afterBox = AfterBox(rowKey, def, settings, host, resolved.name)
+                    if afterBox then
+                        box:SetPoint(resolved.afterOwnPoint, afterBox, resolved.afterPoint,
+                            resolved.afterX, resolved.afterY)
+                    else
+                        box:SetPoint(resolved.point, host, resolved.hostPoint, resolved.x, resolved.y)
+                    end
+                    box:SetSize(width, height)
+                    info.label:SetText(("%s %dx%d"):format(rowKey,
+                        _G.math.floor(width + 0.5), _G.math.floor(height + 0.5)))
+                    info.anchor = resolved.name
+                    info.shown = true
+                    box:Show()
+                end
+            end
+        end
+    end
+    for box, info in _G.next, boxInfo do
+        if not info.shown then box:Hide() end
+    end
+    return true
+end
+
+--- Show or hide the preview boxes. RealUI:HuDTestMode (RealUI_Config)
+--- calls it as _G.RealUI_Auras.Rows.SetPreview(isConfigMode) when test mode
+--- goes on and off. Safe to call again with the same value, before the
+--- rows exist, without a host, and in combat (see "Combat" above).
+--- @param show true when test mode goes on, false when it goes off
+--- @return true when the boxes are as asked now; false when they wait for
+---         the end of combat
+function Rows.SetPreview(show)
+    preview.wanted = show and true or false
+    return Rows.UpdatePreview()
+end
+
+--- Whether the preview is on, and whether it waits for the end of combat.
+function Rows.IsPreviewShown()
+    return preview.wanted, preview.pending
+end
+
+---------------------------------------------------------------------------
+-- Readings (task 8.1, for measuring session B)
+---------------------------------------------------------------------------
+
+local function BoxRect(box)
+    local info = box and boxInfo[box]
+    if not (info and info.shown) then return nil end
+    local left, bottom, width, height = box:GetRect()
+    if _G.type(left) ~= "number" then return nil end
+    return { left = left, bottom = bottom, width = width, height = height }
+end
+
+--- Everything the rows' code uses for one row in the current layout, for
+--- RealUI_Dev's `/realdev aurarows`: the settings as stored, the anchor as
+--- resolved, the wrap width with its source, the extent and the preview
+--- boxes' screen rectangles (false for a host frame without a shown box).
+--- Reads only; touches no frame but its own boxes' GetRect.
+--- @return a new table, or nil for an unknown row
+function Rows.GetReadings(rowKey)
+    local def = AurasAddon.rowDefs[rowKey]
+    local settings = Rows.GetSettings(rowKey)
+    if not (def and settings) then return nil end
+
+    local UnitFrames = HostInterface()
+    local hosts = UnitFrames and UnitFrames:GetAuraHosts(def.host)
+    local resolved = ResolveAnchor(def, settings)
+    local room = SideRoom(def, settings)
+    local lineSize, hostWidth = LineSize(settings, hosts and hosts[1], room)
+    local lineSource = "none"
+    if Number(settings.maxWidth, 0) > 0 then
+        lineSource = "maxWidth"
+    elseif hostWidth then
+        lineSource = "host"
+    end
+    if room and lineSize == room then
+        lineSource = "room"
+    end
+    -- nil, "grey" or "tracked" (Filters.Resolve)
+    local split = Filters.Resolve(def.kind, settings, rowKey).split
+    local width, height, perLine, lines = Rows.GetExtent(rowKey)
+
+    local boxes = {}
+    local chained = false
+    if hosts then
+        for i = 1, #hosts do
+            local box = previewBoxes[rowKey] and previewBoxes[rowKey][hosts[i]]
+            boxes[i] = BoxRect(box) or false
+        end
+        -- Whether the live container on host frame 1 hangs on its `after` row.
+        local entry = GetEntry(rowKey, hosts[1])
+        chained = (entry and entry.container
+            and AfterContainer(rowKey, def, settings, hosts[1], resolved.name)) and true or false
+    end
+
+    return {
+        rowKey = rowKey,
+        host = def.host,
+        kind = def.kind,
+        hostCount = hosts and #hosts or 0,
+        enabled = settings.enabled and true or false,
+        wanted = Rows.IsWanted(rowKey),
+        live = Rows.HasLiveRow(rowKey),
+        stored = {
+            anchor = settings.anchor, gap = settings.gap, shift = settings.shift,
+            after = settings.after, afterGap = settings.afterGap,
+            growthX = settings.growthX, growthY = settings.growthY,
+        },
+        resolved = resolved,
+        chained = chained,
+        size = Whole(settings.size, 28),
+        spacing = Whole(settings.spacing, 2),
+        step = Whole(settings.spacing, 2) + BORDER_PAD,
+        count = Whole(settings.count, 16),
+        split = split or false,
+        enchants = def.enchants and #ENCHANT_SLOTS or 0,
+        maxWidth = Number(settings.maxWidth, 0),
+        lineSize = lineSize,
+        lineSource = lineSource,
+        hostWidth = hostWidth,
+        room = room,
+        extent = width and { width = width, height = height, perLine = perLine, lines = lines } or nil,
+        boxes = boxes,
+    }
 end
