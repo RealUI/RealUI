@@ -143,6 +143,107 @@ UnitFrames.boss = {
     },
 }
 
+--[[ Test mode placeholders (layout-blueprint 4.3). Five boxes per column on
+     the boss frames and on the arena frames, each boss box with the cast
+     bar's box under it where the real cast bar hangs (CreateCastbar: 2 under
+     the frame, CASTBAR_HEIGHT high, the frame's width), so test mode shows
+     the whole column the frames, cast bars included, take (M6). Arena frames
+     have no cast bar (Arena.lua builds none), so their boxes have none.
+
+     Plain frames and textures, no mouse. Each box hangs on the frame it
+     stands for (frame 1 is CENTER on its mover, frames 2 to 5 chain on frame
+     1 by ChainBossColumn), so the boxes follow a drag and every placement
+     without code of their own. Hanging a plain frame on a secure one is
+     allowed in combat and protects nothing. No aura placeholder:
+     RealUI_Auras draws its own row boxes. Toggled by RealUI:HuDTestMode
+     (RealUI_Config/Config.lua), next to RealUI:DemoUnitGroup, which shows the
+     real frames as the player. ]]
+local PREVIEW_PREFIX = { boss = "RealUIBossFrame", arena = "RealUIArenaFrame" }
+local PREVIEW_COLOR = {
+    boss = { 1, 0.5, 0 },
+    arena = { 0.6, 0.4, 1 },
+}
+local previewBoxes = { boss = {}, arena = {} } -- [kind][i] = { box, castbar }
+
+local function Outline(box, r, g, b)
+    for _, edge in _G.ipairs({
+        { "TOPLEFT", "TOPRIGHT", nil, 1 },
+        { "BOTTOMLEFT", "BOTTOMRIGHT", nil, 1 },
+        { "TOPLEFT", "BOTTOMLEFT", 1, nil },
+        { "TOPRIGHT", "BOTTOMRIGHT", 1, nil },
+    }) do
+        local line = box:CreateTexture(nil, "OVERLAY")
+        line:SetColorTexture(r, g, b, 0.9)
+        line:SetPoint(edge[1])
+        line:SetPoint(edge[2])
+        if edge[3] then line:SetWidth(edge[3]) end
+        if edge[4] then line:SetHeight(edge[4]) end
+    end
+end
+
+local function GetPreviewBox(kind, i, frame)
+    local entry = previewBoxes[kind][i]
+    if entry then return entry end
+    local r, g, b = _G.unpack(PREVIEW_COLOR[kind])
+
+    local box = _G.CreateFrame("Frame", nil, _G.UIParent)
+    box:EnableMouse(false)
+    box:SetAllPoints(frame)
+    box:SetFrameStrata(frame:GetFrameStrata())
+    box:SetFrameLevel(frame:GetFrameLevel() + 10)
+    Outline(box, r, g, b)
+    local label = box:CreateFontString(nil, "OVERLAY")
+    label:SetFontObject("SystemFont_Shadow_Small")
+    label:SetTextColor(r, g, b)
+    label:SetPoint("BOTTOMLEFT", box, "TOPLEFT", 1, 1)
+    label:SetFormattedText("%s %d", kind == "boss" and _G.BOSS or _G.ARENA, i)
+
+    local castbar
+    if kind == "boss" then
+        castbar = box:CreateTexture(nil, "ARTWORK")
+        castbar:SetPoint("TOPLEFT", box, "BOTTOMLEFT", 0, -2)
+        castbar:SetPoint("TOPRIGHT", box, "BOTTOMRIGHT", 0, -2)
+        castbar:SetHeight(CASTBAR_HEIGHT)
+        castbar:SetColorTexture(r, g, b, 0.5)
+    end
+
+    entry = { box = box, castbar = castbar }
+    previewBoxes[kind][i] = entry
+    return entry
+end
+
+--- Show or hide the boss and arena placeholders (task 4.3). A column whose
+--- frames were not spawned (arena frames off) gets none. The cast bar box
+--- follows the "Show cast bar" setting (`boss.showCastbar`) at each show.
+function UnitFrames:ToggleBossColumnPreview(show)
+    local bossDB = self.db and self.db.profile.boss or {}
+    for kind, prefix in _G.next, PREVIEW_PREFIX do
+        for i = 1, 5 do
+            local frame = _G[prefix .. i]
+            local entry = previewBoxes[kind][i]
+            if show and frame then
+                entry = GetPreviewBox(kind, i, frame)
+                if entry.castbar then
+                    entry.castbar:SetShown(bossDB.showCastbar ~= false)
+                end
+                entry.box:Show()
+            elseif entry then
+                entry.box:Hide()
+            end
+        end
+    end
+end
+
+--- The placeholder of frame i of a column, while it is shown: its box and
+--- its cast bar box (nil for arena, or with the cast bar off). For
+--- RealUI_Dev's layout dump (M6).
+function UnitFrames:GetBossColumnPreview(kind, i)
+    local entry = previewBoxes[kind] and previewBoxes[kind][i]
+    if not (entry and entry.box:IsShown()) then return nil end
+    local castbar = entry.castbar and entry.castbar:IsShown() and entry.castbar or nil
+    return entry.box, castbar
+end
+
 -- Init
 _G.tinsert(UnitFrames.units, function()
     -- Frame 1 on UnitFrames:GetBossAnchor (the target frame under "target",
