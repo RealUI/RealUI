@@ -135,6 +135,17 @@ function RealUI:HuDTestMode(isConfigMode)
     -- Arena/Boss Frames
     RealUI:DemoUnitGroup("Arena", isConfigMode)
     RealUI:DemoUnitGroup("Boss", isConfigMode)
+    -- layout-blueprint 4.3: a box per boss and arena frame, the boss boxes
+    -- with their cast bar's box (plain textures on the frames).
+    if UnitFrames and UnitFrames.ToggleBossColumnPreview then
+        UnitFrames:ToggleBossColumnPreview(isConfigMode)
+    end
+    -- RealUI_Auras' row boxes (aura-setup-review phase 4); that addon draws
+    -- them, this only asks.
+    local Auras = _G.RealUI_Auras
+    if Auras and Auras.Rows and Auras.Rows.SetPreview then
+        Auras.Rows.SetPreview(isConfigMode)
+    end
 
     -- Spell Alerts
     local sAlert = {
