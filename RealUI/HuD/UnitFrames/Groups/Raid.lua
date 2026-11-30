@@ -865,7 +865,14 @@ for _, class in _G.ipairs({
         TEST_CLASSES[#TEST_CLASSES + 1] = class
     end
 end
-local TEST_GROUPS, TEST_PER_GROUP = 4, 5  -- 20-man preview, like Grid2's test mode
+local TEST_PER_GROUP = 5
+-- layout-blueprint 4.2: the preview is built with all eight groups (the
+-- 40-player block) and shows the first `testGroups` of them; four, the
+-- 20-player preview like Grid2's test mode, unless SetRaidPreviewGroups chose
+-- another count. The count is for this session only and is not saved.
+local TEST_MAX_GROUPS, TEST_DEFAULT_GROUPS = 8, 4
+local testGroups = TEST_DEFAULT_GROUPS
+local testColumns -- [col] = { textures and font strings of that group }
 
 -- B31: party preview — 5 cells on the party anchor, re-flowed on every show so
 -- the column ↔ row orientation setting is previewed live.
@@ -892,6 +899,22 @@ local function LayoutPartyTest(rdb)
     end
 end
 
+-- Size the raid preview to `testGroups` columns and show only those. Sized to
+-- the cells (review finding 5), as the live header sizes itself: 286 x 158
+-- for four groups at the default cell, 574 x 158 for eight. The frame's edges
+-- are what the anchor rule centres, so they must be the shown cells' edges.
+local function LayoutRaidTest(rdb)
+    local spacing = rdb.spacing or 2
+    testFrame:SetSize((rdb.size.x + spacing) * testGroups - spacing,
+        (rdb.size.y + spacing) * TEST_PER_GROUP - spacing)
+    for col, regions in _G.ipairs(testColumns) do
+        local shown = col <= testGroups
+        for _, region in _G.ipairs(regions) do
+            region:SetShown(shown)
+        end
+    end
+end
+
 function UnitFrames:ToggleRaidTestMode(show)
     local rdb = GetRaidDB()
     if show then
@@ -901,15 +924,14 @@ function UnitFrames:ToggleRaidTestMode(show)
             local spacing = rdb.spacing or 2
             local cellW, cellH = rdb.size.x, rdb.size.y
             testFrame = _G.CreateFrame("Frame", nil, _G.UIParent)
-            -- Sized to the cells (review finding 5), as the live header sizes
-            -- itself: 286 x 158 for four groups at the default cell.
-            testFrame:SetSize((cellW + spacing) * TEST_GROUPS - spacing,
-                (cellH + spacing) * TEST_PER_GROUP - spacing)
+            testColumns = {}
             -- Columns mirror the live raid header: cells stack downward, groups
             -- extend rightward (point TOP / columnAnchorPoint LEFT). In a real
             -- group the live cells simply cover preview column 1.
             local n = 0
-            for col = 0, TEST_GROUPS - 1 do
+            for col = 0, TEST_MAX_GROUPS - 1 do
+                local regions = {}
+                testColumns[col + 1] = regions
                 for row = 0, TEST_PER_GROUP - 1 do
                     n = n + 1
                     local cell = testFrame:CreateTexture(nil, "ARTWORK")
@@ -928,9 +950,12 @@ function UnitFrames:ToggleRaidTestMode(show)
                     else
                         label:SetFormattedText("%s %d", _G.RAID, n)
                     end
+                    regions[#regions + 1] = cell
+                    regions[#regions + 1] = label
                 end
             end
         end
+        LayoutRaidTest(rdb)
         testFrame:Show()
 
         if partyAnchor then
@@ -989,6 +1014,30 @@ function UnitFrames:LayoutGroupPreviews()
     if partyTestFrame and partyAnchor then
         AnchorHeader(partyTestFrame, partyAnchor, IsLinked("party"))
     end
+end
+
+--- How many groups of five the raid preview shows (layout-blueprint 4.2): 1
+--- to 8, the 40-player block at 8; 4 (the 20-player preview) until changed.
+--- For this session only, not saved. A shown preview is re-sized at once and
+--- stays on its anchor rule, so under the linked position it re-centres on
+--- the band as the live header does (LB-D2 b). Plain frames, no queue.
+--- RealUI_Dev's `/realdev raidpreview` and `/realdev layoutdump` call it.
+--- @param groups number|nil  1 to 8; nil puts back the default
+--- @return the count in effect before the call
+function UnitFrames:SetRaidPreviewGroups(groups)
+    local previous = testGroups
+    groups = _G.tonumber(groups) or TEST_DEFAULT_GROUPS
+    testGroups = _G.math.max(1, _G.math.min(TEST_MAX_GROUPS, _G.math.floor(groups)))
+    if testFrame then
+        LayoutRaidTest(GetRaidDB())
+        self:LayoutGroupPreviews()
+    end
+    return previous
+end
+
+--- The raid preview's group count (see SetRaidPreviewGroups).
+function UnitFrames:GetRaidPreviewGroups()
+    return testGroups
 end
 
 --[[ Runtime toggle support (config lands in a later task; the plumbing is
