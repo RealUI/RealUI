@@ -82,11 +82,21 @@ local function Verdict(ok)
     return ok and "|cff00ff00PASS|r" or "|cffff4040FAIL|r"
 end
 
--- l, b, r, t of a frame, or nil.
+-- l, b, r, t, w, h of a frame in UIParent units; or nil, and true when the rectangle is secret.
+-- GetRect is in the frame's own scale, and the encounter timeline and its icons carry scales
+-- of their own (review 2026-12-01, SHOULD 1), so the rectangle is multiplied by the frame's
+-- effective scale over UIParent's, as LayoutDump.lua's URect does. For the HuD frames and the
+-- row boxes the factor is 1.
 local function Edges(frame)
     if not frame then return nil end
     local ok, l, b, w, h = pcall(frame.GetRect, frame)
-    if not ok or not (IsPlain(l) and IsPlain(b) and IsPlain(w) and IsPlain(h)) then return nil end
+    if not ok or l == nil then return nil end
+    if not (IsPlain(l) and IsPlain(b) and IsPlain(w) and IsPlain(h)) then return nil, true end
+    local okScale, ratio = pcall(function()
+        return frame:GetEffectiveScale() / _G.UIParent:GetEffectiveScale()
+    end)
+    if not (okScale and IsPlain(ratio)) then return nil, true end
+    l, b, w, h = l * ratio, b * ratio, w * ratio, h * ratio
     return { l = l, b = b, r = l + w, t = b + h, w = w, h = h }
 end
 
@@ -261,11 +271,16 @@ local function SideLines(out, r, layoutId, bossPlacement)
     if r.room then
         parts[#parts + 1] = ("room %s (expected %d) %s"):format(N(r.room), expected,
             Verdict(_G.math.abs(r.room - expected) < 0.05))
+    elseif bossPlacement == "edge" then
+        -- No room at the screen edge by design (UnitFrames:GetAuraRoom), and the edge is what
+        -- an existing account has (LB-D15): a reading, not a failure (review 2026-12-01, SHOULD 2).
+        parts[#parts + 1] = "room n/a at the screen edge"
     else
         parts[#parts + 1] = ("room none (boss %s; next to the target expected %d) %s"):format(
             tostring(bossPlacement), expected, Verdict(false))
     end
-    if r.extent then
+    -- Only against a room; at the edge the row wraps at its host's width.
+    if r.extent and r.room then
         parts[#parts + 1] = ("width %s <= %d %s"):format(N(r.extent.width), expected,
             Verdict(r.extent.width <= expected + 0.05))
     end
@@ -290,12 +305,13 @@ local function TimelineAbove(left, right, floor)
             local okVis, visible = pcall(child.IsVisible, child)
             if okVis and visible == true then
                 seen = seen + 1
-                local okRect, l, b, w = pcall(child.GetRect, child)
-                if okRect and IsPlain(l) and IsPlain(b) and IsPlain(w) then
-                    if l < right and l + w > left and b >= floor and (not low or b < low) then
-                        low = b
+                -- UIParent units, like the player frame it is set against (SHOULD 1).
+                local e, isSecret = Edges(child)
+                if e then
+                    if e.l < right and e.r > left and e.b >= floor and (not low or e.b < low) then
+                        low = e.b
                     end
-                elseif okRect and l ~= nil then
+                elseif isSecret then
                     secret = secret + 1
                 end
                 if depth < 4 then Walk(child, depth + 1) end
@@ -305,6 +321,7 @@ local function TimelineAbove(left, right, floor)
     if root then Walk(root, 1) end
     return low, seen, secret
 end
+
 local function ASD26Lines(out, Rows, layoutId, frames)
     local debuffs = Rows.GetReadings("playerDebuffs")
     local buffs = Rows.GetReadings("playerBuffs")
@@ -320,7 +337,8 @@ local function ASD26Lines(out, Rows, layoutId, frames)
     end
     local chained = buffs.stored.after == "playerDebuffs" and buffs.stored.anchor == debuffs.stored.anchor
     local stack = (_G.tonumber(debuffs.stored.gap) or 0) + dH
-        + (chained and (_G.tonumber(buffs.stored.afterGap) or 0) or 0) + bH
+        -- A missing afterGap falls back to gap, as the row does (Rows.lua:482; NOTE 7).
+        + (chained and (_G.tonumber(buffs.stored.afterGap) or _G.tonumber(buffs.stored.gap) or 0) or 0) + bH
     local want = ASD26[layoutId]
     out:Add("AS-D26 %d debuffs (%s lines) + %d buffs (%s lines at %s) = stack %s above the frame's top"
         .. " (design %d %s); session A room %d (4k_desk) -> %s",
