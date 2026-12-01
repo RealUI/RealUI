@@ -164,10 +164,16 @@ end)
 --- after one chat line when another run is active.
 local STALE_RUN = 10 -- s; every run ends in about 2 s
 
-function ns.BeginRun(name, putBackData, putBack)
-    -- A run that never ended (an error outside every pcall): its data goes
-    -- back and the guard is freed, rather than blocking until a /reload.
+--- Is another run active? Prints the one refusal line when it is. A run
+--- that never ended (an error outside every pcall, or a loading screen of
+--- more than 10 s inside it) is stale: its data goes back, it is marked
+--- stopped so its own chain ends at its next step (re-check NOTE 3), and
+--- the guard is freed, rather than blocking until a /reload. Each command's
+--- data put-back writes once only (re-check SHOULD 2), so the old chain's
+--- own put-back later writes nothing.
+function ns.RunBusy(name)
     if activeRun and _G.GetTime() - activeRun.started > STALE_RUN then
+        activeRun.stopped = "a newer command took over"
         _G.pcall(activeRun.putBackData)
         _G.print(("|cff00ccff[%s]|r the earlier /realdev %s did not end; its values were put back. /reload lays them out."):format(
             name, activeRun.name))
@@ -177,8 +183,26 @@ function ns.BeginRun(name, putBackData, putBack)
     if activeRun then
         _G.print(("|cff00ccff[%s]|r not now: /realdev %s is running (about 2 s). Run it again when that one's window opens."):format(
             name, activeRun.name))
-        return nil
+        return true
     end
+    return false
+end
+
+--- Wrap a data put-back so it writes once only, whoever calls it (the
+--- command, the logout or combat handler, the stale rule). Re-check SHOULD
+--- 2: a run that is put back and later seen again must not write its old
+--- values over what changed since.
+function ns.Once(fn)
+    local done = false
+    return function(...)
+        if done then return end
+        done = true
+        return fn(...)
+    end
+end
+
+function ns.BeginRun(name, putBackData, putBack)
+    if ns.RunBusy(name) then return nil end
     activeRun = {
         name = name,
         putBackData = putBackData,
@@ -935,10 +959,10 @@ function ns.commands:layoutdump(arg)
     if not screen then
         -- A run too: it changes the preview's group count for its read, and
         -- its readings must not fall inside another run's.
-        local run = ns.BeginRun("layoutdump", function() end)
-        if not run then return end
+        if ns.RunBusy("layoutdump") then return end
         out:Add(HeaderLine())
         out:Add("(test mode on and a target set give every reading; paste the whole window back)")
+        local run = ns.BeginRun("layoutdump", function() end)
         local ok, err = _G.pcall(RunDump, out, function()
             ns.EndRun(run)
             out:Show(summary)
@@ -951,7 +975,13 @@ function ns.commands:layoutdump(arg)
         return
     end
 
-    -- The data put-back is set once the keys are out; until then it does nothing.
+    -- Reading only, before the run is registered (re-check SHOULD 2).
+    if ns.RunBusy("layoutdump screen") then return end
+    out:Add(HeaderLine())
+    out:Add("(test mode on and a target set give every reading; paste the whole window back)")
+
+    -- The data put-back is set once the keys are out; until then it does
+    -- nothing. Once only (ns.Once), whoever calls it.
     local putBackData = function() end
     local restored = false
     local function PutBack()
@@ -962,8 +992,6 @@ function ns.commands:layoutdump(arg)
     end
     local run = ns.BeginRun("layoutdump screen", function() putBackData() end, PutBack)
     if not run then return end
-    out:Add(HeaderLine())
-    out:Add("(test mode on and a target set give every reading; paste the whole window back)")
 
     local clear, count = ClearScreenKeys()
     if not clear then
@@ -971,7 +999,32 @@ function ns.commands:layoutdump(arg)
         _G.print("|cff00ccff[LayoutDump]|r screen: this layout has no positions store or no calculated defaults yet.")
         return
     end
-    putBackData = clear
+    putBackData = ns.Once(clear)
+
+    -- End and the belt are set before anything else runs with the keys out
+    -- (re-check NOTE 4). End puts back under pcall and ends the run in every
+    -- case (re-check SHOULD 2).
+    local shown = false
+    local function End(text)
+        if shown then return end
+        shown = true
+        local putOk, putErr = _G.pcall(PutBack)
+        ns.EndRun(run)
+        if not putOk then
+            out:Check(false, "screen: laying out after the put-back raised %s; the values are back, /reload lays them out", tostring(putErr))
+        end
+        if run.stopped then
+            out:Check(false, "screen: %s during the read; the values are back in the profile it began on, and readings taken after it are not at this screen's defaults", run.stopped)
+        end
+        out:Show(summary .. " " .. text)
+    end
+    -- The belt: whatever happens to the chain, the values go back.
+    _G.C_Timer.After(BELT_DELAY, function()
+        if not shown then
+            out:Check(false, "screen: the read did not end within %d s", BELT_DELAY)
+            End("Values put back.")
+        end
+    end)
     out:Add("read at this screen's HuD defaults: %d saved HuD key(s) of layout %d left out for the read and put back after", count, LayoutId())
 
     -- The read's two conditions (review, the first-screen finding). The
@@ -991,25 +1044,6 @@ function ns.commands:layoutdump(arg)
     out:Check(width == nil or (type(shipped) == "number" and Near(width, shipped)),
         "screen condition: Anchor Width %s, shipped %s (Unit Frames > Player; the target frame and the boss column stand on it)",
         tostring(width or shipped), tostring(shipped))
-
-    local shown = false
-    local function End(text)
-        if shown then return end
-        shown = true
-        PutBack()
-        ns.EndRun(run)
-        if run.stopped then
-            out:Check(false, "screen: %s during the read; the values are back in the profile it began on, and readings taken after it are not at this screen's defaults", run.stopped)
-        end
-        out:Show(summary .. " " .. text)
-    end
-    -- The belt: whatever happens to the chain, the values go back.
-    _G.C_Timer.After(BELT_DELAY, function()
-        if not shown then
-            out:Check(false, "screen: the read did not end within %d s", BELT_DELAY)
-            End("Values put back.")
-        end
-    end)
 
     local ok, err = _G.pcall(ApplyBars, "LayoutDump")
     if not ok then
@@ -1194,18 +1228,30 @@ function ns.commands:layoutcycle()
     end
 
     -- Data only, no frame method (also the logout put-back, finding 2). The
-    -- `free` records go back before any SetPlacement call.
-    local function PutBackData()
+    -- `free` records go back before any SetPlacement call. Once only, whoever
+    -- calls it (re-check SHOULD 2). The placement goes first and a missing
+    -- bar record is skipped: at logout AceDB may already have stripped a
+    -- record equal to its defaults (re-check NOTE 5).
+    local PutBackData = ns.Once(function()
         store.ActionBarsY = saved.abY
         store[marker] = saved.marker
         store.HuDY = saved.hudY
-        for id = 1, 5 do
-            abBars[id].free = saved.free[id]
-        end
         abProfile.placement = saved.placement
         if type(profile.settings) == "table" then
             profile.settings.b102Migrated = saved.b102
         end
+        for id = 1, 5 do
+            local record = abBars[id]
+            if type(record) == "table" then
+                record.free = saved.free[id]
+            end
+        end
+    end)
+
+    -- Re-check SHOULD 1: the bars keep their own LibDualSpec database, so a
+    -- spec change can switch the bars' profile alone.
+    local function BarsProfileChanged()
+        return AB.db.profile ~= abProfile
     end
 
     -- Data, then one layout pass. Once only.
@@ -1255,10 +1301,17 @@ function ns.commands:layoutcycle()
         { "HuD Vertical at its upper end", function() SetHuDY(slider) end },
         { "HuD Vertical at its lower end", function() SetHuDY(-slider) end },
         { "HuD Vertical put back", function() SetHuDY(saved.hudY) end },
-        { "Bar Placement Free", function() AB:SetPlacement("free") end },
+        { "Bar Placement Free", function()
+            if BarsProfileChanged() then _G.error("the bars' profile changed", 0) end
+            AB:SetPlacement("free")
+        end },
         { "Bar Placement back to HuD Layout", function()
+            if BarsProfileChanged() then _G.error("the bars' profile changed", 0) end
             for id = 1, 5 do
-                abBars[id].free = saved.free[id]
+                local record = abBars[id]
+                if type(record) == "table" then
+                    record.free = saved.free[id]
+                end
             end
             AB:SetPlacement("layout")
         end },
@@ -1301,6 +1354,9 @@ function ns.commands:layoutcycle()
         index = index + 1
         local step = steps[index]
         if not step then return Finish("Settings put back.") end
+        if not run.stopped and BarsProfileChanged() then
+            run.stopped = "the bars' profile changed"
+        end
         local stopped = ns.RunStopped(run)
         if stopped then
             out:Check(false, "stopped before step %d: %s", index, stopped)
