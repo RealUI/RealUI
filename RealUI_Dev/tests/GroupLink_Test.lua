@@ -196,8 +196,36 @@ function ns.commands:grouplink()
     end
 
     local layout = RealUI.cLayout == 2 and 2 or 1
+    -- The table is held, so the put-back goes into this profile's record
+    -- whatever profile is current by then (review finding 4).
     local barDB = ActionBars.db.profile[layout]
     local saved = { center = barDB.centerPositions, reverse = barDB.reverseCenterOrder }
+
+    --[[ One run at a time with /realdev layoutdump and layoutcycle
+         (LayoutDump.lua, review findings 1, 2 and 5): a second run would
+         save this one's temporary Center choice as the original, and its
+         readings would fall inside another run's. The data put-back also
+         runs at logout; combat puts back and lays out at once. ]]
+    local restored = false
+    local function PutBackData()
+        barDB.centerPositions = saved.center
+        barDB.reverseCenterOrder = saved.reverse
+    end
+    local shownByUs = not RealUI.isConfigMode
+    local function Restore()
+        if restored then return end
+        restored = true
+        PutBackData()
+        if ns.ApplyBars then
+            ns.ApplyBars("grouplink")
+        else
+            ActionBars:ApplyABSettings()
+            RealUI:UpdatePositioners()
+        end
+        if shownByUs then _G.pcall(UF.ToggleRaidTestMode, UF, false) end
+    end
+    local run = ns.BeginRun and ns.BeginRun("grouplink", PutBackData, Restore)
+    if ns.BeginRun and not run then return end
 
     -- Previews: show them for the run if test mode ("Show UI Elements" on
     -- the HuD config bar) is off, and hide them again at the end.
@@ -230,9 +258,8 @@ function ns.commands:grouplink()
         local _, screenHeight = _G.GetPhysicalScreenSize()
         first.daily = (screenHeight or 0) >= DAILY_HEIGHT
     end
-    local shownByUs = not RealUI.isConfigMode
     if shownByUs then
-        UF:ToggleRaidTestMode(true)
+        _G.pcall(UF.ToggleRaidTestMode, UF, true)
     end
     for _, which in _G.ipairs({ "raid", "party" }) do
         first.blocks[which] = UF:GetGroupBlockFrame(which)
@@ -246,30 +273,33 @@ function ns.commands:grouplink()
     end
 
     results = { failed = 0 }
-    Print("layout %d, %d steps, %s.", layout, #steps,
-        first.linked and "linked default" or "not the linked default")
+    Print("layout %d, %d steps, %s. Running, about 2 s; do not switch spec, profile or layout until it ends.",
+        layout, #steps, first.linked and "linked default" or "not the linked default")
 
-    local function Restore()
-        barDB.centerPositions = saved.center
-        barDB.reverseCenterOrder = saved.reverse
-        ActionBars:ApplyABSettings()
-        RealUI:UpdatePositioners()
-        if shownByUs then UF:ToggleRaidTestMode(false) end
+    -- Put back and end the run; reached on every path.
+    local function Finish(text, ...)
+        local ok, err = _G.pcall(Restore)
+        if not ok then
+            _G.pcall(PutBackData)
+            Print("putting back raised %s; the settings are back, /reload lays them out.", tostring(err))
+        end
+        if ns.EndRun then ns.EndRun(run) end
+        Print(text, ...)
     end
 
     local index = 0
-    local function NextStep()
+    local NextStep
+    local function RunStep()
         index = index + 1
         local step = steps[index]
-        if not step or _G.InCombatLockdown() then
-            Restore()
-            if step then
-                Print("stopped: combat started. Settings put back.")
-            else
-                Print("%s: %d failure(s). Settings put back.",
-                    results.failed == 0 and "|cff00ff00PASS|r" or "|cffff4444FAIL|r", results.failed)
-            end
-            return
+        if not step then
+            return Finish("%s: %d failure(s). Settings put back.",
+                results.failed == 0 and "|cff00ff00PASS|r" or "|cffff4444FAIL|r", results.failed)
+        end
+        -- Combat, or a profile or layout switch (review finding 4).
+        local stopped = run and ns.RunStopped(run) or (_G.InCombatLockdown() and "combat started")
+        if stopped then
+            return Finish("stopped: %s. Settings put back.", stopped)
         end
         local ok, err = _G.pcall(function()
             barDB.centerPositions = step.center
@@ -278,18 +308,24 @@ function ns.commands:grouplink()
             RealUI:UpdatePositioners()
         end)
         if not ok then
-            Restore()
-            Print("FAIL: applying step %d raised: %s. Settings put back.", index, tostring(err))
-            return
+            return Finish("FAIL: applying step %d raised: %s. Settings put back.", index, tostring(err))
         end
         _G.C_Timer.After(STEP_DELAY, function()
-            local label = ("center %d%s"):format(step.center - 1, step.reverse and " reversed" or "")
-            local checked, checkErr = _G.pcall(CheckStep, label, UF, first)
-            if not checked then
-                Record(label, false, "check raised: %s", tostring(checkErr))
+            if not (run and run.stopped) then
+                local label = ("center %d%s"):format(step.center - 1, step.reverse and " reversed" or "")
+                local checked, checkErr = _G.pcall(CheckStep, label, UF, first)
+                if not checked then
+                    Record(label, false, "check raised: %s", tostring(checkErr))
+                end
             end
             NextStep()
         end)
+    end
+    NextStep = function()
+        local ok, err = _G.pcall(RunStep)
+        if not ok then
+            Finish("FAIL: step %d raised: %s. Settings put back.", index, tostring(err))
+        end
     end
     NextStep()
 end
