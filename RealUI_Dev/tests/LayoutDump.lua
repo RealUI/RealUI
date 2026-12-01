@@ -71,6 +71,7 @@ end
 local HALF = 0.5
 local BAND_HEIGHT = 166     -- LB-D19
 local DAILY_HEIGHT = 2160   -- the screen the 166 is computed for
+local DAILY_PRESET = "4k_desk" -- and its display preset (review finding 8)
 local STEP_DELAY = 0.2      -- as /realdev grouplink: let a bar pass settle
 local PREVIEW_COUNTS = { 1, 4, 8 } -- design.md, session B step 3
 
@@ -126,6 +127,90 @@ local function ApplyBars(who)
         Run()
     end)
     _G.print(("|cff00ccff[%s]|r the values are put back; the bars and the HuD follow when combat ends."):format(who))
+end
+ns.ApplyBars = ApplyBars
+
+--[[ One run at a time (Fable review of the measuring tools, 2026-11-30:
+     findings 1, 2, 4 and 5). `layoutdump` (both forms), `layoutcycle` and
+     `/realdev grouplink` each register a run; while one is active the others
+     refuse with one chat line, so a second run can never save the first's
+     temporary state as the original.
+
+     While a run is active one frame listens for:
+       PLAYER_LOGOUT          the run's data put-back, which calls no frame
+                              method (a /reload, logout or disconnect inside
+                              a run saves the original values);
+       PLAYER_REGEN_DISABLED  the run's full put-back, data and layout. The
+                              event comes before the lockdown (the HuD config
+                              bar closes on it, RealUI_Config/Config.lua), so
+                              the bars and the HuD are laid out at once.
+     A run also stops when the core profile or the layout is no longer the
+     one it started on (RunStopped). ]]
+local activeRun
+local runWatcher = _G.CreateFrame("Frame")
+runWatcher:SetScript("OnEvent", function(_, event)
+    local run = activeRun
+    if not run then return end
+    if event == "PLAYER_LOGOUT" then
+        _G.pcall(run.putBackData)
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        run.stopped = run.stopped or "combat started"
+        _G.pcall(run.putBack)
+    end
+end)
+
+--- Register a run. putBackData writes the saved values back and calls no
+--- frame method; putBack (optional) also lays out. Returns the run, or nil
+--- after one chat line when another run is active.
+local STALE_RUN = 10 -- s; every run ends in about 2 s
+
+function ns.BeginRun(name, putBackData, putBack)
+    -- A run that never ended (an error outside every pcall): its data goes
+    -- back and the guard is freed, rather than blocking until a /reload.
+    if activeRun and _G.GetTime() - activeRun.started > STALE_RUN then
+        _G.pcall(activeRun.putBackData)
+        _G.print(("|cff00ccff[%s]|r the earlier /realdev %s did not end; its values were put back. /reload lays them out."):format(
+            name, activeRun.name))
+        activeRun = nil
+        runWatcher:UnregisterAllEvents()
+    end
+    if activeRun then
+        _G.print(("|cff00ccff[%s]|r not now: /realdev %s is running (about 2 s). Run it again when that one's window opens."):format(
+            name, activeRun.name))
+        return nil
+    end
+    activeRun = {
+        name = name,
+        putBackData = putBackData,
+        putBack = putBack or putBackData,
+        profile = RealUI.db:GetCurrentProfile(),
+        layout = RealUI.cLayout,
+        started = _G.GetTime(),
+    }
+    runWatcher:RegisterEvent("PLAYER_LOGOUT")
+    runWatcher:RegisterEvent("PLAYER_REGEN_DISABLED")
+    return activeRun
+end
+
+function ns.EndRun(run)
+    if not run or activeRun ~= run then return end
+    activeRun = nil
+    runWatcher:UnregisterAllEvents()
+end
+
+--- Why the run has to stop now, or nil: combat, or a core profile or layout
+--- other than the one it started on.
+function ns.RunStopped(run)
+    if not run.stopped then
+        if RealUI.db:GetCurrentProfile() ~= run.profile then
+            run.stopped = "the core profile changed"
+        elseif RealUI.cLayout ~= run.layout then
+            run.stopped = "the layout changed"
+        elseif _G.InCombatLockdown() then
+            run.stopped = "combat started"
+        end
+    end
+    return run.stopped
 end
 
 local LAYOUT_NAMES = { [1] = "DPS/Tank", [2] = "Healing" }
@@ -205,10 +290,16 @@ local function HeaderLine()
         spec = ("%s (%s)"):format(tostring(name), tostring(id))
     end
 
-    return ("%s %s.%s | screen %dx%d | UIParent %.1fx%.1f, scale %.4f | preset %s | HuD size %s | layout %d %s | spec %s | profile %s"):format(
+    -- Review finding 6: the calculated defaults use HuDPositioning's
+    -- in-memory size (set at login, 3 forced at 2160 high), not the profile's.
+    local HP = RealUI.HuDPositioning
+    local hud = HP and HP.GetHuDState and HP:GetHuDState() or {}
+
+    return ("%s %s.%s | screen %dx%d | UIParent %.1fx%.1f, scale %.4f | preset %s | HuD size %s (in use %s, scale %s, HuD screen height %s) | layout %d %s | spec %s | profile %s"):format(
         RealUI.isForever and "Forever" or "retail", tostring(version), tostring(build),
         pw or 0, ph or 0, uiW, uiH, _G.UIParent:GetEffectiveScale(),
-        tostring(preset), tostring(hudSize), layout, LAYOUT_NAMES[layout],
+        tostring(preset), tostring(hudSize), tostring(hud.currentSize), tostring(hud.currentScale),
+        tostring(hud.screenHeight), layout, LAYOUT_NAMES[layout],
         spec, tostring(RealUI.db:GetCurrentProfile()))
 end
 
@@ -231,6 +322,19 @@ local function BandDefaultState()
     elseif state ~= "new" or baseline ~= newDefault then
         return ("the bar height on this layout is not this screen's 4.3.0 default (%s%s): `/realdev layoutdump screen` reads at the default"):format(
             tostring(state), (baseline ~= newDefault) and ", unmarked" or "")
+    end
+    -- Review finding 8: the band's height also carries HuDY.
+    local hudY = type(store) == "table" and store.HuDY
+    local calcHuDY = HP.GetPosition and HP:GetPosition(layout, "HuDY")
+    if type(hudY) == "number" and type(calcHuDY) == "number" and not Near(hudY, calcHuDY) then
+        return ("the HuD Vertical on this layout (HuDY %.1f) is not this screen's calculated %.1f: `/realdev layoutdump screen` reads at the default"):format(
+            hudY, calcHuDY)
+    end
+    -- Review finding 6: size 3 kept from a 2160-high start on a smaller screen.
+    local hud = HP.GetHuDState and HP:GetHuDState()
+    local _, ph = _G.GetPhysicalScreenSize()
+    if hud and hud.currentSize == 3 and (ph or 0) < DAILY_HEIGHT then
+        return "HuD size 3 is in use below 2160 high (the session began on a larger screen): /reload on this screen first"
     end
     return true
 end
@@ -274,20 +378,24 @@ local function DumpBand(out)
     elseif type(height) ~= "number" then
         out:Check(false, "band height 166 (LB-D19): the band reports no height")
     else
-        local _, ph = _G.GetPhysicalScreenSize()
+        -- Review finding 8: 166 is computed for the daily preset; a FAIL
+        -- only there, a NOTE on any other preset.
+        local display = RealUI.db.global.display
+        local daily = display and display.presetId == DAILY_PRESET
         if Near(height, BAND_HEIGHT) then
             out:Check(true, "band height %.2f (LB-D19: 166 within 0.5)", height)
-        elseif (ph or 0) >= DAILY_HEIGHT then
+        elseif daily then
             out:Check(false, "band height %.2f (LB-D19: 166 within 0.5)", height)
         else
-            out:Check("note", "band height %.2f on this screen; 166 is the 2160-high value: the owner decides (task 14.6)", height)
+            out:Check("note", "band height %.2f on this preset; 166 is the 4k_desk value: the owner decides (task 14.6)", height)
         end
     end
 
     -- M4: the band at the shipped arrangement (1+2, normal order, default
-    -- bar height, HuD layout), the FALLBACK_BAND values.
+    -- bar height, HuD layout), the FALLBACK_BAND values. One value per
+    -- layout: 8.2 bakes the daily preset's (review note 15).
     if l and info.numTop == 1 and info.numBottom == 2 and not info.reversed and state == true then
-        out:Add("M4 band at the shipped arrangement: bottom %.2f, height %.2f, width %.2f", b, height, w)
+        out:Add("M4 band at the shipped arrangement: bottom %.2f, height %.2f, width %.2f (8.2 bakes the 4k_desk reading)", b, height, w)
     else
         out:Add("M4: not read here (needs 1+2, normal order, the default bar height, HuD Layout)")
     end
@@ -595,16 +703,17 @@ local function CheckPreviews(out, UF, done)
     if shownByUs then UF:ToggleRaidTestMode(true) end
     local previous = UF:GetRaidPreviewGroups()
 
+    -- Review finding 3: every call on the preview runs under pcall, and done
+    -- is reached in every case (the screen read's put-back hangs on it).
     local index = 0
     local function Finish()
-        UF:SetRaidPreviewGroups(previous)
-        if shownByUs then UF:ToggleRaidTestMode(false) end
+        _G.pcall(UF.SetRaidPreviewGroups, UF, previous)
+        if shownByUs then _G.pcall(UF.ToggleRaidTestMode, UF, false) end
         done()
     end
-    local function NextCount()
-        index = index + 1
-        local groups = PREVIEW_COUNTS[index]
-        if not groups then return Finish() end
+    local NextCount
+    -- Re-size the preview, then read it on the next frame and go on.
+    local function CheckCount(groups)
         UF:SetRaidPreviewGroups(groups)
         _G.C_Timer.After(0, function()
             local ok, err = _G.pcall(function()
@@ -623,8 +732,11 @@ local function CheckPreviews(out, UF, done)
                         -- block dragged in the band re-centres on its anchor.
                         local centre = kind == "linked default" and 0 or ax
                         local dx = (pl + pw / 2) - (ll + lw / 2)
+                        -- Review note 13: the preview frame's rectangle, which
+                        -- the BOTTOM anchor centres at any width; the live
+                        -- header is CHECKPOINT C's.
                         out:Check(Near(dx, centre) and Near(pb - lb, ay),
-                            "raid preview %d group(s), %.0f wide: centre %+.2f from the band's centre, bottom %.2f above the band (LB-D2 b: centre %+.2f, bottom %.2f, within 0.5%s)",
+                            "raid preview %d group(s), %.0f wide: centre %+.2f from the band's centre, bottom %.2f above the band (LB-D2 b: centre %+.2f, bottom %.2f, within 0.5%s; the preview frame, not the live header)",
                             groups, pw, dx, pb - lb, centre, ay, kind == "linked default" and "" or "; dragged, so on its anchor")
                     else
                         out:Check(false, "raid preview %d group(s): no readable rectangle", groups)
@@ -636,6 +748,16 @@ local function CheckPreviews(out, UF, done)
             end
             NextCount()
         end)
+    end
+    NextCount = function()
+        index = index + 1
+        local groups = PREVIEW_COUNTS[index]
+        if not groups then return Finish() end
+        local ok, err = _G.pcall(CheckCount, groups)
+        if not ok then
+            out:Check(false, "raid preview %d group(s): raised %s", groups, tostring(err))
+            return Finish()
+        end
     end
     NextCount()
 end
@@ -775,6 +897,11 @@ local function ClearScreenKeys()
     local HP = RealUI.HuDPositioning
     local marker = HP and HP.BAR_Y_MARKER or "barGapDefault"
     local saved, count = { [marker] = { store[marker] } }, 0
+    -- Review finding 7: a recalculation inside the read sets this flag on
+    -- the profile while it fills the cleared keys; it goes back with them.
+    -- The profile table is held, so it goes back into this profile.
+    local profile = RealUI.db.profile
+    local b102 = type(profile.settings) == "table" and profile.settings.b102Migrated
     store[marker] = nil
     for key in next, defaults do
         if not SCREEN_KEEP[key] then
@@ -783,54 +910,126 @@ local function ClearScreenKeys()
             store[key] = nil
         end
     end
+    -- Data only, no frame method: also the logout put-back.
     return function()
         for key, value in next, saved do
             store[key] = value[1]
         end
+        if type(profile.settings) == "table" then
+            profile.settings.b102Migrated = b102
+        end
     end, count
 end
 
-function ns.commands:layoutdump(arg)
-    local out = NewOutput("LayoutDump")
-    out:Add(HeaderLine())
-    out:Add("(test mode on and a target set give every reading; paste the whole window back)")
-    local summary = ("layout %d %s."):format(LayoutId(), LAYOUT_NAMES[LayoutId()])
-    if arg ~= "screen" then
-        return RunDump(out, function() out:Show(summary) end)
-    end
+local BELT_DELAY = 2 -- s; the screen read ends in about 0.3 s (review finding 3)
 
-    if _G.InCombatLockdown() then
+function ns.commands:layoutdump(arg)
+    local screen = arg == "screen"
+    if screen and _G.InCombatLockdown() then
         _G.print("|cff00ccff[LayoutDump]|r screen: not in combat.")
         return
     end
-    local putBack, count = ClearScreenKeys()
-    if not putBack then
-        _G.print("|cff00ccff[LayoutDump]|r screen: this layout has no positions store or no calculated defaults yet.")
+    local out = NewOutput("LayoutDump")
+    local summary = ("layout %d %s."):format(LayoutId(), LAYOUT_NAMES[LayoutId()])
+
+    if not screen then
+        -- A run too: it changes the preview's group count for its read, and
+        -- its readings must not fall inside another run's.
+        local run = ns.BeginRun("layoutdump", function() end)
+        if not run then return end
+        out:Add(HeaderLine())
+        out:Add("(test mode on and a target set give every reading; paste the whole window back)")
+        local ok, err = _G.pcall(RunDump, out, function()
+            ns.EndRun(run)
+            out:Show(summary)
+        end)
+        if not ok then
+            ns.EndRun(run)
+            out:Check(false, "the dump raised %s", tostring(err))
+            out:Show(summary)
+        end
         return
     end
-    out:Add("read at this screen's HuD defaults: %d saved HuD key(s) of layout %d left out for the read and put back after", count, LayoutId())
+
+    -- The data put-back is set once the keys are out; until then it does nothing.
+    local putBackData = function() end
     local restored = false
     local function PutBack()
         if restored then return end
         restored = true
-        putBack()
+        putBackData()
         ApplyBars("LayoutDump")
     end
+    local run = ns.BeginRun("layoutdump screen", function() putBackData() end, PutBack)
+    if not run then return end
+    out:Add(HeaderLine())
+    out:Add("(test mode on and a target set give every reading; paste the whole window back)")
+
+    local clear, count = ClearScreenKeys()
+    if not clear then
+        ns.EndRun(run)
+        _G.print("|cff00ccff[LayoutDump]|r screen: this layout has no positions store or no calculated defaults yet.")
+        return
+    end
+    putBackData = clear
+    out:Add("read at this screen's HuD defaults: %d saved HuD key(s) of layout %d left out for the read and put back after", count, LayoutId())
+
+    -- The read's two conditions (review, the first-screen finding). The
+    -- calculated defaults use the HuD size in memory, which a login on this
+    -- screen sets (3 at 2160 high, else 2; finding 6); and Anchor Width
+    -- (UFHorizontal) is kept, so it must be the shipped one.
+    local HP = RealUI.HuDPositioning
+    local hud = HP and HP.GetHuDState and HP:GetHuDState() or {}
+    local _, ph = _G.GetPhysicalScreenSize()
+    local wantSize = (ph or 0) >= DAILY_HEIGHT and 3 or 2
+    out:Check(hud.currentSize == wantSize,
+        "screen condition: HuD size in use %s, a login on this %s-high screen gives %d (else /reload here first)",
+        tostring(hud.currentSize), tostring(ph), wantSize)
+    local store = RealUI.db.profile.positions[LayoutId()]
+    local shipped = RealUI.defaultPositions[LayoutId()].UFHorizontal
+    local width = store and store.UFHorizontal
+    out:Check(width == nil or (type(shipped) == "number" and Near(width, shipped)),
+        "screen condition: Anchor Width %s, shipped %s (Unit Frames > Player; the target frame and the boss column stand on it)",
+        tostring(width or shipped), tostring(shipped))
+
+    local shown = false
+    local function End(text)
+        if shown then return end
+        shown = true
+        PutBack()
+        ns.EndRun(run)
+        if run.stopped then
+            out:Check(false, "screen: %s during the read; the values are back in the profile it began on, and readings taken after it are not at this screen's defaults", run.stopped)
+        end
+        out:Show(summary .. " " .. text)
+    end
+    -- The belt: whatever happens to the chain, the values go back.
+    _G.C_Timer.After(BELT_DELAY, function()
+        if not shown then
+            out:Check(false, "screen: the read did not end within %d s", BELT_DELAY)
+            End("Values put back.")
+        end
+    end)
+
     local ok, err = _G.pcall(ApplyBars, "LayoutDump")
     if not ok then
-        PutBack()
         out:Check(false, "screen: laying out at the defaults raised %s", tostring(err))
-        return out:Show(summary .. " Values put back.")
+        return End("Values put back.")
     end
     _G.C_Timer.After(STEP_DELAY, function()
+        -- Review finding 4: a profile or layout switch, or combat, in the
+        -- wait: the readings would mix two states.
+        local stopped = ns.RunStopped(run)
+        if stopped then
+            return End(("Stopped (%s); values put back."):format(stopped))
+        end
         local ran, runErr = _G.pcall(RunDump, out, function()
-            PutBack()
-            out:Show(summary .. " Read at this screen's defaults; values put back.")
+            ns.RunStopped(run)
+            End("Read at this screen's defaults; values put back.")
         end)
         if not ran then
             out:Check(false, "screen: the dump raised %s", tostring(runErr))
-            PutBack()
-            out:Show(summary .. " Values put back.")
+            End("Values put back.")
         end
     end)
 end
@@ -868,8 +1067,11 @@ end
      What it changes and puts back: the current layout's ActionBarsY and its
      barGapDefault marker, HuDY (raw, in this layout's store only: Link
      Layouts is not mirrored, saved drags are not shifted), the bar placement
-     mode and any `free` record the switch seeds. Put back at the end, after
-     an error, and when combat starts.
+     mode and any `free` record the switch seeds, and `b102Migrated`, all
+     into the tables captured at the start. Put back at the end, after an
+     error, when the core profile or the layout changes, at once when combat
+     starts (PLAYER_REGEN_DISABLED), and as data only at logout (the run
+     guard above).
 
      What it cannot cover: the HuD size ("Use Large HuD" asks for a reload),
      a spec change, a layout switch, the Infobar's scale. Those stay hand
@@ -894,7 +1096,7 @@ local function CheckCycleStep(out, step, UF, first)
     local bl, bb, bw, bh = URect(band)
     if ll and bl then
         out:Check(Near(ll, bl) and Near(lb, bb) and Near(lw, bw) and Near(lh, bh),
-            "%s: the link covers the band (link %.1f,%.1f %.1fx%.1f, band %.1f,%.1f %.1fx%.1f)",
+            "%s: the link covers the band (link %.1f,%.1f %.1fx%.1f, band %.1f,%.1f %.1fx%.1f; true by construction once the link is on the band)",
             step, ll, lb, lw, lh, bl, bb, bw, bh)
     else
         out:Check(false, "%s: the link or the band has no readable rectangle", step)
@@ -948,7 +1150,8 @@ function ns.commands:layoutcycle()
         Say("FAIL: no group link or raid anchor (Grid2 loaded, raid frames off, or an older build).")
         return
     end
-    if not (GetBand() and AB and AB.SetPlacement and ActionBars and ActionBars.ApplyABSettings) then
+    if not (GetBand() and AB and AB.SetPlacement and AB.db and AB.dbActionBars and ActionBars
+        and ActionBars.ApplyABSettings) then
         Say("FAIL: RealUI_ActionBars gives no band, or has no SetPlacement.")
         return
     end
@@ -960,7 +1163,6 @@ function ns.commands:layoutcycle()
     local layout = LayoutId()
     local positions = RealUI.db.profile.positions
     positions[layout] = positions[layout] or {}
-    local store = positions[layout]
     local HP = RealUI.HuDPositioning
     local marker = HP and HP.BAR_Y_MARKER or "barGapDefault"
     local uiHeight = _G.UIParent:GetHeight()
@@ -970,16 +1172,60 @@ function ns.commands:layoutcycle()
     end
     local slider = _G.math.floor(uiHeight * 0.3 + 0.5) -- the sliders' range (ConfigBar.lua)
 
-    -- Everything the steps write, to put back exactly (nil included).
+    -- Review finding 4: every table the steps write is captured now, and the
+    -- put-back writes into these, whatever profile is current by then.
+    local store = positions[layout]
+    local profile = RealUI.db.profile
+    local abProfile = AB.db.profile
+    local abBars = AB.dbActionBars.profile.actionbars
+
+    -- Everything the steps write, to put back exactly (nil included; the
+    -- bars' keys read raw, past AceDB's defaults).
     local saved = {
         abY = store.ActionBarsY,
         marker = store[marker],
         hudY = store.HuDY,
+        placement = _G.rawget(abProfile, "placement"),
+        b102 = type(profile.settings) == "table" and profile.settings.b102Migrated,
         free = {},
     }
     for id = 1, 5 do
-        saved.free[id] = AB.dbActionBars.profile.actionbars[id].free
+        saved.free[id] = _G.rawget(abBars[id], "free")
     end
+
+    -- Data only, no frame method (also the logout put-back, finding 2). The
+    -- `free` records go back before any SetPlacement call.
+    local function PutBackData()
+        store.ActionBarsY = saved.abY
+        store[marker] = saved.marker
+        store.HuDY = saved.hudY
+        for id = 1, 5 do
+            abBars[id].free = saved.free[id]
+        end
+        abProfile.placement = saved.placement
+        if type(profile.settings) == "table" then
+            profile.settings.b102Migrated = saved.b102
+        end
+    end
+
+    -- Data, then one layout pass. Once only.
+    local restored = false
+    local function Restore()
+        if restored then return end
+        restored = true
+        PutBackData()
+        -- The bars' engine pass for the mode, as the select runs it, only
+        -- while the bars' profile is still the one the run began on; a
+        -- profile switch has laid the new one out already.
+        if AB.db.profile == abProfile and AB:IsEnabled() then
+            _G.pcall(AB.SetPlacement, AB, AB:GetPlacement())
+            abProfile.placement = saved.placement -- keep a missing key missing
+        end
+        ApplyBars("layoutcycle")
+    end
+
+    local run = ns.BeginRun("layoutcycle", PutBackData, Restore)
+    if not run then return end
 
     local function Apply()
         ApplyBars("layoutcycle")
@@ -998,17 +1244,6 @@ function ns.commands:layoutcycle()
         Apply()
     end
 
-    local function Restore()
-        store.ActionBarsY = saved.abY
-        store[marker] = saved.marker
-        store.HuDY = saved.hudY
-        if AB:GetPlacement() ~= "layout" then AB:SetPlacement("layout") end
-        for id = 1, 5 do
-            AB.dbActionBars.profile.actionbars[id].free = saved.free[id]
-        end
-        Apply()
-    end
-
     local steps = {
         { "bars' Vertical at its upper end", function() SetBarsY(slider) end },
         { "bars' Vertical at its lower end", function() SetBarsY(-slider) end },
@@ -1021,38 +1256,55 @@ function ns.commands:layoutcycle()
         { "HuD Vertical at its lower end", function() SetHuDY(-slider) end },
         { "HuD Vertical put back", function() SetHuDY(saved.hudY) end },
         { "Bar Placement Free", function() AB:SetPlacement("free") end },
-        { "Bar Placement back to HuD Layout", function() AB:SetPlacement("layout") end },
+        { "Bar Placement back to HuD Layout", function()
+            for id = 1, 5 do
+                abBars[id].free = saved.free[id]
+            end
+            AB:SetPlacement("layout")
+        end },
     }
 
     local out = NewOutput("layoutcycle")
-    out:Add(HeaderLine())
-    local kind = GroupState(UF, "raid")
-    local first = Snapshot(UF, _G.RealUIGroupLink)
-    first.linked = kind == "linked default" or kind == "dragged in the band"
-    out:Add("before: raid block %s; boss placement %s; %d steps; the Center choices and bar order are /realdev grouplink's",
-        kind, UF:GetBossPlacement(), #steps)
-
     local shownByUs = not RealUI.isConfigMode
-    if shownByUs then UF:ToggleRaidTestMode(true) end
-
     local index = 0
+    local finished = false
+    local first
+
+    -- Put back, check once more, show. Reached on every path; each part
+    -- under pcall, so the run always ends.
     local function Finish(text)
-        Restore()
-        if shownByUs then UF:ToggleRaidTestMode(false) end
-        -- After the restore has laid the bars out again: nothing has moved.
-        _G.C_Timer.After(STEP_DELAY, function()
-            local ok, err = _G.pcall(CheckCycleStep, out, "after putting back", UF, first)
-            if not ok then out:Check(false, "after putting back: the check raised %s", tostring(err)) end
+        if finished then return end
+        finished = true
+        local ok, err = _G.pcall(Restore)
+        if not ok then
+            _G.pcall(PutBackData)
+            out:Check(false, "putting back raised %s; the values are back, /reload lays them out", tostring(err))
+        end
+        if shownByUs then _G.pcall(UF.ToggleRaidTestMode, UF, false) end
+        local function Show()
+            ns.EndRun(run)
             out:Show(text)
+        end
+        local scheduled = _G.pcall(_G.C_Timer.After, STEP_DELAY, function()
+            -- After the restore has laid the bars out again: nothing has moved.
+            if first and not run.stopped then
+                local checked, checkErr = _G.pcall(CheckCycleStep, out, "after putting back", UF, first)
+                if not checked then out:Check(false, "after putting back: the check raised %s", tostring(checkErr)) end
+            end
+            Show()
         end)
+        if not scheduled then Show() end
     end
-    local function NextStep()
+
+    local NextStep
+    local function RunStep()
         index = index + 1
         local step = steps[index]
         if not step then return Finish("Settings put back.") end
-        if _G.InCombatLockdown() then
-            out:Check(false, "stopped at step %d: combat started", index)
-            return Finish("Stopped by combat; settings put back.")
+        local stopped = ns.RunStopped(run)
+        if stopped then
+            out:Check(false, "stopped before step %d: %s", index, stopped)
+            return Finish(("Stopped (%s); settings put back."):format(stopped))
         end
         local ok, err = _G.pcall(step[2])
         if not ok then
@@ -1060,12 +1312,36 @@ function ns.commands:layoutcycle()
             return Finish("Stopped by an error; settings put back.")
         end
         _G.C_Timer.After(STEP_DELAY, function()
-            local checked, checkErr = _G.pcall(CheckCycleStep, out, step[1], UF, first)
-            if not checked then
-                out:Check(false, "%s: the check raised %s", step[1], tostring(checkErr))
+            if not run.stopped then
+                local checked, checkErr = _G.pcall(CheckCycleStep, out, step[1], UF, first)
+                if not checked then
+                    out:Check(false, "%s: the check raised %s", step[1], tostring(checkErr))
+                end
             end
             NextStep()
         end)
     end
+    NextStep = function()
+        local ok, err = _G.pcall(RunStep)
+        if not ok then
+            out:Check(false, "step %d raised %s", index, tostring(err))
+            Finish("Stopped by an error; settings put back.")
+        end
+    end
+
+    local ok, err = _G.pcall(function()
+        out:Add(HeaderLine())
+        local kind = GroupState(UF, "raid")
+        first = Snapshot(UF, _G.RealUIGroupLink)
+        first.linked = kind == "linked default" or kind == "dragged in the band"
+        out:Add("before: raid block %s; boss placement %s; %d steps; the Center choices and bar order are /realdev grouplink's",
+            kind, UF:GetBossPlacement(), #steps)
+        if shownByUs then UF:ToggleRaidTestMode(true) end
+    end)
+    if not ok then
+        out:Check(false, "starting raised %s", tostring(err))
+        return Finish("Nothing was changed.")
+    end
+    Say("running, about 2 s; the bars move. Do not switch spec, profile or layout until its window opens.")
     NextStep()
 end
