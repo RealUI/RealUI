@@ -195,6 +195,11 @@ function ns.commands:grouplink()
         return
     end
 
+    -- One run at a time (LayoutDump.lua's guard). Refused here, before any
+    -- setup; the run is registered last, just before the first step, so a
+    -- setup that raises leaves nothing registered (re-check SHOULD 2).
+    if ns.RunBusy and ns.RunBusy("grouplink") then return end
+
     local layout = RealUI.cLayout == 2 and 2 or 1
     -- The table is held, so the put-back goes into this profile's record
     -- whatever profile is current by then (review finding 4).
@@ -205,13 +210,15 @@ function ns.commands:grouplink()
          (LayoutDump.lua, review findings 1, 2 and 5): a second run would
          save this one's temporary Center choice as the original, and its
          readings would fall inside another run's. The data put-back also
-         runs at logout; combat puts back and lays out at once. ]]
-    local restored = false
-    local function PutBackData()
+         runs at logout; combat puts back and lays out at once. It writes
+         once only, whoever calls it (re-check SHOULD 2). ]]
+    local function WriteBack()
         barDB.centerPositions = saved.center
         barDB.reverseCenterOrder = saved.reverse
     end
+    local PutBackData = ns.Once and ns.Once(WriteBack) or WriteBack
     local shownByUs = not RealUI.isConfigMode
+    local restored = false
     local function Restore()
         if restored then return end
         restored = true
@@ -224,20 +231,19 @@ function ns.commands:grouplink()
         end
         if shownByUs then _G.pcall(UF.ToggleRaidTestMode, UF, false) end
     end
-    local run = ns.BeginRun and ns.BeginRun("grouplink", PutBackData, Restore)
-    if ns.BeginRun and not run then return end
 
-    -- Previews: show them for the run if test mode ("Show UI Elements" on
-    -- the HuD config bar) is off, and hide them again at the end.
-    local first = {
-        linked = UF:GetGroupPosition() == "bars" and not UF:HasGroupDrag(),
-        blocks = {},
-    }
+    -- Setup: reads only, and the previews shown for the run if test mode
+    -- ("Show UI Elements" on the HuD config bar) is off. Under pcall.
+    local first, steps
+    local setupOk, setupErr = _G.pcall(function()
+        first = {
+            linked = UF:GetGroupPosition() == "bars" and not UF:HasGroupDrag(),
+            blocks = {},
+        }
 
-    -- Property 14 applies only where this layout's stored bar height is the
-    -- 4.3.0 default: no value, or the new default with its marker
-    -- (HuDPositioning:GetActionBarsYState, group 14). Read only.
-    do
+        -- Property 14 applies only where this layout's stored bar height is
+        -- the 4.3.0 default: no value, or the new default with its marker
+        -- (HuDPositioning:GetActionBarsYState, group 14). Read only.
         local HP = RealUI.HuDPositioning
         local store = RealUI.db.profile.positions and RealUI.db.profile.positions[layout]
         local AB = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
@@ -257,27 +263,35 @@ function ns.commands:grouplink()
         end
         local _, screenHeight = _G.GetPhysicalScreenSize()
         first.daily = (screenHeight or 0) >= DAILY_HEIGHT
-    end
-    if shownByUs then
-        _G.pcall(UF.ToggleRaidTestMode, UF, true)
-    end
-    for _, which in _G.ipairs({ "raid", "party" }) do
-        first.blocks[which] = UF:GetGroupBlockFrame(which)
-    end
 
-    local steps = {}
-    for center = 1, 4 do
-        for _, reverse in _G.ipairs({ false, true }) do
-            steps[#steps + 1] = { center = center, reverse = reverse }
+        if shownByUs then
+            _G.pcall(UF.ToggleRaidTestMode, UF, true)
         end
+        for _, which in _G.ipairs({ "raid", "party" }) do
+            first.blocks[which] = UF:GetGroupBlockFrame(which)
+        end
+
+        steps = {}
+        for center = 1, 4 do
+            for _, reverse in _G.ipairs({ false, true }) do
+                steps[#steps + 1] = { center = center, reverse = reverse }
+            end
+        end
+    end)
+    if not setupOk then
+        if shownByUs then _G.pcall(UF.ToggleRaidTestMode, UF, false) end
+        Print("FAIL: the setup raised %s. Nothing was changed.", tostring(setupErr))
+        return
     end
 
+    local run
     results = { failed = 0 }
-    Print("layout %d, %d steps, %s. Running, about 2 s; do not switch spec, profile or layout until it ends.",
-        layout, #steps, first.linked and "linked default" or "not the linked default")
 
-    -- Put back and end the run; reached on every path.
+    -- Put back and end the run; reached on every path, once.
+    local finished = false
     local function Finish(text, ...)
+        if finished then return end
+        finished = true
         local ok, err = _G.pcall(Restore)
         if not ok then
             _G.pcall(PutBackData)
@@ -327,5 +341,15 @@ function ns.commands:grouplink()
             Finish("FAIL: step %d raised: %s. Settings put back.", index, tostring(err))
         end
     end
+
+    if ns.BeginRun then
+        run = ns.BeginRun("grouplink", PutBackData, Restore)
+        if not run then
+            if shownByUs then _G.pcall(UF.ToggleRaidTestMode, UF, false) end
+            return
+        end
+    end
+    Print("layout %d, %d steps, %s. Running, about 2 s; do not switch spec, profile or layout until it ends.",
+        layout, #steps, first.linked and "linked default" or "not the linked default")
     NextStep()
 end
