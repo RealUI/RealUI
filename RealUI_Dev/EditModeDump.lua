@@ -35,7 +35,13 @@ local SYSTEM_NAMES = {
     -- 12.1 additions (Enum.EditModeSystem)
     [24] = "RaidWarning",
     [25] = "TotemActionBar",
-    [26] = "LossOfControl",
+    -- 12.1.7 additions; LossOfControl was 26 on 12.1.5
+    [26] = "MainActionBarEndCap",
+    [27] = "GroupFinder",
+    [28] = "LossOfControl",
+    [29] = "SwingTimer",
+    [30] = "GamepadMainActionBar",
+    [31] = "GamepadInfoHud",
 }
 
 local function DumpLayout(layoutName)
@@ -182,9 +188,11 @@ local function DumpLayout(layoutName)
         ["22_1"]=true, ["22_2"]=true, ["22_3"]=true, ["22_4"]=true,
         -- DamageMeter
         ["23_nil"]=true,
-        -- RaidWarning (TotemActionBar 25 / LossOfControl 26 stay at
+        -- RaidWarning (TotemActionBar 25 / LossOfControl 28 stay at
         -- Blizzard defaults by design, so they still list as missing)
         ["24_nil"]=true,
+        -- GroupFinder, the queue eye (retail; Forever leaves it to Blizzard)
+        ["27_nil"]=true,
     }
 
     local missing = {}

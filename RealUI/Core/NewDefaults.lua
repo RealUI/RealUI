@@ -771,6 +771,35 @@ local items = {
             EMM:EndUserWrite()
         end,
     },
+    {
+        id = "queueEye",
+        label = "Queue eye on the minimap",
+        desc = "Since patch 12.1.7 the group finder eye is placed by Edit Mode, next to the micro menu that RealUI hides, so it can end up out of sight. It moves back to the minimap's inner corner, where you can still move it in Edit Mode. Your other Edit Mode positions are kept.",
+        changed = "4.2.9",
+        -- EditMode applies the saved layout at login (see the chat item).
+        needsReload = true,
+        available = function()
+            local EMM, Templates = RealUI.EditModeManager, RealUI.EditModeTemplates
+            local MinimapAdv = RealUI:GetModule("MinimapAdv", true)
+            if not (EMM and EMM.ResetSystemToTemplate and Templates and Templates.SYSTEM_GROUP_FINDER
+                and MinimapAdv and MinimapAdv.IsQueueEyeInLayout) then
+                return false
+            end
+            if not MinimapAdv:IsQueueEyeInLayout() then
+                return false, "Not needed on this client."
+            end
+            return true
+        end,
+        isApplied = function()
+            return RealUI.EditModeManager:IsSystemAtTemplate(RealUI.EditModeTemplates.SYSTEM_GROUP_FINDER)
+        end,
+        apply = function()
+            local EMM = RealUI.EditModeManager
+            EMM:BeginUserWrite()
+            EMM:ResetSystemToTemplate(RealUI.EditModeTemplates.SYSTEM_GROUP_FINDER)
+            EMM:EndUserWrite()
+        end,
+    },
 }
 
 -- The 4.3.0 round (spec layout-blueprint, X5 and X9; requirement 10.5). The

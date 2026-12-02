@@ -9,7 +9,7 @@ Information
 -----------
 
 * Supports retail WoW (Midnight, 12.1.x) and WoW Forever (1.60.x) from the same download.
-* Current release is 4.2.8 (Aurora 12.1.5.6).
+* Current release is 4.2.9 (Aurora 12.1.7.0), for WoW 12.1.7.
 * As of 4.0.0 the package contains **only RealUI's own addons** — no bundled third-party
   addons (standard embedded libraries such as Ace3, oUF, LibActionButton, and
   LibSharedMedia are still included, as in any addon). See "Recommended optional
@@ -306,6 +306,8 @@ Things that are easy to miss:
   RealUI Tracker. The button uses the super-tracked quest's item first, otherwise the nearest one;
   right-drag moves it.
 * **Durability block:** Shift + Left Click toggles auto-repair.
+* **Tooltips can follow the cursor:** `/realadv` → Tooltips → Position → Anchor to Cursor, with
+  a side and an X/Y offset. Off by default, which keeps Edit Mode's HUD Tooltip placement.
 
 Packaged AddOns
 ---------------

@@ -1,11 +1,11 @@
-## Interface: 120105, 16001
+## Interface: 120107, 16001
 ## AllowLoadGameType: standard, camelot
 ## ExcludeLoadGameType: classic
 ## Title: RealUI Config
 ## Category: RealUI_Core
 ## Notes: Graphical configuration for RealUI
 ## Author: Gethe, Hanshi
-## Version: 4.2.8
+## Version: 4.2.9
 ## IconTexture: Interface\AddOns\RealUI\Media\Icon
 ## OptionalDeps: AceGUI-3.0-SharedMediaWidgets
 ## RequiredDeps: RealUI

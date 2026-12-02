@@ -1,10 +1,10 @@
-## Interface: 120105, 16001
+## Interface: 120107, 16001
 ## AllowLoadGameType: standard, camelot
 ## ExcludeLoadGameType: classic
 ## Title: RealUI Dev
 ## Category: RealUI_Core
 ## Notes: Development assistant for RealUI
-## Version: 4.2.8
+## Version: 4.2.9
 ## IconTexture: Interface\AddOns\RealUI\Media\Icon
 ## LoadWith: RealUI_Bugs
 ## RequiredDeps: RealUI_Bugs
