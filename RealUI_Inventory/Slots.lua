@@ -220,11 +220,6 @@ function BankSlotMixin:OnLoad()
             tex:SetAlpha(0)
         end
     end)
-    -- Suppress the emptyBackgroundAtlas slot texture that ItemButton uses
-    if self.emptyBackgroundAtlas then
-        self.emptyBackgroundAtlas = nil
-    end
-
     -- Completely disable the Blizzard item-context dark overlay for bank slots.
     -- The overlay is shown by UpdateItemContextOverlay (called from PostOnShow,
     -- SetMatchesSearch, and OnItemContextChanged). Overriding the method to a
