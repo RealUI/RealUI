@@ -1,5 +1,5 @@
 local _, private = ...
-local RealUI = private.RealUI
+local RealUI = _G.RealUI
 
 -- Lua Globals --
 -- luacheck: globals wipe bit
@@ -18,6 +18,10 @@ function private.UpdateEquipSetItems()
             equipSetItems[i] = {}
         end
     end
+    -- Forever: GetItemLocations hard-crashes the client ("stack overwrite
+    -- detected", arm64 Mac) for some saved sets; the sets filter asks
+    -- C_Container.GetContainerItemEquipmentSetInfo per slot instead.
+    if RealUI.isForever then return end
     local setIDs = _G.C_EquipmentSet.GetEquipmentSetIDs()
     for i = 1, #setIDs do
         local locations = _G.C_EquipmentSet.GetItemLocations(setIDs[i])

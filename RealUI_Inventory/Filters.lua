@@ -279,6 +279,10 @@ tinsert(private.filterList, {
     rank = 20,
     filter = function(slot)
         local bagID, slotIndex = slot:GetBagAndSlot()
+        if RealUI.isForever then
+            -- See UpdateEquipSetItems: GetItemLocations crashes on Forever
+            return (_G.C_Container.GetContainerItemEquipmentSetInfo(bagID, slotIndex))
+        end
         local isSet = private.equipSetItems[bagID] and private.equipSetItems[bagID][slotIndex]
         return isSet
     end,
