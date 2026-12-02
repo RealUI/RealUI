@@ -1,3 +1,44 @@
+## [4.2.9] - 2026-12-02 ##
+### Summary ###
+A compatibility release for WoW 12.1.7. **The queue eye stays on the minimap**: 12.1.7 made it an Edit Mode system anchored to the micro menu RealUI hides, so RealUI's Edit Mode layout now places it at the minimap's inner corner, where it can be moved in Edit Mode. Existing layouts get it through `/realui newdefaults`. The minimap's zone text plate stays hidden after loading screens, and bank tabs 7 to 9 are recognised.
+
+Tooltips can now follow the cursor (Anchor to Cursor), contributed by KonigTX.
+
+Aurora goes from 12.1.5.6 to 12.1.7.0, with fixes for the surfaces 12.1.7 changed: the PvP ready dialog, the professions book, mail and the character sheet.
+
+### Modified AddOns ###
+
+  * RealUI
+  * RealUI_Config
+  * RealUI_Inventory
+  * RealUI_Tooltips
+  * Aurora
+
+### Added ###
+
+  * add: **tooltips can follow the cursor.** Tooltips > Position > Anchor to Cursor, with the side (right or left of the cursor) and an X/Y offset. It moves the default tooltip (world units, unit frames, and action buttons while UberTooltips is on); tooltips that place themselves stay put. Off by default. Contributed by KonigTX (PR #126)
+  * add: a `/realui newdefaults` item that puts the queue eye back on the minimap in existing Edit Mode layouts
+  * add: Aurora — the buff tooltip and the loot history's item tooltip are skinned
+
+### Fixed ###
+
+  * fix: **the queue eye stays on the minimap on 12.1.7.** It is now an Edit Mode system anchored to the hidden micro menu, so RealUI's Edit Mode layout places it at the minimap's inner corner, at half size, and it can be moved in Edit Mode. WoW Forever keeps Blizzard's own placement. On retail the Queue Eye option is hidden, since Edit Mode now does that job
+  * fix: the minimap's zone text plate stays hidden after a loading screen; 12.1.7 shows it again on every one
+  * fix: bank tabs 7 to 9, added in 12.1.7, are recognised as bank tabs
+  * fix: Edit Mode's action bar end cap is handed back to Blizzard with the rest of the bar cluster when RealUI's action bars are off; on 12.1.5 the same slot belonged to Loss of Control
+  * fix: Alt+Click on a Battle.net friend in the Infobar's Friends block invites through their game account, so it works for friends on other realms
+  * fix: Aurora — the PvP ready dialog and PvP popup are skinned again, on retail and on WoW Forever
+  * fix: Aurora — the professions book is skinned again
+  * fix: Aurora — mail inbox borders update when you change page and an invoice's total lines up, and RealUI's Open Checked works again, on retail and on WoW Forever
+  * fix: Aurora — the character sheet's model background stays hidden when switching between Stats, Titles and Equipment Manager
+  * fix: Aurora — the script errors window, the stable's pet list and the profession window's link button keep their skin
+
+### Changed ###
+
+  * chg: Interface 120107 for 12.1.7
+  * chg: Aurora is bundled from its 12.1.7.0 release
+
+
 ## [4.2.8] - 2026-11-21 ##
 ### Summary ###
 A maintenance release from a day of in-game checks against 4.2.7. **Joining a battleground no longer floods `GetHonorRewardInfo` errors** from the scoreboard, and **a player leaving no longer gets the raid frame manager's role filter blocked**: both came from Aurora skins writing onto Blizzard's frames, and both now draw on separate frames. On WoW Forever, **a master looter can assign loot from RealUI's loot window**.
@@ -842,7 +883,8 @@ Aurora updates to 12.1.0.7.
 
 
 ## Detailed Changes ##
-[Unreleased]: https://github.com/RealUI/RealUI/compare/4.2.8...develop
+[Unreleased]: https://github.com/RealUI/RealUI/compare/4.2.9...develop
+[4.2.9]: https://github.com/RealUI/RealUI/compare/4.2.8...4.2.9
 [4.2.8]: https://github.com/RealUI/RealUI/compare/4.2.7...4.2.8
 [4.2.7]: https://github.com/RealUI/RealUI/compare/4.2.6...4.2.7
 [4.2.6]: https://github.com/RealUI/RealUI/compare/4.2.5...4.2.6
