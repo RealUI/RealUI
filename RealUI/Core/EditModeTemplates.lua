@@ -43,12 +43,15 @@ local SYSTEM_COOLDOWN_VIEWER    = 20
 local SYSTEM_PERSONAL_RESOURCE  = 21
 local SYSTEM_ENCOUNTER_EVENTS   = 22
 local SYSTEM_DAMAGE_METER       = 23
--- 12.1 appends RaidWarning=24, TotemActionBar=25, LossOfControl=26 (IDs 0-23
+-- 12.1 appends RaidWarning=24, TotemActionBar=25. 12.1.7 (and Forever) go on
+-- with MainActionBarEndCap=26, GroupFinder=27, LossOfControl=28 (26 on 12.1.5),
+-- SwingTimer=29, GamepadMainActionBar=30, GamepadInfoHud=31 (IDs 0-25
 -- unchanged). Only RaidWarning gets an entry here — it replaces the old
 -- FrameMover "Raid Alerts" SetPoint (which would fight EditMode layout
 -- application). TotemActionBar/LossOfControl deliberately stay at Blizzard
 -- defaults until a calibrated position exists (decision 2026-08-12).
 local SYSTEM_RAID_WARNING       = 24
+local SYSTEM_MAIN_BAR_END_CAP   = 26
 
 -- Action bar visibility setting: 3 = Always Hidden
 local VISIBILITY_ALWAYS_HIDDEN = 3
@@ -987,7 +990,7 @@ Templates.BLIZZARD_BAR_CLUSTER = {
     SYSTEM_MICRO_MENU,
     SYSTEM_BAGS,
     SYSTEM_STATUS_TRACKING,
-    26, -- MainActionBarEndCap (12.1); no template entry, but the map has one
+    SYSTEM_MAIN_BAR_END_CAP, -- no template entry, but the map has one
 }
 Templates.SYSTEM_ACTION_BAR = SYSTEM_ACTION_BAR
 Templates.SYSTEM_ENCOUNTER_EVENTS = SYSTEM_ENCOUNTER_EVENTS
