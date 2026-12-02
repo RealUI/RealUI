@@ -671,32 +671,42 @@ local items = {
     {
         id = "chat",
         label = "Chat sits clear of the Infobar",
-        desc = "The chat frame moves to the bottom-left default, above the Infobar at any resolution.",
+        desc = "The chat frame moves to the bottom-left default on both RealUI Edit Mode layouts, above the Infobar at any resolution.",
         changed = "beta 6",
         -- layout-blueprint 11.3a (X9 owner answer b): the apply rewrites the
-        -- active Edit Mode layout's chat entry, which every character on that
-        -- layout uses, so the account line, and the HT-D9 a marker. Never
+        -- chat entry of both RealUI Edit Mode layouts, which every character
+        -- on them uses, so the account line, and the HT-D9 a marker. Never
         -- offered by an automatic showing: a full wizard run writes this entry
         -- itself (InstallWizard Complete, the full-run gate), so after it the
         -- item reads applied; after a run that was not full it must not offer
         -- to put back a chat frame the player moved. `/realui newdefaults`
         -- shows its true state.
+        --
+        -- layout-blueprint 11.6a (B295's leftover, 2026-12-01): the item reads
+        -- and writes the built template's chat anchor for the account's display
+        -- preset, as SetChatAnchor writes it and as `editModeLayouts` reads its
+        -- 8_nil: one comparison (EditModeManager:IsSystemAtTemplate), within 1.
+        -- It used to compare the live frame with (6, GetChatYOffset) within 12,
+        -- which left out the preset's chat delta (ultrawide +20 read off).
         scope = "account",
         editModeItem = true,
         autoOffer = false,
         available = function()
-            return _G.ChatFrame1 ~= nil
+            local EMM, Templates = RealUI.EditModeManager, RealUI.EditModeTemplates
+            if not (_G.ChatFrame1 and EMM and EMM.IsSystemAtTemplate and EMM.SetChatAnchor
+                    and Templates and Templates.SYSTEM_CHAT_FRAME) then
+                return false
+            end
+            -- SetChatAnchor writes nothing in combat.
+            if _G.InCombatLockdown() then
+                return false, "not in combat"
+            end
+            return true
         end,
         isApplied = function()
-            local point, _, relPoint, x, y = _G.ChatFrame1:GetPoint(1)
-            if not point or _G.issecretvalue(x) or _G.issecretvalue(y) then return nil end
-            local layout = RealUI.db.char.layout and RealUI.db.char.layout.current or 1
-            local wantY = RealUI.GetChatYOffset(layout)
-            -- FCF saves chat positions as screen RATIOS and recomputes pixels
-            -- at login, so the restored offsets drift a few px from what we
-            -- set (flapped applied/not-applied across reloads at 1px).
-            return point == "BOTTOMLEFT" and relPoint == "BOTTOMLEFT"
-                and _G.math.abs((x or 0) - 6) < 12 and _G.math.abs((y or 0) - wantY) < 12
+            -- nil when the active Edit Mode layout is not RealUI's: the chat
+            -- spot is then that layout's, and the apply cannot write it.
+            return RealUI.EditModeManager:IsSystemAtTemplate(RealUI.EditModeTemplates.SYSTEM_CHAT_FRAME)
         end,
         -- B126: moving the frame alone does not stick. EditMode owns system 8
         -- and re-applies its saved anchor on every login, so ticking this item
@@ -705,19 +715,38 @@ local items = {
         -- take effect — hence needsReload.
         needsReload = true,
         apply = function()
-            local layout = RealUI.db.char.layout and RealUI.db.char.layout.current or 1
-            local chatFrame = _G.ChatFrame1
-            chatFrame:ClearAllPoints()
-            chatFrame:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", 6, RealUI.GetChatYOffset(layout))
-            chatFrame:SetUserPlaced(true)
-            _G.FCF_SavePositionAndDimensions(chatFrame)
-
+            -- The Edit Mode entries first, both RealUI layouts, one save. As in
+            -- `editModeLayouts`, nothing written (combat, a layout that is not
+            -- RealUI's, a refused save) is an error: the dialog prints "could
+            -- not apply" and the chat frame is not moved.
             local EMM = RealUI.EditModeManager
-            if EMM and EMM.SetChatAnchor then
-                EMM:BeginUserWrite()
-                EMM:SetChatAnchor()
-                EMM:EndUserWrite()
+            EMM:BeginUserWrite()
+            local ok, wrote = _G.pcall(EMM.SetChatAnchor, EMM)
+            EMM:EndUserWrite()
+            if not ok then _G.error(wrote, 0) end
+            if not wrote then
+                _G.error("chat: the Edit Mode layouts were not written", 0)
             end
+
+            -- Then the live frame, to the anchor just written, until the reload.
+            -- Under pcall: the layouts are written and saved by now, so a
+            -- failure here must not turn the item into "could not apply" and
+            -- skip the reload prompt. If it fails, chat stays where it is for
+            -- this session and Edit Mode puts it at the written anchor at the
+            -- reload.
+            _G.pcall(function()
+                local okRead, data = _G.pcall(_G.C_EditMode.GetLayouts)
+                local index = okRead and EMM:GetActiveRealUILayoutIndex(data)
+                local entry = index and EMM:FindSystemInfo(data.layouts[index], RealUI.EditModeTemplates.SYSTEM_CHAT_FRAME, 0)
+                local anchor = entry and entry.anchorInfo
+                if anchor then
+                    local chatFrame = _G.ChatFrame1
+                    chatFrame:ClearAllPoints()
+                    chatFrame:SetPoint(anchor.point, _G.UIParent, anchor.relativePoint, anchor.offsetX, anchor.offsetY)
+                    chatFrame:SetUserPlaced(true)
+                    _G.FCF_SavePositionAndDimensions(chatFrame)
+                end
+            end)
         end,
     },
     {
