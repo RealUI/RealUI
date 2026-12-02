@@ -46,12 +46,14 @@ local SYSTEM_DAMAGE_METER       = 23
 -- 12.1 appends RaidWarning=24, TotemActionBar=25. 12.1.7 (and Forever) go on
 -- with MainActionBarEndCap=26, GroupFinder=27, LossOfControl=28 (26 on 12.1.5),
 -- SwingTimer=29, GamepadMainActionBar=30, GamepadInfoHud=31 (IDs 0-25
--- unchanged). Only RaidWarning gets an entry here — it replaces the old
+-- unchanged). RaidWarning gets an entry here — it replaces the old
 -- FrameMover "Raid Alerts" SetPoint (which would fight EditMode layout
--- application). TotemActionBar/LossOfControl deliberately stay at Blizzard
--- defaults until a calibrated position exists (decision 2026-08-12).
+-- application) — and so does GroupFinder, the queue eye (retail only).
+-- TotemActionBar/LossOfControl deliberately stay at Blizzard defaults until a
+-- calibrated position exists (decision 2026-08-12).
 local SYSTEM_RAID_WARNING       = 24
 local SYSTEM_MAIN_BAR_END_CAP   = 26
+local SYSTEM_GROUP_FINDER       = 27
 
 -- Action bar visibility setting: 3 = Always Hidden
 local VISIBILITY_ALWAYS_HIDDEN = 3
@@ -728,6 +730,18 @@ Templates.base = {
     Entry(SYSTEM_RAID_WARNING, nil,
         Anchor("CENTER", "UIParent", "CENTER", 0, 214),
         {}),
+
+    -- =====================================================================
+    -- System 27: Group Finder, the LFG queue eye (12.1.7) — the minimap's
+    -- inner corner, where MinimapAdv used to dock it (B29). Retail's default
+    -- anchors it to the micro menu, which RealUI parks. Size 0 = 50%.
+    -- Forever keeps Blizzard's own placement (B217), see BuildLayout.
+    -- =====================================================================
+    Entry(SYSTEM_GROUP_FINDER, nil,
+        Anchor("BOTTOMRIGHT", "Minimap", "BOTTOMRIGHT", 2, 2),
+        {
+            { setting = 0, value = 0 },
+        }),
 }
 
 ---------------------------------------------------------------------------
@@ -994,6 +1008,7 @@ Templates.BLIZZARD_BAR_CLUSTER = {
 }
 Templates.SYSTEM_ACTION_BAR = SYSTEM_ACTION_BAR
 Templates.SYSTEM_ENCOUNTER_EVENTS = SYSTEM_ENCOUNTER_EVENTS
+Templates.SYSTEM_GROUP_FINDER = SYSTEM_GROUP_FINDER
 
 function Templates.DeepCopy(orig)
     if type(orig) ~= "table" then

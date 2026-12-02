@@ -2832,6 +2832,10 @@ do -- UI Tweaks
                                 editmode = "Blizzard (Edit Mode)",
                             },
                             sorting = { "minimap", "editmode" },
+                            -- Retail 12.1.7+: RealUI's Edit Mode layout places it
+                            hidden = function()
+                                return MinimapAdv:IsQueueEyeInLayout()
+                            end,
                             get = function(info)
                                 return MinimapAdv:DocksQueueEye() and "minimap" or "editmode"
                             end,

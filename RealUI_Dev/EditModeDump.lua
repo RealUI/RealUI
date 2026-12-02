@@ -191,6 +191,8 @@ local function DumpLayout(layoutName)
         -- RaidWarning (TotemActionBar 25 / LossOfControl 28 stay at
         -- Blizzard defaults by design, so they still list as missing)
         ["24_nil"]=true,
+        -- GroupFinder, the queue eye (retail; Forever leaves it to Blizzard)
+        ["27_nil"]=true,
     }
 
     local missing = {}

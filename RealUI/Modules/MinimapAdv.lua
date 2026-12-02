@@ -410,7 +410,16 @@ end
 -- minimap edge, so there it defaults to Blizzard ("editmode"); retail keeps
 -- the B29 dock, since its default sits on the micro menu. Read at setup:
 -- switching needs a reload.
+--
+-- 12.1.7 made retail's eye an Edit Mode system too (GroupFinder), parented to
+-- UIParent and anchored to the micro menu, and dropped UpdatePosition, so
+-- the dock was no longer re-asserted. RealUI's Edit Mode layout places it at
+-- the minimap instead (EditModeTemplates, system 27), so retail never docks.
+function MinimapAdv:IsQueueEyeInLayout()
+    return not RealUI.isForever and _G.QueueStatusButton and _G.QueueStatusButton.system ~= nil
+end
 function MinimapAdv:DocksQueueEye()
+    if self:IsQueueEyeInLayout() then return false end
     local mode = db.information.queueEye
     if mode == nil then
         mode = RealUI.isForever and "editmode" or "minimap"
@@ -2101,7 +2110,8 @@ local function SetUpMinimapFrame()
     end
     _G.MinimapCluster.Tracking.Button:Hide()
     _G.MinimapCluster.Tracking.Background:Hide()
-    _G.MinimapCluster.ZoneTextButton:Hide()
+    -- 12.1.7: MinimapCluster re-shows it on every PLAYER_ENTERING_WORLD.
+    KeepHidden(_G.MinimapCluster.ZoneTextButton)
 
     local landingButton = _G.ExpansionLandingPageMinimapButton or _G.GarrisonLandingPageMinimapButton
     if landingButton then

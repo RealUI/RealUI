@@ -474,6 +474,12 @@ function EditModeManager:BuildLayout(role, displayPresetId)
         end
     end
 
+    -- 1c. B217: Forever's default already puts the queue eye at the minimap,
+    -- and the owner kept that, so the GroupFinder entry is retail-only.
+    if RealUI.isForever then
+        Templates.StripSystem(layout, Templates.SYSTEM_GROUP_FINDER)
+    end
+
     -- 2. Apply role overrides
     local roleOverrides = Templates.overrides and Templates.overrides[role]
     if roleOverrides then
