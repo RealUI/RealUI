@@ -3,7 +3,7 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 -- Unit Tests: Specific option existence and label checks
 -- Validates: Requirements 9.2, 17.3, 22.1
 --
--- Check 1: Tooltip position controls (atCursor, x, y, point) exist
+-- Check 1: Tooltip position controls (atCursor toggle, side, x, y) exist
 -- Check 2: No Skins section name field contains "Aurora"
 -- Check 3: "Delves" label in Objectives collapse toggles
 -- Check 4: Profile description text present
@@ -65,7 +65,7 @@ local function Check1_TooltipPositionControls(rootOptions)
     if not posArgs or not posArgs.args then
         return false, "tooltips.position group not found"
     end
-    local required = { "atCursor", "x", "y", "point" }
+    local required = { "atCursor", "side", "x", "y" }
     for _, key in ipairs(required) do
         if not posArgs.args[key] then
             return false, ("tooltips.position.args.%s not found"):format(key)
