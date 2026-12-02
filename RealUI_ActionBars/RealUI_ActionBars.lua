@@ -295,10 +295,11 @@ local function Suppress(frame, key)
     local ok, parent = _G.pcall(frame.GetParent, frame)
     if not ok or parent == blizzHider or frame == blizzHider then return end
     -- A child of a frame we already parked is hidden with it. Reparenting it
-    -- too breaks code that reaches through its parent: on Forever the status
-    -- bar containers are children of StatusTrackingBarManager, and their
-    -- UpdateShownState calls GetParent():CheckForLayoutChange() (nil on the
-    -- hider) on every Edit Mode enter/exit. Retail parents them to UIParent.
+    -- too breaks code that reaches through its parent: the status bar
+    -- containers are children of StatusTrackingBarManager (on retail and
+    -- Forever alike), and their UpdateShownState calls
+    -- GetParent():CheckForLayoutChange() (nil on the hider) on every Edit Mode
+    -- enter/exit.
     if parent and parkedFrames[parent] then return end
     -- EditMode can reparent bars back when it applies layouts; remember the
     -- ORIGINAL parent once, re-suppress every time.
