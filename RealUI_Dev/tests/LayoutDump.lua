@@ -1123,6 +1123,26 @@ local function Snapshot(UF, link)
     return snap
 end
 
+--- Which of the named frames has its top or bottom on the screen's top or
+--- bottom edge (within HALF), as "the target frame at the top, …"; nil when
+--- none. A frame with no readable rectangle is not counted here; the caller
+--- reports that case itself.
+local function HeldAtEdge(frames)
+    local top = _G.UIParent:GetHeight()
+    local held = {}
+    for _, entry in _G.ipairs(frames) do
+        local _, b, _, h = URect(entry[2])
+        if b then
+            if Near(b + h, top) then
+                held[#held + 1] = entry[1] .. " at the top"
+            elseif Near(b, 0) then
+                held[#held + 1] = entry[1] .. " at the bottom"
+            end
+        end
+    end
+    return #held > 0 and _G.table.concat(held, ", ") or nil
+end
+
 local function CheckCycleStep(out, step, UF, first)
     local link = _G.RealUIGroupLink
     local band, info = GetBand()
@@ -1161,8 +1181,20 @@ local function CheckCycleStep(out, step, UF, first)
     if first.boss then
         local x, y = TargetOffset(_G.RealUIBossFrame1)
         if x and first.boss[1] then
-            out:Check(Near(x, first.boss[1]) and Near(y, first.boss[2]),
-                "%s: boss frame 1 from the target %.2f,%.2f (before %.2f,%.2f)", step, x, y, first.boss[1], first.boss[2])
+            -- Login 1's layoutcycle FAIL (2026-12-02, Fable diagnosis): every
+            -- FramePoint mover is clamped to the screen, and the HuD Vertical's
+            -- ends (648 at 2160 high) can push the target frame past an edge.
+            -- There the clamp holds the target and boss frame 1 and the offset
+            -- says nothing about the layout: a NOTE, not a verdict.
+            local held = HeldAtEdge({ { "the target frame", _G.RealUITargetFrame },
+                { "boss frame 1", _G.RealUIBossFrame1 } })
+            if held then
+                out:Check("note", "%s: boss frame 1 from the target %.2f,%.2f (before %.2f,%.2f), not judged: held at the screen edge (%s)",
+                    step, x, y, first.boss[1], first.boss[2], held)
+            else
+                out:Check(Near(x, first.boss[1]) and Near(y, first.boss[2]),
+                    "%s: boss frame 1 from the target %.2f,%.2f (before %.2f,%.2f)", step, x, y, first.boss[1], first.boss[2])
+            end
         else
             out:Check(false, "%s: boss frame 1 or the target frame has no readable rectangle", step)
         end
