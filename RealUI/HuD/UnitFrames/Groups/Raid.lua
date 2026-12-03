@@ -45,28 +45,29 @@ local link = _G.CreateFrame("Frame", "RealUIGroupLink", _G.UIParent)
 
 -- The band at the shipped bar arrangement (1+2), per layout, used only when
 -- RealUI_ActionBars gives no band frame: not loaded, disabled, standing down
--- for Bartender4, or not laid out yet (Requirement 11.3). Session A's values
--- (tasks.md 2.10, M4, the daily preset with the Large HuD): until session B
--- bakes M4 (task 8.2). After LB-D19 (group 14) both heights become 166.
+-- for Bartender4, or not laid out yet (Requirement 11.3). Read in session B
+-- (task 8.2, M4 on the daily preset, 2026-12-02 and 2026-12-03): LB-D19's band
+-- at the shipped arrangement, the same on both layouts.
 local FALLBACK_BAND = {
-    [1] = { bottom = 82.16, height = 133.59, width = 368 },
-    [2] = { bottom = 82.16, height = 197.10, width = 368 },
+    [1] = { bottom = 82.16, height = 166.03, width = 368 },
+    [2] = { bottom = 82.16, height = 166.03, width = 368 },
 }
 
 -- The defaults, per position choice, anchor and layout (design.md, "The
 -- defaults"). "bars": offsets from RealUIGroupLink, BOTTOM on both frames;
 -- x 0 is the band's centre (LB-D2 b), y 4 the margin under the block (LB-D19).
 -- Computed 2026-11-22, not measured; session B confirms M2 and M3 (task 8.2).
--- "side": B10's left edge, offsets from UIParent; the Healing value is
--- confirmed by M11.
+-- "side": the left edge, offsets from UIParent, below the player frame so a
+-- 40-player block clears it (LB-D26 b). Placed by the owner per layout in
+-- session B (M11, 2026-12-02 and 2026-12-03); the party takes the raid's value.
 local GROUP_DEFAULTS = {
     bars = {
         raid  = { [1] = { point = "BOTTOM", x = 0, y = 4 }, [2] = { point = "BOTTOM", x = 0, y = 4 } },
         party = { [1] = { point = "BOTTOM", x = 0, y = 4 }, [2] = { point = "BOTTOM", x = 0, y = 4 } },
     },
     side = {
-        raid  = { [1] = { point = "LEFT", x = 25, y = 17 }, [2] = { point = "LEFT", x = 25, y = 17 } },
-        party = { [1] = { point = "LEFT", x = 25, y = 17 }, [2] = { point = "LEFT", x = 25, y = 17 } },
+        raid  = { [1] = { point = "LEFT", x = 2, y = -141 }, [2] = { point = "LEFT", x = 1, y = -151 } },
+        party = { [1] = { point = "LEFT", x = 2, y = -141 }, [2] = { point = "LEFT", x = 1, y = -151 } },
     },
 }
 
