@@ -1198,6 +1198,15 @@ function RealUI:OnInitialize()
         self.HuDPositioning:KeepOldBarHeights(self.db)
     end
 
+    -- LB-D29 b (layout-blueprint 8): once per account, an existing account's
+    -- profiles that hold no party orientation keep the column; the row is the
+    -- default for new accounts and profiles. Here for the same reason as
+    -- LB-D24 above. See UnitFrames:KeepPartyColumn.
+    local UnitFrames = self:GetModule("UnitFrames", true)
+    if UnitFrames and UnitFrames.KeepPartyColumn then
+        UnitFrames:KeepPartyColumn(self.db)
+    end
+
     -- NOTE: LDS:EnhanceDatabase and SetDualSpecProfile calls are handled
     -- exclusively by DualSpecSystem:PostInitialize() -> SetupLibDualSpec()
     -- to avoid duplicate/conflicting profile mappings.
