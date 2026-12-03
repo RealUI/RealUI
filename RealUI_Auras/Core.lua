@@ -63,7 +63,7 @@ local function Flush()
         if AurasAddon:IsActive() then
             -- In build order, so a row is refreshed before one that hangs
             -- off it.
-            for _, rowKey in _G.ipairs(AurasAddon.rowOrder) do
+            for _, rowKey in _G.ipairs(Rows.GetBuildOrder()) do
                 if pending.rows[rowKey] then
                     Rows.Refresh(rowKey)
                 end
@@ -106,6 +106,130 @@ function AurasAddon:RequestRefresh(rowKey)
         pending.all = true
     end
     return Flush()
+end
+
+--- How a unit's two aura rows stand above its frame (B307, AS-D31 a): the
+--- entry point for the setup wizard and the Auras panel.
+---   "stacked"     debuffs nearest the frame, buffs on top (player default)
+---   "buffsFirst"  buffs nearest the frame, debuffs on top
+---   "sideBySide"  debuffs from the left, buffs from the right, both on the
+---                 frame's top (target default)
+--- Writes the two rows' anchor, growth and stacking on the layout given, or
+--- on both layouts, and asks for the refresh: at once out of combat, when
+--- combat ends, or when the rows are first built. Touches no frame, so it is
+--- safe before a reload.
+--- @param unitKey "player" or "target"
+--- @param name "stacked", "buffsFirst" or "sideBySide"
+--- @param layoutId 1 (DPS/Tank) or 2 (Healing); nil for both layouts
+--- @return true, or false and the reason (nothing written)
+function AurasAddon:SetRowArrangement(unitKey, name, layoutId)
+    local rowsApi = self.Rows
+    if not (self.db and rowsApi) then return false, "RealUI_Auras is not loaded" end
+    local layouts = (layoutId == 1 or layoutId == 2) and { layoutId } or { 1, 2 }
+    -- Check first, so a bad argument writes nothing on either layout.
+    if rowsApi.GetArrangement(unitKey, layouts[1]) == nil then
+        return false, "no arrangement for unit " .. _G.tostring(unitKey)
+    end
+    local known = false
+    for _, arrangement in _G.ipairs(rowsApi.arrangementNames) do
+        if arrangement == name then known = true end
+    end
+    if not known then return false, "unknown arrangement " .. _G.tostring(name) end
+    for _, id in _G.ipairs(layouts) do
+        local ok, reason = rowsApi.SetArrangement(unitKey, name, id)
+        if not ok then return false, reason end
+    end
+    self:RequestRefresh()
+    return true
+end
+
+-- The arrangements' words, one table for the Auras panel (Config.lua) and
+-- the setup wizard (GetRowArrangements), so neither keeps a copy. The order
+-- is Rows.arrangementNames.
+AurasAddon.arrangementText = {
+    stacked = {
+        label = "Debuffs nearest the frame, buffs above them",
+        desc = "The debuff row sits on the frame's top; the buff row stands on it and moves up"
+            .. " a line with every debuff line.",
+    },
+    buffsFirst = {
+        label = "Buffs nearest the frame, debuffs above them",
+        desc = "The buff row sits on the frame's top; the debuff row stands on it and moves up"
+            .. " a line with every buff line.",
+    },
+    sideBySide = {
+        label = "Side by side: debuffs from the left, buffs from the right",
+        desc = "Both rows start on the frame's top and share its width; long rows meet in the"
+            .. " middle.",
+    },
+}
+
+-- Each unit's default arrangement: what Defaults.lua's rows stand as
+-- (playerBuffs hangs on playerDebuffs; targetBuffs on TOPRIGHT growing
+-- left). Change both together. Kept as a table, not derived from the
+-- defaults: Rows.GetArrangement reads the live rows (EffectiveAfter looks at
+-- the other row's live settings), so deriving it would need a second source
+-- of settings for one line. A fresh profile reads as these (checked in the
+-- mock, 2026-12-03).
+local DEFAULT_ARRANGEMENT = { player = "stacked", target = "sideBySide" }
+
+--- The arrangements a unit offers, in the panel's order, with the panel's
+--- words: a new list of { value, label, desc, default } (default: true for
+--- the unit's default arrangement). For the setup wizard.
+--- @param unitKey "player" or "target"
+--- @return the list, or nil for another unit
+function AurasAddon:GetRowArrangements(unitKey)
+    local default = DEFAULT_ARRANGEMENT[unitKey]
+    if not (default and self.Rows) then return nil end
+    local list = {}
+    for _, name in _G.ipairs(self.Rows.arrangementNames) do
+        local text = self.arrangementText[name]
+        list[#list + 1] = { value = name, label = text.label, desc = text.desc, default = name == default }
+    end
+    return list
+end
+
+--- Whether a unit's arrangement can be chosen now; the panel greys its
+--- select out, and the wizard its choice, when not. Does not ask whether the
+--- rows are built yet: the choice is stored and applies when they are.
+--- The code is for callers that know the placement is about to change: in a
+--- first-time setup wizard run the placement is still "corner" until the
+--- wizard's aura placement applies at Finish, so a wizard that is about to
+--- set "Above the player frame" may offer the player's choice on "placement".
+--- SetRowArrangement does not ask this; it stores the choice either way.
+--- @param unitKey "player" or "target"
+--- @return true, or false, a sentence to show the player, and a code:
+---         "addon" (RealUI_Auras not loaded or not enabled), "unit" (no
+---         arrangement for this unit), "unitframes" (the HuD unit frames are
+---         off), "placement" (the player's rows need "Above the player frame")
+function AurasAddon:CanArrangeRows(unitKey)
+    if not (self.db and self.Rows and self:IsEnabled()) then
+        return false, "RealUI_Auras is not loaded or not enabled.", "addon"
+    end
+    if not DEFAULT_ARRANGEMENT[unitKey] then
+        return false, "This unit has no row arrangement.", "unit"
+    end
+    local UnitFrames = GetUnitFrames()
+    if not (UnitFrames and UnitFrames.GetAuraHosts and UnitFrames:IsEnabled()) then
+        return false, "The HuD unit frames are off, so RealUI draws no aura rows.", "unitframes"
+    end
+    if unitKey == "player" and self.Placement and self.Placement.Get() ~= "hud" then
+        return false, "Your buffs and debuffs are shown by Blizzard's frames at the top right."
+            .. " These rows are drawn only with \"Above the player frame\" (Auras, Player tab).",
+            "placement"
+    end
+    return true
+end
+
+--- The arrangement a unit's rows hold.
+--- @param unitKey "player" or "target"
+--- @param layoutId 1 or 2; nil for the current layout
+--- @return "stacked", "buffsFirst", "sideBySide", "custom" (the rows were
+---         set any other way); nil for another unit or before the database
+function AurasAddon:GetRowArrangement(unitKey, layoutId)
+    local rowsApi = self.Rows
+    if not (self.db and rowsApi) then return nil end
+    return rowsApi.GetArrangement(unitKey, layoutId)
 end
 
 function AurasAddon:PLAYER_REGEN_ENABLED()
