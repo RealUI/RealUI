@@ -302,8 +302,9 @@ function BuildUnitOptions(tab, order)
             name = "Row arrangement",
             desc = "How the debuff and the buff row stand above the frame. Above each other, the"
                 .. " row further up moves up a line with every line the lower row fills. Side by"
-                .. " side, both start on the frame's top and share its width. This layout only;"
-                .. " Anchor and growth on the rows below change it too.",
+                .. " side, both start on the frame's top and each wraps at the frame's full width,"
+                .. " so with more than 7 icons between them (8 on Healing) they lie over each other."
+                .. " This layout only; Anchor and growth on the rows below change it too.",
             type = "select",
             values = function()
                 local out = {}
