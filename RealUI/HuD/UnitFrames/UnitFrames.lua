@@ -1291,12 +1291,12 @@ function UnitFrames:OnInitialize()
                     framePoint = {},
                 },
                 arena = {
-                    size = {x = 135, y = 22},
+                    size = {x = 140, y = 28},
                     position = {x = 0, y = 0},
                     framePoint = {},
                 },
                 boss = {
-                    size = {x = 135, y = 22},
+                    size = {x = 140, y = 28},
                     position = {x = 0, y = 0},
                     framePoint = {},
                     healthBar = {
