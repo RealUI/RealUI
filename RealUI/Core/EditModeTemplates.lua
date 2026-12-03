@@ -1011,7 +1011,8 @@ Templates.SYSTEM_ENCOUNTER_EVENTS = SYSTEM_ENCOUNTER_EVENTS
 -- the systems the 4.3.0 new-defaults items write through
 -- EditModeManager:ResetSystemToTemplate / IsSystemAtTemplate / IsSystemAtAnchor.
 -- `editModeLayouts` writes 3_4, 3_5, 5_nil, 6_3, 7_nil, 8_nil, 12_nil and
--- 20_1 to 20_4 (with index lists for 3, 6 and 20); `hudTooltip` writes 11_nil.
+-- 20_1 to 20_4 (with index lists for 3, 6 and 20). The HUD tooltip's 11_nil
+-- is placed by the template and written by no item.
 Templates.SYSTEM_UNIT_FRAME = SYSTEM_UNIT_FRAME
 Templates.SYSTEM_EXTRA_ABILITIES = SYSTEM_EXTRA_ABILITIES
 Templates.SYSTEM_AURA_FRAME = SYSTEM_AURA_FRAME

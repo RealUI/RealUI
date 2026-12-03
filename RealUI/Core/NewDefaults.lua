@@ -869,7 +869,6 @@ local ROUND_43_REQUIRED = {
     "auraPlacement",     -- aura-setup-review
     "groupFramesLinked", -- layout-blueprint
     "bossNearTarget",    -- layout-blueprint
-    "hudTooltip",        -- hud-tooltip
     "editModeLayouts",   -- layout-blueprint
     "barGap",            -- layout-blueprint
     "partyRow",          -- layout-blueprint (LB-D29 b)
