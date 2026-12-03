@@ -709,6 +709,14 @@ function UnitFrames:SaveGroupDrag(dragFrame)
     local block = self:GetGroupBlockFrame(which)
     local function Reanchor()
         UnitFrames:UpdateGroupAnchors()
+        -- The Party / Raid tab's "Reset position" reads the new drag at once
+        -- (LB-D30 review, SHOULD 1). Here, because Reanchor runs after every
+        -- save of a group drag, FramePoint's retried one and LibWindow's
+        -- included (wave 3 bake review, NOTE 4). A config redraw only,
+        -- nothing protected. The registry ships with RealUI_Config, which
+        -- loads on demand: without it there is no panel to redraw (NOTE 3).
+        local registry = _G.LibStub("AceConfigRegistry-3.0", true)
+        if registry then registry:NotifyChange("HuD") end
     end
 
     if self:GetGroupPosition() == "bars" then

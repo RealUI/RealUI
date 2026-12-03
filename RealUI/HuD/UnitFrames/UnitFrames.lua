@@ -1475,9 +1475,12 @@ end
 --- new drag (LB-D30 review, SHOULD 1: AceConfigDialog reads `disabled` only
 --- when it draws), as CastBars' drag stop does. A data refresh and a redraw of
 --- the config only, nothing protected, so it may run from the combat queue.
+--- The registry ships with RealUI_Config, which loads on demand: without it
+--- there is no panel to redraw (wave 3 bake review, NOTE 3).
 local function BossDragSaved()
     UnitFrames:RefreshBossRows()
-    _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("HuD")
+    local registry = _G.LibStub("AceConfigRegistry-3.0", true)
+    if registry then registry:NotifyChange("HuD") end
 end
 
 function UnitFrames.OnMoverDragStop(dragFrame)
@@ -1524,12 +1527,9 @@ function UnitFrames.OnMoverDragStop(dragFrame)
         -- refused to start the drag.
         if not groupDragStarted[dragFrame] then return end
         groupDragStarted[dragFrame] = nil
+        -- The save redraws the HuD config itself (Groups/Raid.lua, Reanchor).
         UnitFrames.QueueSecure(function()
             UnitFrames:SaveGroupDrag(dragFrame)
-            -- The Party / Raid tab's "Reset position" reads the new drag at
-            -- once (LB-D30 review, SHOULD 1). A config redraw only, nothing
-            -- protected; returns at once when "HuD" is not registered.
-            _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("HuD")
         end)
     elseif FramePoint.GetAnchorFrame(dragFrame._framePointConfig) then
         FramePoint.OnDragStop(dragFrame)
