@@ -838,6 +838,45 @@ function UnitFrames:SetBossPlacement(value)
     return true
 end
 
+--[[ LB-D30 a: the Boss and Arena tabs' "Reset position". Clears a boss and an
+     arena drag of either kind on the profile in use: an offset from the target
+     (FramePoint's save) or a screen position (LibWindow's x, y, point, scale).
+     Both live in the unit's `framePoint`, which LibWindow holds by reference,
+     so it is wiped in place, as ResetPositions does. Then both columns go to
+     the chosen position through SetBossPlacement's path: PlaceBossColumn sets
+     frame 1's anchor (taking it off its mover) and gives the mover its default
+     (SetDefaultAnchor; with nothing saved the mover goes there), the queued
+     restore, and the rows' refresh. The other layout's profile keeps its
+     drags, as the Party / Raid tab's reset keeps the other layout's. The select
+     still clears only a target drag (SetBossPlacement). ]]
+local function HoldsBossDrag(unitKey)
+    local unitDB = db and db.units and db.units[unitKey]
+    local framePoint = unitDB and unitDB.framePoint
+    return _G.type(framePoint) == "table" and _G.next(framePoint) ~= nil
+end
+
+--- Does this profile hold a boss or arena drag (the button's enabled state)?
+function UnitFrames:HasBossDrag()
+    return HoldsBossDrag("boss") or HoldsBossDrag("arena")
+end
+
+function UnitFrames:ResetBossPositions()
+    for _, unitKey in _G.ipairs({ "boss", "arena" }) do
+        if HoldsBossDrag(unitKey) then
+            _G.wipe(db.units[unitKey].framePoint)
+        end
+    end
+    self:PlaceBossColumn("boss")
+    self:PlaceBossColumn("arena")
+    local function Restore() FramePoint:RestorePosition(self) end
+    if self.QueueSecure then
+        self.QueueSecure(Restore)
+    else
+        Restore()
+    end
+    self:RefreshBossRows()
+end
+
 function UnitFrames:RepositionFrames()
     -- Get the positioner frame and force it to update its layout
     local positioner = _G["RealUIPositionersUnitFrames"]

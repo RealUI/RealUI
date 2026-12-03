@@ -1800,6 +1800,23 @@ do -- UnitFrames
                     end
                 end,
             }
+            -- LB-D30 a: clears a boss and an arena drag of either kind on this
+            -- profile; greyed while there is none (as the Party / Raid tab's).
+            args.positionReset = {
+                name = L["UnitFrames_GroupPositionReset"],
+                desc = L["UnitFrames_BossPositionResetDesc"],
+                type = "execute",
+                order = 1.5,
+                disabled = function()
+                    return not (UnitFrames.HasBossDrag and UnitFrames:HasBossDrag())
+                end,
+                func = function()
+                    UnitFrames:ResetBossPositions()
+                    if _G.InCombatLockdown() then
+                        _G.print(L["UnitFrames_BossPlacementCombat"])
+                    end
+                end,
+            }
             args.horizontal = {
                 name = L["HuD_Horizontal"],
                 desc = L["UnitFrames_BossPlacementEdgeOnly"],

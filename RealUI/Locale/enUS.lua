@@ -287,6 +287,7 @@ L["UnitFrames_BossPlacementDesc"] = "Next to target: the boss and arena frames s
 L["UnitFrames_BossPlacementEdge"] = "Screen edge"
 L["UnitFrames_BossPlacementEdgeOnly"] = "Used when the position is Screen edge."
 L["UnitFrames_BossPlacementTarget"] = "Next to target"
+L["UnitFrames_BossPositionResetDesc"] = "Clears the boss and arena positions you dragged on this profile, next to the target or on the screen; both go back to the position chosen above."
 L["UnitFrames_Gap"] = "Gap"
 L["UnitFrames_GapDesc"] = "Vertical distance between each unit."
 L["UnitFrames_GroupBandTooSmall"] = "The space between your bars (%d) is smaller than the raid frames at this bar setup (%d). The raid frames stay at the lower edge and reach above it."
