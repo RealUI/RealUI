@@ -2189,11 +2189,19 @@ function Infobar:CreateBlocks()
 
                 local label
                 if RealUI.isForever then
-                    -- "Rank 1 - Scout", the PVP tab's own wording
+                    -- "Rank 1 - Scout", the PVP tab's own wording. B310: Blizzard's
+                    -- GetPVPRankText is a file local (Camelot PVPRankFrame.lua),
+                    -- so build the title the same way here.
                     local info = _G.C_MajorFactions.GetMajorFactionProgressionInfo(2800)
                     local rank = info and info.renownLevel
+                    local title
                     if rank and rank > 0 and _G.PVP_RANK_NUMBER_AND_TITLE then
-                        label = _G.PVP_RANK_NUMBER_AND_TITLE:format(rank, _G.GetPVPRankText(rank))
+                        local faction01 = _G.UnitFactionGroup("player") == "Alliance" and 1 or 0
+                        local key = "PVP_RANK_" .. (_G.Enum.PvPRanks.Rank_1 + rank - 1) .. "_" .. faction01
+                        title = _G.GetText(key, _G.UnitSex("player"))
+                    end
+                    if title then
+                        label = _G.PVP_RANK_NUMBER_AND_TITLE:format(rank, title)
                     else
                         label = _G.PVP_RANK_0_NAME or _G.RANK
                     end
