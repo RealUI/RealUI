@@ -89,12 +89,13 @@ local function GetRaidDB()
 end
 
 -- B31: party sub-settings. `horizontal` = party cells in a row instead of a
--- column. The party anchor's saved position is per layout since 4.3.0
--- (GetGroupLayoutDB below).
+-- column; the row by default since 4.3.0 (LB-D29 b, UnitFrames.lua's
+-- defaults and KeepPartyColumn). The party anchor's saved position is per
+-- layout since 4.3.0 (GetGroupLayoutDB below).
 local function GetPartyDB()
     local rdb = GetRaidDB()
     if not rdb.party then rdb.party = {} end
-    if rdb.party.horizontal == nil then rdb.party.horizontal = false end
+    if rdb.party.horizontal == nil then rdb.party.horizontal = true end
     return rdb.party
 end
 
@@ -754,7 +755,7 @@ _G.tinsert(UnitFrames.units, function()
     local defRaid = defaults and defaults.profile and defaults.profile.units
         and defaults.profile.units.raid
     if defRaid and not defRaid.party then
-        defRaid.party = { horizontal = false }
+        defRaid.party = { horizontal = true } -- LB-D29 b
     end
 
     oUF:RegisterStyle("RealUI-Raid", RaidStyle)
