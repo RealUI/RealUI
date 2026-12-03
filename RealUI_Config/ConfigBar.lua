@@ -1850,9 +1850,21 @@ do -- UnitFrames
                 name = L["UnitFrames_Gap"],
                 desc = L["UnitFrames_GapDesc"],
                 type = "range",
-                min = 0, max = 10, step = 1,
+                -- The default is 15 (3 between the frames plus the 10-high cast bar
+                -- that hangs 2 below each), so the range holds it; a max of 10 stored
+                -- 10 on any touch and put each cast bar 2 into the next frame.
+                min = 0, max = 30, step = 1,
                 get = function(info) return UnitFrames.db.profile.boss.gap end,
-                set = function(info, value) UnitFrames.db.profile.boss.gap = value end,
+                set = function(info, value)
+                    UnitFrames.db.profile.boss.gap = value
+                    -- Re-chain frames 2 to 5 now (secure frames: through the group queue).
+                    if UnitFrames.ChainBossColumn and UnitFrames.QueueSecure then
+                        UnitFrames.QueueSecure(function()
+                            UnitFrames:ChainBossColumn("boss")
+                            UnitFrames:ChainBossColumn("arena")
+                        end)
+                    end
+                end,
                 order = 6,
             }
             if groupSlug == "boss" then
