@@ -362,6 +362,64 @@ The system can automatically switch layouts based on your specialization.
             end
         end,
     },
+    -- LB-D29 b (layout-blueprint 8): the party arrangement. FramesStage
+    -- renders its own content, as ActionBarStage.
+    [RealUI.InstallWizard and RealUI.InstallWizard.STAGE_PARTY or 7] = {
+        title = "Party Frames",
+        text = "",
+        showPrev = true,
+        showNext = true,
+        showSkip = true,
+        onShow = function(self)
+            self.stageText:SetText("")
+            if RealUI.FramesStage then
+                RealUI.FramesStage.Party.Show(self.content)
+            else
+                self.stageText:SetText("Party frame options are unavailable; the default arrangement "
+                    .. "will be used. You can change it later in HuD config > Unit Frames > Groups > Party / Raid.")
+            end
+        end,
+        onHide = function()
+            if RealUI.FramesStage then
+                RealUI.FramesStage.Party.Hide()
+            end
+        end,
+        onAdvance = function()
+            if RealUI.FramesStage then
+                local ok, err = _G.pcall(RealUI.FramesStage.Party.Apply)
+                if not ok then debug("Party Frames apply failed:", err) end
+            end
+        end,
+    },
+    -- AS-D31 (layout-blueprint 8): the player's and the target's aura row
+    -- arrangement, through RealUI_Auras' entry point.
+    [RealUI.InstallWizard and RealUI.InstallWizard.STAGE_AURAS or 8] = {
+        title = "Buffs and Debuffs",
+        text = "",
+        showPrev = true,
+        showNext = true,
+        showSkip = true,
+        onShow = function(self)
+            self.stageText:SetText("")
+            if RealUI.FramesStage then
+                RealUI.FramesStage.Auras.Show(self.content)
+            else
+                self.stageText:SetText("Buff and debuff options are unavailable; the default arrangement "
+                    .. "will be used. You can change it later in the Auras panel.")
+            end
+        end,
+        onHide = function()
+            if RealUI.FramesStage then
+                RealUI.FramesStage.Auras.Hide()
+            end
+        end,
+        onAdvance = function()
+            if RealUI.FramesStage then
+                local ok, err = _G.pcall(RealUI.FramesStage.Auras.Apply)
+                if not ok then debug("Buffs and Debuffs apply failed:", err) end
+            end
+        end,
+    },
     [RealUI.InstallWizard and RealUI.InstallWizard.STAGE_DISPLAY or 2] = {
         title = "Display Setup",
         text = "",

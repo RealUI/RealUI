@@ -39,6 +39,11 @@ InstallWizard.STAGE_FINISH = 5
 -- meaning), but ordered between LAYOUT and DISPLAY in the STAGES table below —
 -- navigation iterates that table, never the numbers.
 InstallWizard.STAGE_ACTIONBARS = 6
+-- LB-D29 b and AS-D31 (layout-blueprint 8): the party arrangement, then the
+-- player's and target's aura arrangement on a page of its own; appended
+-- numerically as B04's, ordered after ACTIONBARS in STAGES.
+InstallWizard.STAGE_PARTY = 7
+InstallWizard.STAGE_AURAS = 8
 
 -- Ordered STAGES table is the single authority for flow order.
 -- Navigation (Advance/Retreat) must iterate this table, not compare
@@ -48,6 +53,8 @@ InstallWizard.STAGES = {
     InstallWizard.STAGE_WELCOME,
     InstallWizard.STAGE_LAYOUT,
     InstallWizard.STAGE_ACTIONBARS,
+    InstallWizard.STAGE_PARTY,
+    InstallWizard.STAGE_AURAS,
     InstallWizard.STAGE_DISPLAY,
     InstallWizard.STAGE_CHAT,
     InstallWizard.STAGE_QOL,
@@ -60,6 +67,8 @@ InstallWizard.STAGES = {
 -- and InstallUI hides its two shared checkboxes outside a full run.
 InstallWizard.SHARED_STAGES = {
     [InstallWizard.STAGE_ACTIONBARS] = true,
+    [InstallWizard.STAGE_PARTY] = true,
+    [InstallWizard.STAGE_AURAS] = true,
     [InstallWizard.STAGE_DISPLAY] = true,
     [InstallWizard.STAGE_QOL] = true,
 }
@@ -195,6 +204,14 @@ function InstallWizard:IsFullRun()
         return true
     end
     return (db.global and db.global.tags and db.global.tags.firsttime) and true or false
+end
+
+--- Whether this run is a first-time account's: the value Complete captures
+--- (`isFirstTimeAccount`) before it clears the tag, read the same way, so a
+--- stage can know before Complete what ApplyInstallDefaults will be given.
+function InstallWizard:IsFirstTimeAccount()
+    local dbg = RealUI.db and RealUI.db.global
+    return (dbg and dbg.tags and dbg.tags.firsttime) and true or false
 end
 
 --- X9: whether `stage` is part of this run. The one place that filters the
@@ -521,7 +538,7 @@ function InstallWizard:Complete()
     end
 
     -- Capture first-time state before it gets cleared by the CVar block below
-    local isFirstTimeAccount = dbg and dbg.tags and dbg.tags.firsttime
+    local isFirstTimeAccount = self:IsFirstTimeAccount()
 
     -- Apply CVars
     if isFirstTimeAccount then
