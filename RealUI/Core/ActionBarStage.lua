@@ -385,9 +385,11 @@ local function RefreshSchematic()
          the strip the main bars leave free at bottom centre (design.md, key
          decision 1): over the stack with 0 centre bars, between the groups
          with 1 or 2, under the stack with 3; on the band's lower edge,
-         growing up (LB-D1 a). "side": at the left edge, mid height, right of
-         a left side bar when there is one. Offsets from the schematic's
-         CENTER, in the units the bars above use. ]]
+         growing up (LB-D1 a). "side": at the left edge below mid height, as
+         the default sits under the player frame (LB-D26 b: LEFT 2, -141 and
+         LEFT 1, -151, about -16 here), over a left side bar when there is
+         one (LB-D31 a). Offsets from the schematic's CENTER, in the units the
+         bars above use. ]]
     local group = schematic.group
     group:ClearAllPoints()
     if ActionBarStage.groupPosition == "bars" then
@@ -400,7 +402,7 @@ local function RefreshSchematic()
         group:Show()
     elseif ActionBarStage.groupPosition == "side" then
         group:SetSize(18, 30)
-        group:SetPoint("LEFT", schematic, "LEFT", side.left > 0 and 18 or 8, 0)
+        group:SetPoint("LEFT", schematic, "LEFT", 8, -16)
         group:Show()
     else
         group:Hide()
