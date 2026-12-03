@@ -1234,7 +1234,10 @@ end
 
      and after each one checks that the dump's offsets have not moved: the
      link covers the band, the raid and party anchors' offsets from the link
-     (M2, M3), the raid preview's centre (under the linked position), and
+     (M2, M3; an anchor that is not linked, "Left side" or a screen drag,
+     hangs on UIParent, so its offset from the link moves with the band and
+     its own screen position is judged instead, 2026-12-03), the raid
+     preview's centre (under the linked position), and
      boss frame 1's offset from the target (M5, under "Next to target"). The
      band's height is printed at each step as a reading (M1), not judged.
 
@@ -1251,11 +1254,20 @@ end
      a spec change, a layout switch, the Infobar's scale. Those stay hand
      steps. Out of combat only. ]]
 
+local GROUP_ANCHORS = { { "RealUIRaidAnchor", "raid" }, { "RealUIPartyAnchor", "party" } }
+
 local function Snapshot(UF, link)
     local snap = {}
     snap.band = { URect(link) }
-    for _, name in _G.ipairs({ "RealUIRaidAnchor", "RealUIPartyAnchor" }) do
-        snap[name] = { BottomOffset(_G[name], link) }
+    for _, entry in _G.ipairs(GROUP_ANCHORS) do
+        local name = entry[1]
+        local frame = _G[name]
+        local kind = GroupState(UF, entry[2])
+        local l, b = URect(frame)
+        snap[name] = { BottomOffset(frame, link) }
+        snap[name].kind = kind
+        snap[name].linked = kind == "linked default" or kind == "dragged in the band"
+        snap[name].screen = { l, b }
     end
     if UF:GetBossPlacement() == "target" and _G.RealUIBossFrame1 then
         snap.boss = { TargetOffset(_G.RealUIBossFrame1) }
@@ -1297,14 +1309,29 @@ local function CheckCycleStep(out, step, UF, first)
     end
     out:Add("     M1 %s: band height %s, virtual %s", step, fmt(info and info.height), tostring(info and info.virtual))
 
-    for _, name in _G.ipairs({ "RealUIRaidAnchor", "RealUIPartyAnchor" }) do
-        local dx, dy = BottomOffset(_G[name], link)
+    for _, entry in _G.ipairs(GROUP_ANCHORS) do
+        local name = entry[1]
         local was = first[name]
-        if dx and was[1] then
-            out:Check(Near(dx, was[1]) and Near(dy, was[2]), "%s: %s offset %.2f,%.2f (before %.2f,%.2f)",
-                step, name, dx, dy, was[1], was[2])
+        if was.linked then
+            local dx, dy = BottomOffset(_G[name], link)
+            if dx and was[1] then
+                out:Check(Near(dx, was[1]) and Near(dy, was[2]), "%s: %s offset %.2f,%.2f (before %.2f,%.2f)",
+                    step, name, dx, dy, was[1], was[2])
+            else
+                out:Check(false, "%s: %s has no readable rectangle", step, name)
+            end
         else
-            out:Check(false, "%s: %s has no readable rectangle", step, name)
+            -- Not linked: the anchor hangs on UIParent, so its offset from the
+            -- link follows the band and is not meant to hold. What must hold
+            -- is the anchor itself: the block stays put while the bars move.
+            local l, b = URect(_G[name])
+            if l and was.screen[1] then
+                out:Check(Near(l, was.screen[1]) and Near(b, was.screen[2]),
+                    "%s: %s stays at %.2f,%.2f on the screen (before %.2f,%.2f; %s, not linked, so its offset from the link is not judged)",
+                    step, name, l, b, was.screen[1], was.screen[2], was.kind)
+            else
+                out:Check(false, "%s: %s has no readable rectangle", step, name)
+            end
         end
     end
 
