@@ -399,7 +399,9 @@ function RealUI.GetChatYOffset(layout)
     -- changes the scale only at the wizard's closing reload, and the chat
     -- position written before it must be the one the template check computes
     -- after it. Equal to the live reading when no scale change is pending.
-    local barHeight = infobar and RealUI.GetSettledModdedHeight and RealUI.GetSettledModdedHeight(16)
+    -- LB-D32 a: read whether or not the Infobar module is on; the live
+    -- reading below is only the fallback for a nil Skins database.
+    local barHeight = RealUI.GetSettledModdedHeight and RealUI.GetSettledModdedHeight(16)
     if not barHeight then
         barHeight = infobar and infobar:GetHeight()
         if not barHeight or barHeight == 0 then
