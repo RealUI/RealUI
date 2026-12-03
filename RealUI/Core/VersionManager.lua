@@ -99,12 +99,7 @@ end
 function VersionManager:CheckGameCompatibility()
     local gameVersion = select(4, _G.GetBuildInfo())
     local supportedVersions = {
-        [120000] = true, -- Midnight Prepatch
-        [120001] = true, -- Midnight Release
-        [120005] = true, -- Midnight 12.0.5
-        [120007] = true, -- Midnight 12.0.7
-        [120100] = true, -- Midnight 12.1.0 "Curse of Ula'tek"
-        [120105] = true, -- Midnight 12.1.5
+        [120107] = true, -- Midnight 12.1.7
         [16001] = true,  -- WoW Forever 1.60.1 (Camelot, Mainline-family)
     }
 
