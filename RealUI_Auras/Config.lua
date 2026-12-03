@@ -48,8 +48,11 @@ local ANCHOR_LABELS = {
     LEFTBOTTOM = "Left, at the bottom",
     RIGHTTOP = "Right, at the top",
     RIGHTBOTTOM = "Right, at the bottom",
-    SIDE = "Beside the frame, away from it",
+    SIDE = "Beside the frame, inner side",
+    SIDEFAR = "Beside the frame, outer side",
 }
+-- The side anchors exist only for boss and arena frames (Rows.anchorNames).
+local COLUMN_ANCHORS = { SIDE = true, SIDEFAR = true }
 
 local LAYOUT_NAMES = { "DPS/Tank", "Healing" }
 
@@ -285,6 +288,52 @@ function BuildUnitOptions(tab, order)
             end,
         }
     end
+    if tab.key == "player" or tab.key == "target" then
+        -- B307 (AS-D31 a): how the two rows stand above the frame, one choice
+        -- for both (Rows.SetArrangement). The words are Core.lua's
+        -- arrangementText, shared with the setup wizard. "Custom" is listed
+        -- only while the rows were set some other way on their own controls.
+        local LABELS = { custom = "Custom (set on the rows below)" }
+        for name, text in next, AurasAddon.arrangementText do LABELS[name] = text.label end
+        local function Current()
+            return AurasAddon.Rows.GetArrangement(tab.key)
+        end
+        args.arrangement = {
+            name = "Row arrangement",
+            desc = "How the debuff and the buff row stand above the frame. Above each other, the"
+                .. " row further up moves up a line with every line the lower row fills. Side by"
+                .. " side, both start on the frame's top and share its width. This layout only;"
+                .. " Anchor and growth on the rows below change it too.",
+            type = "select",
+            values = function()
+                local out = {}
+                for _, name in ipairs(AurasAddon.Rows.arrangementNames) do out[name] = LABELS[name] end
+                if Current() == "custom" then out.custom = LABELS.custom end
+                return out
+            end,
+            sorting = function()
+                local out = {}
+                for _, name in ipairs(AurasAddon.Rows.arrangementNames) do out[#out + 1] = name end
+                if Current() == "custom" then out[#out + 1] = "custom" end
+                return out
+            end,
+            width = "double",
+            order = 5,
+            -- The wizard's rule (CanArrangeRows), and the rows' own block.
+            disabled = function()
+                return not AurasAddon:CanArrangeRows(tab.key) or RowBlocked(tab.rows[1]) ~= nil
+            end,
+            get = Current,
+            set = function(_, value)
+                if value == "custom" then return end
+                if not AurasAddon.Rows.SetArrangement(tab.key, value) then return end
+                if not AurasAddon:RequestRefresh() then
+                    _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
+                end
+                NotifyChange()
+            end,
+        }
+    end
     for index, rowKey in ipairs(tab.rows) do
         args[rowKey] = BuildRowOptions(rowKey, 10 * index)
     end
@@ -315,7 +364,7 @@ function BuildRowOptions(rowKey, order)
 
     local anchorValues, anchorSorting = {}, {}
     for _, name in ipairs(AurasAddon.Rows.anchorNames) do
-        if name ~= "SIDE" or isColumn then
+        if not COLUMN_ANCHORS[name] or isColumn then
             anchorValues[name] = ANCHOR_LABELS[name]
             anchorSorting[#anchorSorting + 1] = name
         end
@@ -368,7 +417,11 @@ function BuildRowOptions(rowKey, order)
             },
             anchor = {
                 name = "Anchor",
-                desc = "Where the row hangs on the frame.",
+                desc = isColumn and ("Where the row hangs on the frame. Inner side: towards the target"
+                    .. " frame when the frames stand next to it, towards the middle of the screen at the"
+                    .. " screen edge. Outer side: the other side, next to the target only; at the screen"
+                    .. " edge the row goes on the inner side, beside the other row.")
+                    or "Where the row hangs on the frame.",
                 type = "select",
                 values = anchorValues,
                 sorting = anchorSorting,
@@ -380,11 +433,21 @@ function BuildRowOptions(rowKey, order)
             gap = {
                 name = "Distance from the frame",
                 desc = function()
-                    -- A row that stacks on another row of its frame (`after`).
-                    if Settings(rowKey).after then
-                        return "Used while this row is not stacked on the other row of this frame:"
-                            .. " when that row is off or has another anchor."
-                    end
+                    -- A row that can hang on another row of its frame (`after` as the rows
+                    -- follow it, Rows.GetEffectiveAfter: not a row of another frame, and not
+                    -- the losing row of a mutual pair; Rows.lua's AfterContainer then needs
+                    -- both on and the same anchor as resolved).
+                    local settings = Settings(rowKey)
+                    local afterKey = AurasAddon.Rows.GetEffectiveAfter(rowKey)
+                    local afterDef = afterKey and AurasAddon.rowDefs[afterKey]
+                    if not afterDef then return nil end
+                    local other = afterDef.kind == "debuff" and "debuff" or "buff"
+                    local same = isColumn
+                        and ("on the same side of the frame (at the screen edge both \"Beside the frame\""
+                            .. " anchors are on the inner side)")
+                        or "on the same anchor"
+                    return ("From the frame. While the %s row is on and %s, this row hangs on that row"
+                        .. " instead, %s from it."):format(other, same, _G.tostring(settings.afterGap))
                 end,
                 type = "range",
                 min = 0, max = 100, step = 1,
@@ -409,7 +472,7 @@ function BuildRowOptions(rowKey, order)
                 type = "select",
                 values = { LEFT = "Left", RIGHT = "Right" },
                 order = 13,
-                disabled = function() return Off() or Settings(rowKey).anchor == "SIDE" end,
+                disabled = function() return Off() or COLUMN_ANCHORS[Settings(rowKey).anchor] ~= nil end,
                 get = Getter(rowKey, "growthX"),
                 set = Setter(rowKey, "growthX"),
             },
