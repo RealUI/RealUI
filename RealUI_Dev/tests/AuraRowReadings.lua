@@ -14,7 +14,13 @@ local _, ns = ...
        * boss and arena rows: the side "LEFT" (LB-D7 a); next to the target the room 106 on
          DPS/Tank and 52 on Healing (LB-D7's gaps 110 and 56 less the rows' stand-off of 4),
          the row's width inside it, and the boxes on screen between the target frame's right
-         edge and boss frame 1's left edge;
+         edge and boss frame 1's left edge. Since AS-D30 (2026-12-03, revised the same day:
+         debuffs on the outer side, buffs off) a SIDEFAR row is expected on the other side next
+         to the target ("outer", with a reading against the objective tracker's and the damage
+         meter's boxes) and on the inner side at the screen edge, the side judged from where
+         the preview box stands; every row is expected on one line; and per column the frames'
+         pitch is read from frames 1 and 2, and no two preview boxes of one frame, nor of
+         neighbouring frames, may overlap;
        * AS-D26: the player's stack with a full debuff row (16) and 36 buff icons, against
          design.md's arithmetic (306 above the frame's top on DPS/Tank, 242 on Healing) and
          session A's room (290 and 314). Against the encounter timeline: its preview spell
@@ -46,6 +52,7 @@ local CAPTURE = {
 local EXPECTED_GAP = { 110, 56 }
 local EXPECTED_ROOM = { 106, 52 }
 local EXPECTED_SIDE = "LEFT"
+local OTHER_SIDE = { LEFT = "RIGHT", RIGHT = "LEFT" }
 
 -- AS-D26 (design.md, "As built (task 5.3)"; the comment above RowDefaults in
 -- RealUI_Auras/Defaults.lua): a full debuff row and 36 buff icons. `stack` is the height
@@ -216,7 +223,30 @@ local function SizeLine(out, r)
         e and (N(e.width) .. "x" .. N(e.height)) or "none (no host to wrap at)")
 end
 
-local function BoxLines(out, r, layoutId, frames)
+-- A boss or arena column dragged under "Next to target" (Fable review round 2, the Layout
+-- track's UnitFrames:TargetDragRoom): the drag is saved as an offset from the target frame's
+-- TOPLEFT, so the gap is the stored x less the target frame's width, and the room that gap less
+-- the stand-off (LB-D7's gap less its room, 4). Computed here from the stored framePoint and the
+-- target frame's width on screen, not asked of the host interface, so the line checks it. A drag
+-- saved at another point than the definition's counts as no drag, as in TargetDragRoom.
+-- @return { x, width, gap, room (nil at the stand-off or less) }, or nil without such a drag
+local function TargetDrag(UnitFrames, hostKey, layoutId, frames)
+    if not (UnitFrames and (hostKey == "boss" or hostKey == "arena") and frames.target) then return nil end
+    local units = UnitFrames.db and UnitFrames.db.profile and UnitFrames.db.profile.units
+    local framePoint = units and units[hostKey] and units[hostKey].framePoint
+    if not (_G.type(framePoint) == "table" and framePoint.anchorTo == "target"
+            and IsPlain(framePoint.x)) then
+        return nil
+    end
+    local def = UnitFrames.GetBossNearTarget and UnitFrames:GetBossNearTarget()
+    if def and def.point and framePoint.point ~= def.point then return nil end
+    local width = frames.target.w
+    local gap = framePoint.x - width
+    local room = gap - (EXPECTED_GAP[layoutId] - EXPECTED_ROOM[layoutId])
+    return { x = framePoint.x, width = width, gap = gap, room = room > 0 and room or nil }
+end
+
+local function BoxLines(out, r, layoutId, frames, drag)
     local first = BoxEdges(r.boxes[1] or nil)
     if r.hostCount == 0 then
         out:Add("   box: none (no host frame)")
@@ -251,40 +281,308 @@ local function BoxLines(out, r, layoutId, frames)
         out:Add("   on screen: bottom %s above the frame's top, left %s from the frame's left",
             Signed(first.b - player.t), Signed(first.l - player.l))
     end
-    -- Only next to the target (a room): at the screen edge there is no gap to be inside.
-    if (r.host == "boss" or r.host == "arena") and r.room and frames.target and frames[r.host] then
+    -- Only next to the target (the host reports a room): at the screen edge there is no gap.
+    -- The gap is the column's, so it prints for any side row there (review addendum, NOTE:
+    -- since the revised AS-D30 no SIDE row is on by default); `inside` only for the row the
+    -- room caps (SIDE).
+    local a = r.resolved
+    if (r.host == "boss" or r.host == "arena") and a.inner and r.hostRoom and frames.target
+        and frames[r.host] then
         local target, column = frames.target, frames[r.host]
         local gap = column.l - target.r
-        local inside = first.l >= target.r - 0.05 and first.r <= column.l + 0.05
-        out:Add("   gap target right %s .. %s1 left %s = %s (LB-D7 %d %s); box1 %s..%s inside %s",
-            N(target.r), r.host, N(column.l), N(gap), EXPECTED_GAP[layoutId],
-            Verdict(_G.math.abs(gap - EXPECTED_GAP[layoutId]) < 0.5), N(first.l), N(first.r), Verdict(inside))
+        local text
+        if drag then
+            -- Dragged under "Next to target": the drag's gap, not LB-D7's.
+            text = ("   gap target right %s .. %s1 left %s = %s (target drag: x %s - target width %s = %s %s)")
+                :format(N(target.r), r.host, N(column.l), N(gap), N(drag.x), N(drag.width), N(drag.gap),
+                Verdict(_G.math.abs(gap - drag.gap) < 0.5))
+        else
+            text = ("   gap target right %s .. %s1 left %s = %s (LB-D7 %d %s)"):format(
+                N(target.r), r.host, N(column.l), N(gap), EXPECTED_GAP[layoutId],
+                Verdict(_G.math.abs(gap - EXPECTED_GAP[layoutId]) < 0.5))
+        end
+        if r.room then
+            local inside = first.l >= target.r - 0.05 and first.r <= column.l + 0.05
+            text = text .. ("; box1 %s..%s inside %s"):format(N(first.l), N(first.r), Verdict(inside))
+        end
+        out:Add("%s", text)
+    end
+    -- The outer row (SIDEFAR next to the target, AS-D30 a): where box 1 starts from frame 1's
+    -- right edge, and whether it meets the objective tracker's box and the damage meter's (by
+    -- the global names LayoutDump.lua's M9 lines read). Readings: nothing measured bounds the
+    -- outer side.
+    if (r.host == "boss" or r.host == "arena") and a.inner and a.side ~= a.inner and frames[r.host] then
+        local column = frames[r.host]
+        out:Add("   outer: box1 %s..%s, %s from %s1's right edge %s", N(first.l), N(first.r),
+            Signed(first.l - column.r), r.host, N(column.r))
+        for _, name in ipairs({ "ObjectiveTrackerFrame", "DamageMeter" }) do
+            local frame = _G[name]
+            local e = Edges(frame)
+            if e then
+                local okShown, shown = pcall(function() return frame:IsShown() end)
+                local w = _G.math.min(first.r, e.r) - _G.math.max(first.l, e.l)
+                local h = _G.math.min(first.t, e.t) - _G.math.max(first.b, e.b)
+                out:Add("      %s %s%s: box1 %s", name, EdgesText(e),
+                    (okShown and not shown) and " (hidden)" or "",
+                    (w > 0.05 and h > 0.05) and ("meets it, " .. N(w) .. "x" .. N(h)) or "clear of it")
+            else
+                out:Add("      %s: no rect", name)
+            end
+        end
     end
 end
 
-local function SideLines(out, r, layoutId, bossPlacement)
-    if r.stored.anchor ~= "SIDE" then return end
-    local side = r.resolved.side
-    local parts = { ("side %s (expected %s) %s"):format(tostring(side), EXPECTED_SIDE,
-        Verdict(side == EXPECTED_SIDE)) }
-    local expected = EXPECTED_ROOM[layoutId]
-    if r.room then
-        parts[#parts + 1] = ("room %s (expected %d) %s"):format(N(r.room), expected,
-            Verdict(_G.math.abs(r.room - expected) < 0.05))
-    elseif bossPlacement == "edge" then
-        -- No room at the screen edge by design (UnitFrames:GetAuraRoom), and the edge is what
-        -- an existing account has (LB-D15): a reading, not a failure (review 2026-12-01, SHOULD 2).
-        parts[#parts + 1] = "room n/a at the screen edge"
+-- The boss and arena rows' arrangement (AS-D30, 2026-12-03): SIDE on the inner side, in the
+-- gap next to the target, capped at its room; SIDEFAR on the outer side next to the target,
+-- with no room, and on the inner side at the screen edge. One line each.
+
+-- The side box 1 stands on, read from where it is against frame 1's edges, not from the
+-- anchor the engine resolved (review 2026-12-03, SHOULD 3): "RIGHT" when it starts at or
+-- past the frame's right edge, "LEFT" when it ends at or before its left edge, else
+-- "over the frame". nil without a box (preview off) or a frame.
+local function BoxSide(r, frames)
+    local first, frame = BoxEdges(r.boxes[1] or nil), frames[r.host]
+    if not (first and frame) then return nil end
+    if first.l >= frame.r - 0.05 then return "RIGHT" end
+    if first.r <= frame.l + 0.05 then return "LEFT" end
+    return "over the frame"
+end
+
+local function SideLines(out, r, layoutId, bossPlacement, frames, near, drag)
+    if r.host ~= "boss" and r.host ~= "arena" then return end
+    local anchor = r.stored.anchor
+    local parts = {}
+    if anchor == "SIDE" or anchor == "SIDEFAR" then
+        local expected, where = EXPECTED_SIDE, "inner"
+        if anchor == "SIDEFAR" then
+            if r.hostRoom then
+                expected, where = OTHER_SIDE[EXPECTED_SIDE], "outer"
+            else
+                -- No room: the screen edge, or a column the host interface treats as not
+                -- next to the target (dragged on the screen).
+                if bossPlacement ~= "edge" and near == false then
+                    where = "inner, no outer side away from the target"
+                elseif drag then
+                    where = "inner, no outer side after a drag onto the target"
+                else
+                    where = "inner, no outer side at the screen edge"
+                end
+            end
+        end
+        local seen = BoxSide(r, frames)
+        if r.extent and r.extent.lines == 0 then
+            parts[#parts + 1] = ("side %s as resolved (%s, expected %s); no box at 0 icons"):format(
+                tostring(r.resolved.side), where, expected)
+        elseif seen then
+            parts[#parts + 1] = ("side %s from box1 (%s, expected %s) %s"):format(seen, where, expected,
+                Verdict(seen == expected))
+        else
+            parts[#parts + 1] = ("side %s as resolved (%s, expected %s); the verdict needs the preview"
+                .. " box (test mode on)"):format(tostring(r.resolved.side), where, expected)
+        end
+        -- The undragged column: LB-D7's room. Dragged under "Next to target": the drag's gap less
+        -- the stand-off, computed from the stored drag (TargetDrag), or no room at all.
+        local expectedRoom = EXPECTED_ROOM[layoutId]
+        local roomSource = ""
+        if drag then
+            expectedRoom = drag.room
+            roomSource = drag.room and " after the target drag" or ""
+        end
+        if r.hostRoom and expectedRoom then
+            parts[#parts + 1] = ("room %s (expected %s%s) %s"):format(N(r.hostRoom), N(expectedRoom),
+                roomSource, Verdict(_G.math.abs(r.hostRoom - expectedRoom) < 0.05))
+            if anchor == "SIDE" and r.extent then
+                parts[#parts + 1] = ("width %s <= %s %s"):format(N(r.extent.width), N(expectedRoom),
+                    Verdict(r.extent.width <= expectedRoom + 0.05))
+            elseif anchor == "SIDEFAR" then
+                parts[#parts + 1] = "outer side: not capped, wraps at the frame"
+            end
+        elseif bossPlacement == "edge" then
+            -- No room at the screen edge by design (UnitFrames:GetAuraRoom), and the edge is what
+            -- an existing account has (LB-D15): a reading, not a failure (review 2026-12-01, SHOULD 2).
+            parts[#parts + 1] = "room n/a at the screen edge"
+        elseif near == false then
+            -- "Next to target" chosen, but the host interface says the column is not next to it
+            -- (no target frame, or a column the host interface treats as dragged away): no room
+            -- by design, a reading.
+            parts[#parts + 1] = "room n/a: the host interface says the column is not next to the target"
+        elseif drag and not drag.room and not r.hostRoom then
+            -- Dragged under "Next to target" onto the target or to its left: no room by design
+            -- (TargetDragRoom), a reading.
+            parts[#parts + 1] = ("room n/a: dragged onto the target (gap %s, the stand-off %d or less)")
+                :format(N(drag.gap), EXPECTED_GAP[layoutId] - EXPECTED_ROOM[layoutId])
+        elseif r.hostRoom then
+            -- The host reports a room where the stored drag leaves none.
+            parts[#parts + 1] = ("room %s (expected none: the target drag's gap %s) %s"):format(
+                N(r.hostRoom), N(drag and drag.gap), Verdict(false))
+        else
+            parts[#parts + 1] = ("room none (boss %s; next to the target expected %s) %s"):format(
+                tostring(bossPlacement), N(expectedRoom), Verdict(false))
+        end
     else
-        parts[#parts + 1] = ("room none (boss %s; next to the target expected %d) %s"):format(
-            tostring(bossPlacement), expected, Verdict(false))
+        parts[#parts + 1] = ("anchor %s is a saved setting, not the default (Reset this row puts it back)")
+            :format(tostring(anchor))
     end
-    -- Only against a room; at the edge the row wraps at its host's width.
-    if r.extent and r.room then
-        parts[#parts + 1] = ("width %s <= %d %s"):format(N(r.extent.width), expected,
-            Verdict(r.extent.width <= expected + 0.05))
+    if r.extent and r.extent.lines == 0 then
+        -- 0 icons: the row shows nothing, which is not a second line (review, NOTE).
+        parts[#parts + 1] = "no line (0 icons)"
+    elseif r.extent then
+        parts[#parts + 1] = ("%s line(s) (expected 1) %s"):format(N(r.extent.lines),
+            Verdict(r.extent.lines == 1))
     end
     out:Add("   %s", _G.table.concat(parts, "  "))
+end
+
+-- One column (boss or arena): the frames' pitch, read now from frames 1 and 2, and whether the
+-- rows of one frame stay clear of each other and of the rows of the next (AS-D30). It runs on the preview
+-- boxes, so it holds for any arrangement: one row each side, beside at the screen edge, or
+-- stacked under. Reads only.
+local function ColumnLines(out, Rows, Auras, UnitFrames, hostKey)
+    local hosts = UnitFrames and UnitFrames:GetAuraHosts(hostKey)
+    if not (hosts and #hosts >= 2) then return end
+    local f1, f2 = Edges(hosts[1]), Edges(hosts[2])
+    local pitch = (f1 and f2) and _G.math.abs(f1.t - f2.t) or nil
+
+    -- boxes[i] = { {key, e}, ... } on frame i
+    local boxes, any, drawn = {}, false, false
+    for _, rowKey in ipairs(Auras.rowOrder) do
+        if Auras.rowDefs[rowKey].host == hostKey then
+            local r = Rows.GetReadings(rowKey)
+            if r and r.wanted then
+                drawn = true
+                for i = 1, #hosts do
+                    local e = BoxEdges(r.boxes[i] or nil)
+                    if e then
+                        boxes[i] = boxes[i] or {}
+                        boxes[i][#boxes[i] + 1] = { key = rowKey, e = e }
+                        any = true
+                    end
+                end
+            end
+        end
+    end
+    if not drawn then return end -- the column's rows are off (arena by default, AS-D15 a)
+    local head = ("A4 %s column: pitch %s (frames 1 and 2, read now)"):format(hostKey,
+        pitch and N(pitch) or "?")
+    if not any then
+        local shown = Rows.IsPreviewShown()
+        out:Add("%s; %s", head, shown and "no row of this column has a box (0 icons)"
+            or "the rows' check needs the preview (test mode on)")
+        return
+    end
+
+    local span
+    for _, b in ipairs(boxes[1] or {}) do
+        span = span or { b = b.e.b, t = b.e.t }
+        span.b, span.t = _G.math.min(span.b, b.e.b), _G.math.max(span.t, b.e.t)
+    end
+    local function Overlap(a, c)
+        local w = _G.math.min(a.e.r, c.e.r) - _G.math.max(a.e.l, c.e.l)
+        local h = _G.math.min(a.e.t, c.e.t) - _G.math.max(a.e.b, c.e.b)
+        if w > 0.05 and h > 0.05 then return w, h end
+    end
+    -- Two rows of one frame (review 2026-12-03, SHOULD 2): rows on the same side under
+    -- different anchor names do not chain (a side anchor with "Right", say) and can lie on
+    -- each other.
+    local own
+    for i = 1, #hosts do
+        local list = boxes[i] or {}
+        for x = 1, #list - 1 do
+            for y = x + 1, #list do
+                local w, h = Overlap(list[x], list[y])
+                if w and not own then
+                    own = ("%s and %s on frame %d overlap by %sx%s"):format(list[x].key, list[y].key, i,
+                        N(w), N(h))
+                end
+            end
+        end
+    end
+    local clash
+    for i = 1, #hosts - 1 do
+        for _, a in ipairs(boxes[i] or {}) do
+            for _, c in ipairs(boxes[i + 1] or {}) do
+                local w, h = Overlap(a, c)
+                if w and not clash then
+                    clash = ("%s on frame %d and %s on frame %d overlap by %sx%s"):format(a.key, i, c.key,
+                        i + 1, N(w), N(h))
+                end
+            end
+        end
+    end
+    out:Add("%s; frame 1's rows span %s high; rows of one frame %s %s; rows of neighbouring frames %s %s",
+        head, span and N(span.t - span.b) or "?", own or "apart", Verdict(not own), clash or "apart",
+        Verdict(not clash))
+end
+
+---------------------------------------------------------------------------
+-- B307 (AS-D31 a): the player's and the target's row arrangement, and whether their first
+-- lines stand level
+---------------------------------------------------------------------------
+
+-- Which rows an arrangement puts nearest the frame (Rows.SetArrangement).
+local NEAREST = {
+    stacked = { debuffs = true },
+    buffsFirst = { buffs = true },
+    sideBySide = { debuffs = true, buffs = true },
+}
+
+-- One unit: its arrangement, each drawn row's box bottom above the frame's top, the lowest
+-- bottom (the first line, in UIParent y), and whether the rows at that height are the ones
+-- the arrangement puts nearest the frame.
+-- @return text, lowest bottom y or nil, nearest-rows verdict (true, false, or nil = no check)
+local function UnitArrangement(Rows, unitKey, frame)
+    local name = Rows.GetArrangement(unitKey) or "?"
+    local rows = { debuffs = unitKey .. "Debuffs", buffs = unitKey .. "Buffs" }
+    local bottoms, parts, low = {}, {}, nil
+    for _, role in ipairs({ "debuffs", "buffs" }) do
+        local r = Rows.GetReadings(rows[role])
+        local e = r and r.wanted and BoxEdges(r.boxes[1] or nil)
+        if e and frame then
+            bottoms[role] = e.b
+            low = (not low or e.b < low) and e.b or low
+            parts[#parts + 1] = ("%s %s%s"):format(role, Signed(e.b - frame.t), r.chained and " (chained)" or "")
+        else
+            parts[#parts + 1] = ("%s %s"):format(role, (r and r.wanted) and "no box" or "not drawn")
+        end
+    end
+    local nearestOk
+    local want = NEAREST[name]
+    -- Only with both rows' boxes: with one row off (or at 0 icons) the other one stands on the
+    -- frame by right.
+    if want and bottoms.debuffs and bottoms.buffs then
+        nearestOk = true
+        for _, role in ipairs({ "debuffs", "buffs" }) do
+            local atLow = bottoms[role] and _G.math.abs(bottoms[role] - low) < 0.5
+            -- A row the arrangement puts nearest must be at the first line when it is drawn;
+            -- a row it puts on top must not be.
+            if bottoms[role] and (want[role] and not atLow or not want[role] and atLow) then
+                nearestOk = false
+            end
+        end
+    end
+    return ("%s %s (%s)"):format(unitKey, name, _G.table.concat(parts, ", ")), low, nearestOk
+end
+
+local function ArrangementLine(out, Rows, frames)
+    if not Rows.GetArrangement then
+        out:Add("B307 arrangement n/a: an older RealUI_Auras without arrangements")
+        return
+    end
+    local pText, pLow, pOk = UnitArrangement(Rows, "player", frames.player)
+    local tText, tLow, tOk = UnitArrangement(Rows, "target", frames.target)
+    local verdict
+    if pLow and tLow and frames.player and frames.target then
+        local level = _G.math.abs(pLow - tLow) < 0.5
+        verdict = ("first lines player y %s, target y %s: level %s"):format(N(pLow), N(tLow), Verdict(level))
+    else
+        verdict = "first lines: need both units' boxes (test mode on, \"Above the player frame\")"
+    end
+    local order = ""
+    if pOk ~= nil or tOk ~= nil then
+        order = ("; nearest rows as arranged %s"):format(Verdict(pOk ~= false and tOk ~= false))
+    end
+    out:Add("B307 arrangement: %s; %s (box bottom above each frame's top); %s%s", pText, tText, verdict,
+        order)
 end
 
 ---------------------------------------------------------------------------
@@ -335,19 +633,27 @@ local function ASD26Lines(out, Rows, layoutId, frames)
         out:Add("AS-D26 n/a: no extent (player frame missing)")
         return
     end
-    local chained = buffs.stored.after == "playerDebuffs" and buffs.stored.anchor == debuffs.stored.anchor
-    local stack = (_G.tonumber(debuffs.stored.gap) or 0) + dH
+    -- The row nearest the frame and the row on top of it, as the live rows stand (`chained`:
+    -- the row's container hangs on its `after` row on the frame). B307's "buffsFirst" turns
+    -- them round; the arrangement's name is printed only.
+    local arrangement = Rows.GetArrangement and Rows.GetArrangement("player")
+    local lower, upper = debuffs, buffs
+    if debuffs.chained and not buffs.chained then lower, upper = buffs, debuffs end
+    local chained = upper.chained
+    local stack = (_G.tonumber(lower.stored.gap) or 0) + dH
         -- A missing afterGap falls back to gap, as the row does (Rows.lua:482; NOTE 7).
-        + (chained and (_G.tonumber(buffs.stored.afterGap) or _G.tonumber(buffs.stored.gap) or 0) or 0) + bH
+        + (chained and (_G.tonumber(upper.stored.afterGap) or _G.tonumber(upper.stored.gap) or 0) or 0) + bH
     local want = ASD26[layoutId]
     out:Add("AS-D26 %d debuffs (%s lines) + %d buffs (%s lines at %s) = stack %s above the frame's top"
         .. " (design %d %s); session A room %d (4k_desk) -> %s",
         ASD26_DEBUFFS, N(dLines), ASD26_BUFFS, N(bLines), N(bPer), N(stack), want.stack,
-        Verdict(_G.math.abs(stack - want.stack) < 0.05), want.room,
+        -- The design's 306 / 242 is the stacked pair's height; side by side it does not apply.
+        chained and Verdict(_G.math.abs(stack - want.stack) < 0.05) or "n/a", want.room,
         stack > want.room and ("over by " .. N(stack - want.room)) or ("fits, " .. N(want.room - stack) .. " spare"))
     if not chained then
-        out:Add("   note: playerBuffs does not hang on playerDebuffs here, so the two rows overlap;"
-            .. " the stack above is the chained arithmetic")
+        out:Add("   note: the player's two rows do not hang on each other on the frame (arrangement %s;"
+            .. " built %s/%s), so the stack above is not their height", tostring(arrangement or "?"),
+            tostring(debuffs.live), tostring(buffs.live))
     end
     local player = frames.player
     local timeline = Edges(_G.EncounterTimeline)
@@ -393,6 +699,10 @@ local function Readings(out)
         arena = Edges(FirstHost(UnitFrames, "arena")),
     }
     local bossPlacement = UnitFrames and UnitFrames.GetBossPlacement and UnitFrames:GetBossPlacement()
+    local near
+    if UnitFrames and UnitFrames.IsBossNearTarget then
+        near = UnitFrames:IsBossNearTarget() and true or false
+    end
 
     local off = {}
     for _, rowKey in ipairs(Auras.rowOrder) do
@@ -405,12 +715,25 @@ local function Readings(out)
                     Auras.Placement.Get())
             end
             SizeLine(out, r)
-            BoxLines(out, r, layoutId, frames)
-            SideLines(out, r, layoutId, bossPlacement)
+            -- A column dragged under "Next to target" (only while it is next to the target).
+            local drag = near and bossPlacement == "target"
+                and TargetDrag(UnitFrames, r.host, layoutId, frames) or nil
+            BoxLines(out, r, layoutId, frames, drag)
+            -- "Next to target" is per column: a boss or arena column dragged on the screen has no
+            -- room by design (UnitFrames:GetAuraRoom), even while IsBossNearTarget stays true.
+            local rowNear = near
+            if rowNear and UnitFrames.IsBossColumnOnScreen and (r.host == "boss" or r.host == "arena")
+                and UnitFrames:IsBossColumnOnScreen(r.host) then
+                rowNear = false
+            end
+            SideLines(out, r, layoutId, bossPlacement, frames, rowNear, drag)
         elseif r then
             off[#off + 1] = rowKey
         end
     end
+    ArrangementLine(out, Rows, frames)
+    ColumnLines(out, Rows, Auras, UnitFrames, "boss")
+    ColumnLines(out, Rows, Auras, UnitFrames, "arena")
     if #off > 0 then
         out:Add("off: %s", _G.table.concat(off, ", "))
     end
