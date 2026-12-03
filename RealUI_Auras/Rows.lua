@@ -1273,6 +1273,61 @@ local function AfterBox(rowKey, def, settings, host, anchorName) -- luacheck: ig
     end
 end
 
+-- AS-D33 b (the owner's answer of 2026-12-03): the labels of the player's
+-- and the target's rows say how the two rows stack. A box shows its row
+-- full, while a live row that hangs on it starts on its live icons; with
+-- nothing up that is near the box's bottom, not where the upper box is
+-- drawn. The first line stays "<row> WxH", which the measuring steps
+-- quote; every other row (boss, arena, focus, target of target) keeps that
+-- line alone, in the top left corner.
+local ARRANGEMENT_UNIT = {}
+for unitKey, rows in _G.next, ARRANGEMENT_ROWS do
+    ARRANGEMENT_UNIT[rows.debuffs] = unitKey
+    ARRANGEMENT_UNIT[rows.buffs] = unitKey
+end
+-- Side by side both boxes start on the frame's top: the label of the row
+-- growing from the right sits in its own top right corner, this far down,
+-- under the two lines of the other row's label.
+local LABEL_DROP = 26
+
+local function PlaceLabel(box, info, text, right, drop)
+    local label = info.label
+    label:ClearAllPoints()
+    if right then
+        label:SetPoint("TOPRIGHT", box, "TOPRIGHT", -2, -2 - drop)
+        label:SetJustifyH("RIGHT")
+    else
+        label:SetPoint("TOPLEFT", box, "TOPLEFT", 2, -2 - drop)
+        label:SetJustifyH("LEFT")
+    end
+    label:SetText(text)
+end
+
+-- One shown box's label. `hungOn[box]` is the row whose box hangs on this
+-- one in this pass.
+local function LabelBox(box, info, hungOn)
+    local text = ("%s %dx%d"):format(info.rowKey,
+        _G.math.floor(info.width + 0.5), _G.math.floor(info.height + 0.5))
+    local unitKey = ARRANGEMENT_UNIT[info.rowKey]
+    if not unitKey then
+        PlaceLabel(box, info, text, false, 0)
+        return
+    end
+    local upper = hungOn[box]
+    if info.afterRow then
+        text = text .. "\n" .. info.afterRow .. " empty: starts at\nthat box's bottom"
+    elseif upper then
+        text = text .. "\ndrawn full; " .. upper .. " starts\non this row's live top"
+    elseif Rows.GetArrangement(unitKey) == "sideBySide" then
+        if info.growLeft then
+            PlaceLabel(box, info, text .. "\ndrawn full, from the right", true, LABEL_DROP)
+            return
+        end
+        text = text .. "\ndrawn full, from the left"
+    end
+    PlaceLabel(box, info, text, info.growLeft, 0)
+end
+
 --- Bring the preview boxes in line with the rows: every row that is drawn
 --- gets a box on each of its host frames, every other box is hidden. Called
 --- by SetPreview and at the end of every refresh flush (Core.lua), so the
@@ -1298,6 +1353,7 @@ function Rows.UpdatePreview()
     end
     local UnitFrames = HostInterface()
     if AurasAddon:IsActive() and UnitFrames then
+        local hungOn = {}
         for _, rowKey in _G.ipairs(Rows.GetBuildOrder()) do
             local def = AurasAddon.rowDefs[rowKey]
             local settings = Rows.GetSettings(rowKey)
@@ -1315,17 +1371,24 @@ function Rows.UpdatePreview()
                     if afterBox then
                         box:SetPoint(resolved.afterOwnPoint, afterBox, resolved.afterPoint,
                             resolved.afterX, resolved.afterY)
+                        hungOn[afterBox] = rowKey
                     else
                         box:SetPoint(resolved.point, host, resolved.hostPoint, resolved.x, resolved.y)
                     end
                     box:SetSize(width, height)
-                    info.label:SetText(("%s %dx%d"):format(rowKey,
-                        _G.math.floor(width + 0.5), _G.math.floor(height + 0.5)))
+                    info.rowKey, info.width, info.height = rowKey, width, height
+                    info.afterRow = afterBox and boxInfo[afterBox].rowKey or nil
+                    info.growLeft = resolved.growX == -1
                     info.anchor = resolved.name
                     info.shown = true
                     box:Show()
                 end
             end
+        end
+        -- The labels once every box of this pass is placed: a row learns
+        -- only here that another hangs on it (AS-D33 b).
+        for box, info in _G.next, boxInfo do
+            if info.shown then LabelBox(box, info, hungOn) end
         end
     end
     for box, info in _G.next, boxInfo do
