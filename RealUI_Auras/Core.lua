@@ -159,8 +159,9 @@ AurasAddon.arrangementText = {
     },
     sideBySide = {
         label = "Side by side: debuffs from the left, buffs from the right",
-        desc = "Both rows start on the frame's top and share its width; long rows meet in the"
-            .. " middle.",
+        desc = "Both rows start on the frame's top, debuffs from the left and buffs from the"
+            .. " right, and each wraps at the frame's full width. With more than 7 icons between"
+            .. " them (8 on Healing) they lie over each other.",
     },
 }
 
@@ -173,9 +174,17 @@ AurasAddon.arrangementText = {
 -- mock, 2026-12-03).
 local DEFAULT_ARRANGEMENT = { player = "stacked", target = "sideBySide" }
 
+-- Arrangements the setup wizard does not offer for a unit; the Auras panel
+-- offers all three for both units. The owner's answer of 2026-12-03 to the
+-- Fable review's round 2 (SHOULD 2), "b: reword, not in wizard": the player's
+-- rows side by side lie over each other past 7 icons between them (8 on
+-- Healing), so a first setup does not suggest it.
+local NOT_IN_WIZARD = { player = { sideBySide = true } }
+
 --- The arrangements a unit offers, in the panel's order, with the panel's
---- words: a new list of { value, label, desc, default } (default: true for
---- the unit's default arrangement). For the setup wizard.
+--- words: a new list of { value, label, desc, default, wizard } (default:
+--- true for the unit's default arrangement; wizard: false for an entry the
+--- setup wizard skips, true otherwise). For the setup wizard.
 --- @param unitKey "player" or "target"
 --- @return the list, or nil for another unit
 function AurasAddon:GetRowArrangements(unitKey)
@@ -184,7 +193,11 @@ function AurasAddon:GetRowArrangements(unitKey)
     local list = {}
     for _, name in _G.ipairs(self.Rows.arrangementNames) do
         local text = self.arrangementText[name]
-        list[#list + 1] = { value = name, label = text.label, desc = text.desc, default = name == default }
+        local skip = NOT_IN_WIZARD[unitKey] and NOT_IN_WIZARD[unitKey][name]
+        list[#list + 1] = {
+            value = name, label = text.label, desc = text.desc,
+            default = name == default, wizard = not skip,
+        }
     end
     return list
 end
