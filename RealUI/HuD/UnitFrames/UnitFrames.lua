@@ -846,8 +846,10 @@ end
      the chosen position through SetBossPlacement's path: PlaceBossColumn sets
      frame 1's anchor (taking it off its mover) and gives the mover its default
      (SetDefaultAnchor; with nothing saved the mover goes there), the queued
-     restore, and the rows' refresh. The other layout's profile keeps its
-     drags, as the Party / Raid tab's reset keeps the other layout's. The select
+     restore, and the rows' refresh. With the stock profiles the other
+     layout's profile keeps its drags, as the Party / Raid tab's reset keeps
+     the other layout's (one custom profile on both layouts is cleared for
+     both). The select
      still clears only a target drag (SetBossPlacement). ]]
 local function HoldsBossDrag(unitKey)
     local unitDB = db and db.units and db.units[unitKey]
@@ -1468,6 +1470,16 @@ function UnitFrames.OnMoverDragStart(dragFrame)
     FramePoint.OnDragStart(dragFrame)
 end
 
+--- After a boss or arena drag is saved: the rows ask GetAuraRoom again, and the
+--- HuD config redraws, so the Boss and Arena tabs' "Reset position" reads the
+--- new drag (LB-D30 review, SHOULD 1: AceConfigDialog reads `disabled` only
+--- when it draws), as CastBars' drag stop does. A data refresh and a redraw of
+--- the config only, nothing protected, so it may run from the combat queue.
+local function BossDragSaved()
+    UnitFrames:RefreshBossRows()
+    _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("HuD")
+end
+
 function UnitFrames.OnMoverDragStop(dragFrame)
     if IsBossColumnMover(dragFrame) then
         if not columnDragStarted[dragFrame] then return end
@@ -1479,7 +1491,7 @@ function UnitFrames.OnMoverDragStop(dragFrame)
             -- `onSaved` refreshes the rows also for a save FramePoint
             -- retries a frame later (Fable review round 3).
             local want = { anchorTo = "target", point = UnitFrames:GetBossNearTarget().point,
-                onSaved = function() UnitFrames:RefreshBossRows() end }
+                onSaved = BossDragSaved }
             Save = function() FramePoint.OnDragStop(dragFrame, nil, want) end
         elseif FramePoint.GetAnchorFrame(dragFrame._framePointConfig) then
             -- Under "edge", the save below as before: pinned with "Anchor To"...
@@ -1497,7 +1509,7 @@ function UnitFrames.OnMoverDragStop(dragFrame)
         local SaveOnly = Save
         Save = function()
             SaveOnly()
-            UnitFrames:RefreshBossRows()
+            BossDragSaved()
         end
         if _G.InCombatLockdown() and UnitFrames.QueueSecure then
             dragFrame:StopMovingOrSizing()
