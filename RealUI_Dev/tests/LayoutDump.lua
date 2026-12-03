@@ -13,7 +13,7 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 --   * the band (M1, and M4 at the shipped arrangement), the raid and party
 --     anchors as offsets from RealUIGroupLink (M2, M3; M11 under "Left
 --     side"), boss and arena frame 1 as offsets from the target frame (M5,
---     M7), the boss column with the aura rows' extent (M6);
+--     M7), the boss column and its aura rows where they stand (M6);
 --   * PASS / FAIL where the design gives the expected value: the band at 166
 --     (LB-D19), the raid preview centred on the band at 1, 4 and 8 groups
 --     (LB-D2 b), each LB-D18 Edit Mode entry at its template anchor.
@@ -425,6 +425,58 @@ local function DumpBand(out)
     end
 end
 
+--- LB-D29 b: the party's orientation and the party block where it stands:
+--- the live header while it has members, else the test mode preview
+--- (UnitFrames:GetGroupBlockFrame). M3 reads the same for a row and a column,
+--- so this is the line that tells them apart. The value is the profile's
+--- `horizontal`; a stored value cannot be told from the default here (AceDB
+--- copies the defaults into the current profile), but the default is the
+--- row, so a column is always a stored `false`.
+---
+--- Fable review round 3 (SHOULD 1): the header's own `point` attribute is
+--- printed too ("LEFT" a row, "TOP" a column, Groups/Raid.lua's
+--- GetPartyLayoutAttributes). It is set once at the spawn, from the layout 1
+--- profile on every load (B301), while the preview follows the current
+--- profile, so the two can differ. A check line follows (round 3b: in the
+--- dump's PASS/FAIL count), with the way on: the toggle while the layouts
+--- differ, a reload after a change otherwise.
+local HEADER_POINT = { LEFT = "row", TOP = "column" }
+
+local function DumpPartyOrientation(out, UF)
+    local rdb = UF.db.profile.units.raid
+    local row = rdb.party and rdb.party.horizontal
+    local profileWord = row and "row" or "column"
+    local header = UF.partyHeader
+    local point = header and header:GetAttribute("point")
+    local headerPart, headerWord
+    if point then
+        headerWord = HEADER_POINT[point] or "unknown"
+        headerPart = ("header %s (point %s)"):format(headerWord, _G.tostring(point))
+    else
+        headerPart = "header none (not spawned: Grid2, or the raid frames off)"
+    end
+    local block = UF.GetGroupBlockFrame and UF:GetGroupBlockFrame("party")
+    local l, b, w, h = URect(block)
+    local blockPart
+    if l then
+        blockPart = ("block %.2f..%.2f x %.2f..%.2f (%.2f x %.2f), %s"):format(l, l + w, b, b + h, w, h,
+            block == header and "live party" or "test mode preview")
+    else
+        blockPart = "no block shown (test mode off and no party)"
+    end
+    out:Add("M3 party: %s (horizontal %s) | %s | %s", profileWord, _G.tostring(row), headerPart, blockPart)
+    if not headerWord then return end
+    if headerWord == profileWord then
+        out:Check(true, "M3 party: the header and this profile agree (%s)", profileWord)
+        return
+    end
+    local mixed = UF.GetPartyOrientationEverywhere and UF:GetPartyOrientationEverywhere() == nil
+    out:Check(false, "M3 party: the header stands as a %s, this profile reads a %s: %s", headerWord, profileWord,
+        mixed and "the layouts differ, and every load builds the header from the layout 1 profile (B301);"
+            .. " Horizontal party layout sets both"
+        or "the header is set at the spawn; reload after a change")
+end
+
 local function DumpGroups(out, UF, ctx)
     local link = _G.RealUIGroupLink
     if not (UF and UF.GetGroupPosition and link and _G.RealUIRaidAnchor) then
@@ -463,6 +515,7 @@ local function DumpGroups(out, UF, ctx)
             end
         end
     end
+    DumpPartyOrientation(out, UF)
 end
 
 -- A saved drag of boss or arena frame 1 (the precondition of session B: none).
@@ -473,6 +526,111 @@ local function DragState(UF, unitKey)
         return ("DRAGGED, anchorTo %s"):format(tostring(saved.anchorTo))
     end
     return "not dragged"
+end
+
+--[[ M6, the boss aura rows where they stand (2026-12-03). Each row is read
+     from RealUI_Auras' own resolution, Rows.GetReadings: the side it hangs on
+     (SIDE and SIDEFAR are resolved from the host's answer and its room, so
+     the stored anchor alone does not say), its gap, its extent and its test
+     mode boxes where they are shown. A row that is off is named off and adds
+     no edge. The column's edge is given on each side that has a row: from the
+     boxes when test mode shows them, else computed from the frames' edge, the
+     gap and the extent. The boxes, when read, also give ctx.bossRows, the
+     column with its rows, for M9. ]]
+local BOSS_ROWS = { "bossDebuffs", "bossBuffs" }
+
+local function DumpBossRows(out, UF, ctx)
+    local Auras = _G.RealUI_Auras
+    local Rows = Auras and Auras.Rows
+    if not (Rows and Rows.GetReadings) then
+        out:Add("M6 aura rows: RealUI_Auras not loaded, or no Rows.GetReadings")
+        return
+    end
+    local column = ctx.boss
+    local hosts = UF.GetAuraHosts and UF:GetAuraHosts("boss")
+    local uiScale = _G.UIParent:GetEffectiveScale()
+    local union = { column[1], column[2], column[3], column[4] }
+    local parts, edges, boxesRead = {}, {}, false
+
+    for _, rowKey in _G.ipairs(BOSS_ROWS) do
+        local r = Rows.GetReadings(rowKey)
+        if not r then
+            parts[#parts + 1] = rowKey .. " unknown"
+        elseif not r.enabled then
+            parts[#parts + 1] = rowKey .. " off"
+        else
+            local resolved = r.resolved or {}
+            local side = resolved.side
+            local where
+            if side then
+                where = ("on the %s (%s, %s side)"):format(side, tostring(r.stored.anchor),
+                    side == resolved.inner and "inner" or "outer")
+            else
+                where = ("at %s"):format(tostring(resolved.name or r.stored.anchor))
+            end
+            local gap = type(r.stored.gap) == "number" and r.stored.gap or 0
+            local ext = r.extent
+            parts[#parts + 1] = ("%s %s, gap %s, host room %s: %s"):format(rowKey, where, tostring(gap),
+                r.hostRoom and ("%.0f"):format(r.hostRoom) or "none",
+                ext and ("%.0f x %.0f (%s a line, %s line(s))"):format(ext.width, ext.height,
+                    tostring(ext.perLine), tostring(ext.lines)) or "no extent")
+
+            -- The row's test mode boxes in UIParent units. A box is a plain
+            -- child of its host frame (Rows.lua), so it has the host's scale.
+            local minL, minB, maxR, maxT
+            for i, box in _G.ipairs(r.boxes or {}) do
+                local host = hosts and hosts[i]
+                if box and host then
+                    local ratio = host:GetEffectiveScale() / uiScale
+                    local l, b = box.left * ratio, box.bottom * ratio
+                    local rt, t = l + box.width * ratio, b + box.height * ratio
+                    minL = minL and _G.math.min(minL, l) or l
+                    minB = minB and _G.math.min(minB, b) or b
+                    maxR = maxR and _G.math.max(maxR, rt) or rt
+                    maxT = maxT and _G.math.max(maxT, t) or t
+                end
+            end
+            if minL then
+                boxesRead = true
+                union[1] = _G.math.min(union[1], minL)
+                union[2] = _G.math.min(union[2], minB)
+                union[3] = _G.math.max(union[3], maxR)
+                union[4] = _G.math.max(union[4], maxT)
+            end
+
+            -- A row on a plain "LEFT" or "RIGHT" anchor has no resolved side
+            -- (only SIDE and SIDEFAR are resolved); its anchor is its side.
+            local edgeSide = side or ((r.stored.anchor == "LEFT" or r.stored.anchor == "RIGHT") and r.stored.anchor)
+            if edgeSide == "LEFT" or edgeSide == "RIGHT" then
+                side = edgeSide
+                local edge, source
+                if minL then
+                    edge, source = (side == "LEFT") and minL or maxR, "test mode boxes"
+                elseif ext then
+                    -- Each row alone: two rows chained beside each other on
+                    -- one side (no room, bossBuffs on) reach further.
+                    edge = (side == "LEFT") and (column[1] - gap - ext.width) or (column[3] + gap + ext.width)
+                    source = "computed: the frames' edge, the gap and this row's extent alone"
+                end
+                local held = edges[side]
+                if edge and (not held or (side == "LEFT" and edge < held.edge)
+                        or (side == "RIGHT" and edge > held.edge)) then
+                    edges[side] = { edge = edge, rowKey = rowKey, source = source }
+                end
+            end
+        end
+    end
+
+    out:Add("M6 aura rows, per frame: %s", _G.table.concat(parts, "; "))
+    local function EdgeText(side, word)
+        local held = edges[side]
+        if not held then return word .. ": no row" end
+        return ("%s edge %.2f (%s, %s)"):format(word, held.edge, held.rowKey, held.source)
+    end
+    out:Add("M6 column with the rows: %s | %s", EdgeText("LEFT", "left"), EdgeText("RIGHT", "right"))
+    if boxesRead then
+        ctx.bossRows = union
+    end
 end
 
 local function DumpBossColumn(out, UF, ctx)
@@ -536,32 +694,7 @@ local function DumpBossColumn(out, UF, ctx)
         castSource, minL, maxR, minB, maxT, maxR - minL, maxT - minB, placement)
     ctx.boss = { minL, minB, maxR, maxT }
 
-    -- The aura rows' extent, from RealUI_Auras' settings (Rows.GetExtent).
-    local Auras = _G.RealUI_Auras
-    local Rows = Auras and Auras.Rows
-    if not (Rows and Rows.GetExtent) then
-        out:Add("M6 aura rows: RealUI_Auras not loaded, or no Rows.GetExtent")
-        return
-    end
-    local widest, parts = 0, {}
-    for _, rowKey in _G.ipairs({ "bossDebuffs", "bossBuffs" }) do
-        local w, h, perLine, lines = Rows.GetExtent(rowKey, LayoutId())
-        local settings = Rows.GetSettings and Rows.GetSettings(rowKey, LayoutId())
-        if w then
-            parts[#parts + 1] = ("%s %.0f x %.0f (%s a line, %s lines, gap %s, %s)"):format(rowKey, w, h,
-                tostring(perLine), tostring(lines), tostring(settings and settings.gap),
-                (settings and settings.enabled == false) and "off" or "on")
-            if not (settings and settings.enabled == false) then
-                widest = _G.math.max(widest, w + ((settings and settings.gap) or 0))
-            end
-        else
-            parts[#parts + 1] = rowKey .. " no extent"
-        end
-    end
-    out:Add("M6 aura rows, per frame, on the %s: %s", UF.GetBossAuraSide and UF:GetBossAuraSide() or "?",
-        _G.table.concat(parts, "; "))
-    out:Add("M6 column with the rows: left edge %.2f (the frames' left less the widest row and its gap, %.0f)",
-        minL - widest, widest)
+    DumpBossRows(out, UF, ctx)
 end
 
 -- M9, the collision list (design.md, "Collision list"), read from the frames
@@ -621,6 +754,13 @@ local function DumpOverlaps(out, ctx)
     end
     if ctx.boss then
         out:Add("M9 the boss column, %s", OverlapLine(ctx.boss, M9_BOSS))
+        if ctx.bossRows then
+            out:Add("M9 the boss column with its rows (test mode boxes), %.2f..%.2f x %.2f..%.2f, %s",
+                ctx.bossRows[1], ctx.bossRows[3], ctx.bossRows[2], ctx.bossRows[4],
+                OverlapLine(ctx.bossRows, M9_BOSS))
+        else
+            out:Add("M9 the boss column with its rows: no row box shown (test mode off, or no row on)")
+        end
     end
     -- The talking head's Edit Mode box (system 7; the alert toasts are not
     -- frames that stand anywhere until one shows, so they stay a look).
