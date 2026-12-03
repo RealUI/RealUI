@@ -97,10 +97,18 @@ local ANCHORS = {
     RIGHTTOP    = { point = "TOPRIGHT",    outX = 1,  outY = 0 },
     RIGHTBOTTOM = { point = "BOTTOMRIGHT", outX = 1,  outY = 0 },
 }
+-- And two for boss and arena frames, whose side the host interface reports
+-- (Requirement 15.1), never stored: SIDE, the inner side (towards the target
+-- next to it, towards the screen's middle at the screen edge), and SIDEFAR,
+-- the outer side (AS-D30 a, 2026-12-03: one row each side). SIDEFAR is the
+-- outer side only while the host reports a room, that is next to the target;
+-- at the screen edge the outer side is the screen's edge, and it falls back
+-- to the inner side, where a row hanging `after` another one goes beside it.
 Rows.anchorNames = {
     "TOPLEFT", "TOPRIGHT", "BOTTOMLEFT", "BOTTOMRIGHT", "LEFT", "RIGHT",
-    "LEFTTOP", "LEFTBOTTOM", "RIGHTTOP", "RIGHTBOTTOM", "SIDE",
+    "LEFTTOP", "LEFTBOTTOM", "RIGHTTOP", "RIGHTBOTTOM", "SIDE", "SIDEFAR",
 }
+local SIDE_ANCHORS = { SIDE = true, SIDEFAR = true }
 
 -- entries[rowKey][host] = {
 --     container   the container in use, or nil while the row is parked
@@ -118,8 +126,8 @@ local hostEntries = {}
 -- What the last refresh was made for; NeedsRefresh compares against it.
 local applied = {
     layout = nil,
-    sides = {}, -- host unit key -> the side SIDE rows were anchored to
-    rooms = {}, -- host unit key -> the room SIDE rows were capped at, or false
+    sides = {}, -- host unit key -> the inner side SIDE and SIDEFAR rows were resolved from
+    rooms = {}, -- host unit key -> the room the host reported for them, or false
 }
 
 local stats = {
@@ -167,12 +175,24 @@ end
 --- room, a SIDE row wraps inside it, and a SIDE row hanging `after` another
 --- one goes under it instead of beside it, so each row has the whole room
 --- (answer b, 2026-11-24). Never stored; asked at every refresh.
-local function SideRoom(def, settings)
-    if settings.anchor ~= "SIDE" then return nil end
+--- The room is the gap's, so only the inner side (SIDE) has it: a SIDEFAR
+--- row wraps at its host's width on the outer side (AS-D30 a).
+local function HostRoom(def)
     local UnitFrames = HostInterface()
     local room = UnitFrames and UnitFrames.GetAuraRoom and UnitFrames:GetAuraRoom(def.host)
     if _G.type(room) == "number" and room > 0 then return room end
     return nil
+end
+
+local function SideRoom(def, settings)
+    if settings.anchor ~= "SIDE" then return nil end
+    return HostRoom(def)
+end
+
+--- The inner side of a boss or arena host: the host interface's answer.
+local function InnerSide(def)
+    local UnitFrames = HostInterface()
+    return UnitFrames and UnitFrames:GetAuraSide(def.host) == "RIGHT" and "RIGHT" or "LEFT"
 end
 
 --- The layout the rows are read for: 1 DPS/Tank, 2 Healing.
@@ -483,16 +503,23 @@ local function ResolveAnchor(def, settings)
     local shift = Number(settings.shift, 0)
 
     local resolved = {}
-    if settings.anchor == "SIDE" then
+    if SIDE_ANCHORS[settings.anchor] then
         -- The side comes from the host interface and is never stored
         -- (Requirement 15.1). The row is centred on the host's edge and
-        -- grows away from it.
-        local UnitFrames = HostInterface()
-        local side = UnitFrames and UnitFrames:GetAuraSide(def.host) == "RIGHT" and "RIGHT" or "LEFT"
+        -- grows away from it. SIDEFAR takes the other side while the host
+        -- reports a room (next to the target), else the inner side (AS-D30 a).
+        local inner = InnerSide(def)
+        local side = inner
+        if settings.anchor == "SIDEFAR" and HostRoom(def) then
+            side = (inner == "LEFT") and "RIGHT" or "LEFT"
+        end
         local out = (side == "LEFT") and -1 or 1
         growthX = side
+        -- Two rows chain (`after`) only on the same name, so an outer row
+        -- never hangs on an inner one; at the screen edge both are inner.
         resolved.name = "SIDE:" .. side
         resolved.side = side
+        resolved.inner = inner
         resolved.point = (side == "LEFT") and "RIGHT" or "LEFT"
         resolved.hostPoint = side
         resolved.x = out * gap
@@ -545,18 +572,173 @@ local function ResolveAnchor(def, settings)
     return resolved
 end
 
--- The container of the row named by `after`, when this row is to hang off
--- it: a row of the same host, earlier in the build order, in use on this
--- host frame, and hanging by the same anchor.
-local function AfterContainer(rowKey, def, settings, host, anchorName)
-    local afterKey = settings.after
+--- The row a row hangs on, as the rows follow `after`: a row of the same
+--- host, not the row itself, earlier or later in `rowOrder` (the
+--- buffs-first arrangement, B307: the debuff row hangs on the buff row).
+--- When the two rows of a host name each other, the earlier row's `after`
+--- wins: buffs-first is the debuff row's `after` set on top of the buff
+--- row's default one, so "Reset this row" on either row of that pair leaves
+--- the rows stacked one way or the other, never both on the frame. Each
+--- host has two rows, so no longer loop can form.
+--- @param layoutId the layout `settings` is from; nil for the current one
+--- @return the row key, or nil
+local function EffectiveAfter(rowKey, settings, layoutId)
+    local afterKey = settings and settings.after
     if not afterKey or afterKey == rowKey then return nil end
-    local afterDef = AurasAddon.rowDefs[afterKey]
-    if not (afterDef and afterDef.host == def.host) then return nil end
+    local def, afterDef = AurasAddon.rowDefs[rowKey], AurasAddon.rowDefs[afterKey]
+    if not (def and afterDef and afterDef.host == def.host) then return nil end
     for _, key in _G.ipairs(AurasAddon.rowOrder) do
-        if key == rowKey then return nil end -- `after` names a later row
+        if key == rowKey then return afterKey end -- the earlier row of the two
         if key == afterKey then break end
     end
+    local other = Rows.GetSettings(afterKey, layoutId)
+    if other and other.after == rowKey then return nil end
+    return afterKey
+end
+
+--- The row a row hangs on, as the rows follow it (EffectiveAfter): nil when
+--- its `after` is unset, names a row of another host, or loses a mutual
+--- pair. For texts that must say what the row does, not what is stored.
+--- @param layoutId 1 or 2; nil for the current layout
+--- @return the row key, or nil
+function Rows.GetEffectiveAfter(rowKey, layoutId)
+    layoutId = LayoutOf(layoutId)
+    return EffectiveAfter(rowKey, Rows.GetSettings(rowKey, layoutId), layoutId)
+end
+
+--- The order the rows are built, anchored and drawn in: `rowOrder`, with a
+--- row moved behind the row it hangs on (EffectiveAfter), so a row is always
+--- anchored before a row that hangs on it.
+--- @return a new list of row keys
+function Rows.GetBuildOrder()
+    local order, placed = {}, {}
+    local function Place(rowKey, depth)
+        if placed[rowKey] then return end
+        local afterKey = EffectiveAfter(rowKey, Rows.GetSettings(rowKey))
+        if afterKey and not placed[afterKey] and depth < #AurasAddon.rowOrder then
+            Place(afterKey, depth + 1)
+        end
+        if not placed[rowKey] then
+            placed[rowKey] = true
+            order[#order + 1] = rowKey
+        end
+    end
+    for _, rowKey in _G.ipairs(AurasAddon.rowOrder) do
+        Place(rowKey, 0)
+    end
+    return order
+end
+
+---------------------------------------------------------------------------
+-- Arrangements: how a unit's two rows stand above its frame (B307, AS-D31 a)
+---------------------------------------------------------------------------
+
+-- The units with an arrangement, and their two rows.
+local ARRANGEMENT_ROWS = {
+    player = { debuffs = "playerDebuffs", buffs = "playerBuffs" },
+    target = { debuffs = "targetDebuffs", buffs = "targetBuffs" },
+}
+
+--- The arrangements, in the order the panel lists them:
+---   stacked     debuffs nearest the frame, the buff row on top of them (the
+---               player's default)
+---   buffsFirst  buffs nearest the frame, the debuff row on top of them
+---   sideBySide  both on the frame's top, debuffs from the left, buffs from
+---               the right (the target's default)
+Rows.arrangementNames = { "stacked", "buffsFirst", "sideBySide" }
+
+-- What each writes on the unit's two rows. `after` names the other row by
+-- role ("debuffs" or "buffs"). DEFAULT puts the row's own default back, so a
+-- pair put back to its default arrangement reads as default again (side by
+-- side the `after` does nothing: the anchors differ). Under buffsFirst the
+-- buff row keeps `after` on the debuff row and the debuff row's `after` wins
+-- (EffectiveAfter): a reset of the debuff row then leaves the pair stacked,
+-- not both on the frame. Distance from the frame, offset, size, count and
+-- filters are the rows' own and are not touched.
+local DEFAULT = {}
+local ARRANGEMENTS = {
+    stacked = {
+        debuffs = { anchor = "TOPLEFT", growthX = "RIGHT", growthY = "UP", after = false, afterGap = DEFAULT },
+        buffs = { anchor = "TOPLEFT", growthX = "RIGHT", growthY = "UP", after = "debuffs", afterGap = 6 },
+    },
+    buffsFirst = {
+        debuffs = { anchor = "TOPLEFT", growthX = "RIGHT", growthY = "UP", after = "buffs", afterGap = 6 },
+        buffs = { anchor = "TOPLEFT", growthX = "RIGHT", growthY = "UP", after = "debuffs", afterGap = 6 },
+    },
+    sideBySide = {
+        debuffs = { anchor = "TOPLEFT", growthX = "RIGHT", growthY = "UP", after = false, afterGap = DEFAULT },
+        buffs = { anchor = "TOPRIGHT", growthX = "LEFT", growthY = "UP", after = DEFAULT, afterGap = DEFAULT },
+    },
+}
+
+--- The arrangement a unit's rows hold on a layout, read from the settings
+--- as the rows follow them: an arrangement's name, or "custom" when the rows
+--- stand any other way (another anchor or growth set on a row, a stored row
+--- from 4.2 that was moved, both rows on the frame without a chain).
+--- @param unitKey "player" or "target"
+--- @param layoutId 1 or 2; nil for the current layout
+--- @return the name, "custom", or nil for another unit
+function Rows.GetArrangement(unitKey, layoutId)
+    local rows = ARRANGEMENT_ROWS[unitKey]
+    if not rows then return nil end
+    layoutId = LayoutOf(layoutId)
+    local debuffs = Rows.GetSettings(rows.debuffs, layoutId)
+    local buffs = Rows.GetSettings(rows.buffs, layoutId)
+    if not (debuffs and buffs) then return nil end
+    -- As ResolveAnchor reads them: growth is LEFT or not, DOWN or not.
+    local function Is(settings, anchor, growthX)
+        return settings.anchor == anchor and (settings.growthX == "LEFT") == (growthX == "LEFT")
+            and settings.growthY ~= "DOWN"
+    end
+    if Is(debuffs, "TOPLEFT", "RIGHT") and Is(buffs, "TOPRIGHT", "LEFT") then
+        return "sideBySide"
+    end
+    if Is(debuffs, "TOPLEFT", "RIGHT") and Is(buffs, "TOPLEFT", "RIGHT") then
+        if EffectiveAfter(rows.buffs, buffs, layoutId) == rows.debuffs then return "stacked" end
+        if EffectiveAfter(rows.debuffs, debuffs, layoutId) == rows.buffs then return "buffsFirst" end
+    end
+    return "custom"
+end
+
+--- Write an arrangement on a unit's two rows on one layout. Writes only:
+--- the caller asks for the refresh (AurasAddon:RequestRefresh() for every
+--- row, since the build order of the pair can turn around), as every
+--- control does. Safe in combat and before the rows are built: it touches
+--- no frame.
+--- @param unitKey "player" or "target"
+--- @param name a key of ARRANGEMENTS (Rows.arrangementNames)
+--- @param layoutId 1 or 2; nil for the current layout
+--- @return true, or false and the reason
+function Rows.SetArrangement(unitKey, name, layoutId)
+    local rows = ARRANGEMENT_ROWS[unitKey]
+    if not rows then return false, "no arrangement for unit " .. _G.tostring(unitKey) end
+    local spec = ARRANGEMENTS[name]
+    if not spec then return false, "unknown arrangement " .. _G.tostring(name) end
+    layoutId = LayoutOf(layoutId)
+    for role, keys in _G.next, spec do
+        local rowKey = rows[role]
+        local settings = Rows.GetSettings(rowKey, layoutId)
+        local defaults = RowDefaultsFor(rowKey, layoutId)
+        if not (settings and defaults) then return false, "no settings for " .. rowKey end
+        for key, value in _G.next, keys do
+            if value == DEFAULT then
+                settings[key] = defaults[key]
+            elseif key == "after" then
+                settings.after = value and rows[value] or false
+            else
+                settings[key] = value
+            end
+        end
+    end
+    return true
+end
+
+-- The container of the row named by `after`, when this row is to hang off
+-- it: the row EffectiveAfter follows, in use on this host frame, and hanging
+-- by the same anchor.
+local function AfterContainer(rowKey, def, settings, host, anchorName) -- luacheck: ignore 212
+    local afterKey = EffectiveAfter(rowKey, settings)
+    if not afterKey then return nil end
     local afterEntry = GetEntry(afterKey, host)
     if afterEntry and afterEntry.container and afterEntry.anchor == anchorName then
         return afterEntry.container
@@ -582,8 +764,10 @@ local function Anchor(rowKey, def, settings, host, entry)
     end
 
     entry.anchor = resolved.name
-    if resolved.side then
-        applied.sides[def.host] = resolved.side
+    if resolved.inner then
+        -- The inner side, which NeedsRefresh compares with GetAuraSide; an
+        -- outer row's own side would never match it.
+        applied.sides[def.host] = resolved.inner
     end
     return ok
 end
@@ -661,8 +845,10 @@ local function Configure(rowKey, def, settings, host, entry)
     end
 
     local room = SideRoom(def, settings)
-    if settings.anchor == "SIDE" then
-        applied.rooms[def.host] = room or false
+    if SIDE_ANCHORS[settings.anchor] then
+        -- The host's room, whether this row is capped by it or not: it also
+        -- decides the side of a SIDEFAR row.
+        applied.rooms[def.host] = HostRoom(def) or false
     end
     local lineSize, hostWidth = LineSize(settings, host, room)
     -- nil is "no limit" to the engine.
@@ -768,17 +954,22 @@ function Rows.Refresh(rowKey)
     if _G.InCombatLockdown() then return false end
     if not AurasAddon.rowDefs[rowKey] then return false end
 
-    local ok = RefreshRow(rowKey)
-    -- Later rows only: `after` never names a later row, so this ends.
-    local seen = false
-    for _, key in _G.ipairs(AurasAddon.rowOrder) do
-        if seen then
+    -- With it, the other rows of its host that `after` links to it either
+    -- way, all in build order: the row hung on is anchored first, so after
+    -- a pair turns around (Rows.SetArrangement) the new first row leaves the
+    -- old chain before the other hangs on it, and no two containers ever
+    -- hang on each other.
+    local host = AurasAddon.rowDefs[rowKey].host
+    local own = Rows.GetSettings(rowKey)
+    local ok = true
+    for _, key in _G.ipairs(Rows.GetBuildOrder()) do
+        if key == rowKey then
+            ok = RefreshRow(key) and ok
+        elseif AurasAddon.rowDefs[key].host == host then
             local settings = Rows.GetSettings(key)
-            if settings and settings.after == rowKey then
-                ok = Rows.Refresh(key) and ok
+            if (settings and settings.after == rowKey) or (own and own.after == key) then
+                ok = RefreshRow(key) and ok
             end
-        elseif key == rowKey then
-            seen = true
         end
     end
     return ok
@@ -792,7 +983,7 @@ function Rows.RefreshAll()
     local ok = true
     _G.wipe(applied.sides)
     _G.wipe(applied.rooms)
-    for _, rowKey in _G.ipairs(AurasAddon.rowOrder) do
+    for _, rowKey in _G.ipairs(Rows.GetBuildOrder()) do
         ok = RefreshRow(rowKey) and ok
     end
     applied.layout = Rows.GetLayout()
@@ -1068,18 +1259,13 @@ local function HideAllBoxes()
     end
 end
 
--- The box of the row named by `after`, under AfterContainer's rule: a row
--- of the same host, earlier in the build order, whose box is shown on this
--- host frame by the same anchor.
-local function AfterBox(rowKey, def, settings, host, anchorName)
-    local afterKey = settings.after
-    if not afterKey or afterKey == rowKey then return nil end
-    local afterDef = AurasAddon.rowDefs[afterKey]
-    if not (afterDef and afterDef.host == def.host) then return nil end
-    for _, key in _G.ipairs(AurasAddon.rowOrder) do
-        if key == rowKey then return nil end
-        if key == afterKey then break end
-    end
+-- The box of the row named by `after`, under AfterContainer's rule: the row
+-- EffectiveAfter follows, whose box is shown on this host frame by the same
+-- anchor. UpdatePreview places the boxes in build order, so that box was
+-- placed in this pass.
+local function AfterBox(rowKey, def, settings, host, anchorName) -- luacheck: ignore 212
+    local afterKey = EffectiveAfter(rowKey, settings)
+    if not afterKey then return nil end
     local box = previewBoxes[afterKey] and previewBoxes[afterKey][host]
     local info = box and boxInfo[box]
     if info and info.shown and info.anchor == anchorName then
@@ -1112,7 +1298,7 @@ function Rows.UpdatePreview()
     end
     local UnitFrames = HostInterface()
     if AurasAddon:IsActive() and UnitFrames then
-        for _, rowKey in _G.ipairs(AurasAddon.rowOrder) do
+        for _, rowKey in _G.ipairs(Rows.GetBuildOrder()) do
             local def = AurasAddon.rowDefs[rowKey]
             local settings = Rows.GetSettings(rowKey)
             -- No host is not an error: arena frames switched off.
@@ -1245,6 +1431,8 @@ function Rows.GetReadings(rowKey)
         lineSource = lineSource,
         hostWidth = hostWidth,
         room = room,
+        -- The host's room, also for a row that is not capped by it (SIDEFAR).
+        hostRoom = HostRoom(def),
         extent = width and { width = width, height = height, perLine = perLine, lines = lines } or nil,
         boxes = boxes,
     }
