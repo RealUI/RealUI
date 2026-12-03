@@ -222,6 +222,41 @@ local function EditModeLayoutEntries()
     }
 end
 
+--[[ partyRow (layout-blueprint 8, LB-D29 b, 2026-12-03). The party as a row
+     (`units.raid.party.horizontal`, the UnitFrames namespace) is the default
+     for new accounts and profiles; an existing account's profiles that held
+     no orientation got `false` at the first 4.3.0 login
+     (UnitFrames:KeepPartyColumn). The reads and the write are the UnitFrames
+     module's (GetPartyOrientationProfiles and the functions after it), shared
+     with the setup wizard; they cover the profiles barGap covers. ]]
+local PARTY_ROW_REASON = {
+    grid2 = "Grid2 places the group frames",
+    off = "RealUI's raid frames are turned off",
+    chosen = "you chose the column; \"Horizontal party layout\" on the Party / Raid tab switches",
+}
+
+local function PartyRowState()
+    local UnitFrames = RealUI:GetModule("UnitFrames", true)
+    if not (UnitFrames and UnitFrames.GetPartyOrientationState and RealUI.LayoutManager) then
+        return false
+    end
+    local ok, why = UnitFrames:GetPartyOrientationState()
+    if ok then
+        -- The player's last choice was the column (the setup wizard or the
+        -- Party / Raid tab, UnitFrames:SetPartyOrientation's `byPlayer`, which
+        -- stores "row" or "column"): a final "no", so the round does not offer
+        -- the row, ticked, right after that choice. A row choice gives none.
+        local global = RealUI.db and RealUI.db.global
+        if global and global[UnitFrames.PARTY_CHOSEN_FLAG or "partyOrientationChosen"] == "column"
+                and not UnitFrames:IsPartyRowEverywhere() then
+            return false, PARTY_ROW_REASON.chosen, true
+        end
+        return true
+    end
+    -- Each "no" is final for the profile (MarksRound).
+    return false, PARTY_ROW_REASON[why], PARTY_ROW_REASON[why] and true or nil
+end
+
 local items = {
     {
         -- 4.3.0 (spec aura-setup-review, task 4.2): the aura rows are
@@ -413,6 +448,28 @@ local items = {
                     HP:SetActionBarsYDefault(entry.store, newDefault)
                 end
             end
+        end,
+    },
+    {
+        -- 4.3.0 (layout-blueprint 8, LB-D29 b): see PartyRowState above.
+        -- The orientation is a header attribute set at spawn
+        -- (Groups/Raid.lua, RefreshRaid), so it needs a reload. Profile data:
+        -- no scope line, and no installApply (a first-time account has the
+        -- row by default; the wizard's own choice is Core/FramesStage.lua).
+        id = "partyRow",
+        round = "4.3.0",
+        label = "Party frames in a row",
+        desc = "RealUI's party frames now stand side by side in one row by default, instead of in a column. This turns the row on for both layouts. \"Horizontal party layout\" on the Party / Raid tab switches back.",
+        changed = "4.3.0",
+        needsReload = true,
+        available = function()
+            return PartyRowState()
+        end,
+        isApplied = function()
+            return RealUI:GetModule("UnitFrames"):IsPartyRowEverywhere()
+        end,
+        apply = function()
+            RealUI:GetModule("UnitFrames"):SetPartyOrientation(true)
         end,
     },
     {
@@ -815,6 +872,7 @@ local ROUND_43_REQUIRED = {
     "hudTooltip",        -- hud-tooltip
     "editModeLayouts",   -- layout-blueprint
     "barGap",            -- layout-blueprint
+    "partyRow",          -- layout-blueprint (LB-D29 b)
 }
 
 local function IsRoundComplete()
@@ -1145,6 +1203,29 @@ function NewDefaults:ApplySelected()
     end
 end
 
+-- ApplyInstallDefaults' test for one item: due in this run (always, or on a
+-- first-time account for an account-scope item) and available now.
+local function IsInstallDue(item, isFirstTimeAccount)
+    local scope = item.installApply
+    if not (scope == true or (scope == "account" and isFirstTimeAccount)) then
+        return false
+    end
+    local okAvailable, available = Protected(item, "available")
+    return okAvailable and available and true or false
+end
+
+--- Whether ApplyInstallDefaults will apply the item `id` in a run with this
+--- first-time state: its own test, for a wizard stage to ask before Complete
+--- (FramesStage: the `auraPlacement` item turns the player's rows on).
+function NewDefaults:IsInstallDue(id, isFirstTimeAccount)
+    for _, item in ipairs(items) do
+        if item.id == id then
+            return IsInstallDue(item, isFirstTimeAccount)
+        end
+    end
+    return false
+end
+
 --- B126: apply the defaults the install wizard owns.
 --
 -- Finishing the wizard should leave the character on current defaults, so the
@@ -1167,13 +1248,7 @@ end
 function NewDefaults:ApplyInstallDefaults(isFirstTimeAccount)
     local applied = 0
     for _, item in ipairs(items) do
-        local scope = item.installApply
-        local due = scope == true or (scope == "account" and isFirstTimeAccount)
-        local okAvailable, available = false, nil
-        if due then
-            okAvailable, available = Protected(item, "available")
-        end
-        if okAvailable and available then
+        if IsInstallDue(item, isFirstTimeAccount) then
             local ok, err = _G.pcall(item.apply)
             if ok then
                 applied = applied + 1
