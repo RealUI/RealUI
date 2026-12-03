@@ -101,10 +101,12 @@ local function Restore(AB, saved)
     for id = 1, 6 do AB:RefreshBar(id) end
 end
 
-local function RunChecks(AB, fail)
-    local bars = AB.dbActionBars.profile.actionbars
-    local options = AB:GetConfigOptions()
+--[[ The check groups, in the order RunChecks calls them. Split out of one
+     RunChecks for the luacheck complexity limit (AF-D18); the checks, their
+     order and their lines are unchanged. ]]
 
+--- 1. The default mode.
+local function CheckMode(AB, fail, bars, options)
     -- 1. Default mode, and the reading of a value that is not "free".
     if AB.db.defaults.profile.placement ~= "layout" then
         fail("default placement is %s, expected layout", _G.tostring(AB.db.defaults.profile.placement))
@@ -115,7 +117,10 @@ local function RunChecks(AB, fail)
     if AB:GetPlacement() ~= "layout" then fail("an unknown mode does not read as layout") end
     AB:SetPlacement("layout")
     if AB:SetPlacement("bogus") ~= false then fail("SetPlacement accepted an unknown mode") end
+end
 
+--- 2. The switch to Free: the seed, no bar moves, the band info.
+local function CheckSeed(AB, fail, bars, options)
     -- 2. Switching to Free seeds bars 1-5 from the engine fields, moves no
     --    bar, and the band reports the virtual stack.
     -- The engine fields are read BEFORE the switch: the switch's own layout
@@ -178,7 +183,10 @@ local function RunChecks(AB, fail)
                 _G.tostring(infoFree.width), _G.tostring(infoFree.height))
         end
     end
+end
 
+--- 3, 4 and 4b. Fallback to the engine record and fields, the first edit.
+local function CheckFallback(AB, fail, bars, options)
     -- 3. A missing record falls back to the engine record itself.
     bars[2].free = nil
     local geometry, userOwned = AB:GetGeometry(2)
@@ -213,7 +221,10 @@ local function RunChecks(AB, fail)
         fail("bar 2: the edit did not complete the record from the engine fields")
     end
     if bars[2].position.x ~= engineX then fail("bar 2: the Y option wrote the engine position") end
+end
 
+--- 5. Reset.
+local function CheckReset(AB, fail, bars, options)
     -- 5. Reset: one bar, all bars, refused ids.
     bars[3].free.position.x = bars[3].position.x + 50
     bars[4].free.position.x = bars[4].position.x + 50
@@ -234,7 +245,11 @@ local function RunChecks(AB, fail)
     if AB:ResetFreePositions(6) ~= false or AB:ResetFreePositions(0) ~= false then
         fail("ResetFreePositions accepted a bar outside 1-5")
     end
+end
 
+--- 6. The Scale conversion in Free, and bar 6 placed by hand. Returns bar 3's
+--- Scale setter and the two scales the HuD layout check reuses.
+local function CheckScaleFree(AB, fail, bars, options)
     -- 6. Scale conversion. Bar 3 in Free: offsets scale by old over new and
     --    the anchored corner stays on screen. The new scale is SMALLER, so
     --    the Free screen clamp cannot move the bar and fake a failure.
@@ -268,7 +283,11 @@ local function RunChecks(AB, fail)
     if not (Near(bars[6].position.x, 300 * nagaScale / nagaNew) and Near(bars[6].position.y, 120 * nagaScale / nagaNew)) then
         fail("bar 6 placed by hand: scale gave x,y %s,%s", _G.tostring(bars[6].position.x), _G.tostring(bars[6].position.y))
     end
+    return scaleSet, oldScale, newScale
+end
 
+--- 7. LB-D19, the Vertical baseline.
+local function CheckVerticalBaseline(AB, fail, bars, options)
     -- 7. LB-D19: the Vertical baseline the bottom bars are measured against
     --    (Integration.lua GetVerticalBaseline -> RealUI core). Data only, on
     --    made-up stores; no profile is read or written. Raise = max(0,
@@ -301,7 +320,10 @@ local function RunChecks(AB, fail)
             end
         end
     end
+end
 
+--- The Scale option in the HuD layout.
+local function CheckScaleLayout(AB, fail, bars, scaleSet, oldScale, newScale)
     -- HuD layout: bars 1-5 are the engine's, nothing converts.
     AB:SetPlacement("layout")
     local freeX, engX = bars[3].free.position.x, bars[3].position.x
@@ -310,12 +332,10 @@ local function RunChecks(AB, fail)
         fail("bar 3 in the HuD layout: the Scale option converted an offset")
     end
     scaleSet(nil, oldScale)
+end
 
-    -- 8. Movers (phase 5), data only: no mover is shown, nothing is dragged.
-    if not (AB.GetMoverTargets and AB.RectToOffsets) then
-        _G.print("|cffffcc00[SKIP]|r movers: RealUI_ActionBars without Movers.lua")
-        return
-    end
+--- 8. Movers: which bars get one.
+local function CheckMoverEligibility(AB, fail, bars, options)
     -- Which bars get a mover (AF-D5): bars 1-5 in Free only; 6, stance, pet
     -- in both modes, enabled only. The mode is "layout" here (step above).
     local function CheckEligible(mode)
@@ -333,7 +353,10 @@ local function RunChecks(AB, fail)
     CheckEligible("layout")
     AB:SetPlacement("free")
     CheckEligible("free")
+end
 
+--- 8. Movers: the drop arithmetic and the pixel snap.
+local function CheckDropArithmetic(AB, fail, bars, options)
     -- The drop arithmetic, run on each placed frame's own rect, gives back
     -- its saved offsets; the pixel snap moves the corner by less than one
     -- physical pixel. Hidden frames keep their anchor, so they count too.
@@ -361,7 +384,10 @@ local function RunChecks(AB, fail)
             end
         end
     end
+end
 
+--- 8. Movers: the drop guard.
+local function CheckDropGuard(AB, fail, bars, options)
     -- The drop guard (review finding 1): a drop is written only on the
     -- profile and record table the drag started on. Made-up state, no drag.
     if AB.WouldDropWrite and AB.GetMoverRecord then
@@ -381,7 +407,10 @@ local function RunChecks(AB, fail)
     else
         _G.print("|cffffcc00[SKIP]|r drop guard: RealUI_ActionBars without the guard accessors")
     end
+end
 
+--- 8. Movers: the X/Y slider limits.
+local function CheckSliderLimits(AB, fail, bars, options)
     -- The X/Y slider limits (review finding 5): at least 2000, at least the
     -- screen's larger side over the smallest bar scale, and every saved
     -- offset of a placed frame inside them.
@@ -408,6 +437,29 @@ local function RunChecks(AB, fail)
             fail("%s: saved offset %.1f,%.1f is outside the X/Y sliders (±%d)", _G.tostring(t.key), t.x, t.y, limit)
         end
     end
+end
+
+local function RunChecks(AB, fail)
+    local bars = AB.dbActionBars.profile.actionbars
+    local options = AB:GetConfigOptions()
+
+    CheckMode(AB, fail, bars, options)
+    CheckSeed(AB, fail, bars, options)
+    CheckFallback(AB, fail, bars, options)
+    CheckReset(AB, fail, bars, options)
+    local scaleSet, oldScale, newScale = CheckScaleFree(AB, fail, bars, options)
+    CheckVerticalBaseline(AB, fail, bars, options)
+    CheckScaleLayout(AB, fail, bars, scaleSet, oldScale, newScale)
+
+    -- 8. Movers (phase 5), data only: no mover is shown, nothing is dragged.
+    if not (AB.GetMoverTargets and AB.RectToOffsets) then
+        _G.print("|cffffcc00[SKIP]|r movers: RealUI_ActionBars without Movers.lua")
+        return
+    end
+    CheckMoverEligibility(AB, fail, bars, options)
+    CheckDropArithmetic(AB, fail, bars, options)
+    CheckDropGuard(AB, fail, bars, options)
+    CheckSliderLimits(AB, fail, bars, options)
 end
 
 function ns.commands:abfreeplacement()
