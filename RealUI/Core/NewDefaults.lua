@@ -1350,21 +1350,43 @@ end
 -- per character (`shownNewDefaults40`, set when the gate is used, as before),
 -- the 4.3.0 round once per account (IsRoundDue; its flag set afterwards, only
 -- when MarksRound says this showing settled the round).
+--
+-- In combat at the tick the showing waits for the end of combat (wave 3 bake
+-- review, SHOULD 2): `editModeLayouts` is unavailable in combat without being
+-- final, so a showing then could mark the round had without offering it. The
+-- frame listens to one event at a time: the session's first
+-- PLAYER_ENTERING_WORLD, then, only when the tick found combat,
+-- PLAYER_REGEN_ENABLED; each is unregistered when it fires, so the showing
+-- runs at most once per session, and a later loading screen does not touch a
+-- wait already armed.
+local function AutoShow()
+    local dbc = RealUI.db and RealUI.db.char
+    if not dbc or not dbc.init or not dbc.init.initialized then return end
+    local olderDue = not dbc.shownNewDefaults40
+    local roundDue = NewDefaults:IsRoundDue()
+    if not (olderDue or roundDue) then return end
+    dbc.shownNewDefaults40 = true
+    local result = NewDefaults:Show(true, olderDue, roundDue)
+    if roundDue and MarksRound(result) then
+        RealUI.db.global.newDefaultsRound43 = true
+        debug("4.3.0 round marked had")
+    end
+end
+
 local eventFrame = _G.CreateFrame("Frame")
 eventFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
-eventFrame:SetScript("OnEvent", function(self)
+eventFrame:SetScript("OnEvent", function(self, event)
     self:UnregisterAllEvents()
+    if event == "PLAYER_REGEN_ENABLED" then
+        AutoShow()
+        return
+    end
     _G.C_Timer.After(8, function()
-        local dbc = RealUI.db and RealUI.db.char
-        if not dbc or not dbc.init or not dbc.init.initialized then return end
-        local olderDue = not dbc.shownNewDefaults40
-        local roundDue = NewDefaults:IsRoundDue()
-        if not (olderDue or roundDue) then return end
-        dbc.shownNewDefaults40 = true
-        local result = NewDefaults:Show(true, olderDue, roundDue)
-        if roundDue and MarksRound(result) then
-            RealUI.db.global.newDefaultsRound43 = true
-            debug("4.3.0 round marked had")
+        if _G.InCombatLockdown() then
+            debug("auto-show waits for the end of combat")
+            self:RegisterEvent("PLAYER_REGEN_ENABLED")
+            return
         end
+        AutoShow()
     end)
 end)
