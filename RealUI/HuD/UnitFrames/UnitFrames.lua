@@ -498,6 +498,27 @@ function UnitFrames:RefreshMod()
     self:RefreshUnits("RefreshMod")
 end
 
+--- Size a boss or arena frame, and frame 1's mover with it (Fable review
+--- round 3, NOTE 1). A dragged frame 1 hangs CENTER on its mover
+--- (FramePoint), and the mover is otherwise sized only at the spawn and at a
+--- drag's start, so after a switch into a profile with a drag the column
+--- stood half the size difference off where it was dropped, and
+--- TargetDragRoom read the same error. One call through the group queue
+--- (round 3b): the frames are secure and the mover a secure frame hangs on is
+--- anchor-restricted, so in combat both wait for the end of combat together.
+local function SizeColumnFrame(mod, frame, width, height, withMover)
+    local mover = withMover and FramePoint:GetMover(mod, frame)
+    local function Size()
+        frame:SetSize(width, height)
+        if mover then mover:SetSize(width, height) end
+    end
+    if mod.QueueSecure then
+        mod.QueueSecure(Size)
+    else
+        Size()
+    end
+end
+
 function UnitFrames:ResizeFrames()
     local sizeMod = self.layoutSize == 1 and 0.85 or 1
     local round = RealUI.Round
@@ -519,7 +540,10 @@ function UnitFrames:ResizeFrames()
         end
     end
 
-    -- Resize boss frames
+    -- Resize boss and arena frames. Their bars are not angled, so, as at the
+    -- spawn (Shared.lua, "Account for backdrop borders"), the frame is the
+    -- setting less 2 each way: the same size after a login and after a
+    -- switch (B298, LB-D27 a).
     for i = 1, 5 do
         local frame = _G["RealUIBossFrame" .. i]
         if frame then
@@ -527,12 +551,11 @@ function UnitFrames:ResizeFrames()
             if unitDB and unitDB.size then
                 local width = round(unitDB.size.x * sizeMod)
                 local height = round(unitDB.size.y * sizeMod)
-                frame:SetSize(width, height)
+                SizeColumnFrame(self, frame, width - 2, height - 2, i == 1)
             end
         end
     end
 
-    -- Resize arena frames
     for i = 1, 5 do
         local frame = _G["RealUIArenaFrame" .. i]
         if frame then
@@ -540,7 +563,7 @@ function UnitFrames:ResizeFrames()
             if unitDB and unitDB.size then
                 local width = round(unitDB.size.x * sizeMod)
                 local height = round(unitDB.size.y * sizeMod)
-                frame:SetSize(width, height)
+                SizeColumnFrame(self, frame, width - 2, height - 2, i == 1)
             end
         end
     end
@@ -599,9 +622,25 @@ end
 --- Whether the column stands next to the target right now: "target" in
 --- effect and the target frame exists. Every reader of the near-target
 --- definition goes through this, so the anchor, the growth, the aura side and
---- the aura room always agree (review note 15).
+--- the aura room always agree (review note 15). The aura room also asks
+--- IsBossColumnOnScreen: a column dragged on the screen stands where it was
+--- dropped, not beside the target.
 function UnitFrames:IsBossNearTarget()
     return self:GetBossPlacement() == "target" and _G.RealUITargetFrame ~= nil
+end
+
+--- Whether a boss or arena column holds a drag saved on the screen: FramePoint
+--- restores a frame whose `framePoint` holds `x` (FramePoint:RestorePosition),
+--- and such a drag is kept under either placement (ClearTargetDrag below
+--- clears only the other kind). A drag saved under "Next to target" carries
+--- `anchorTo = "target"` (OnMoverDragStop): an offset from the target frame,
+--- still beside it, so it is not one of these.
+--- @param unitKey "boss" or "arena"
+function UnitFrames:IsBossColumnOnScreen(unitKey)
+    local unitDB = db and db.units and db.units[unitKey]
+    local framePoint = unitDB and unitDB.framePoint
+    return _G.type(framePoint) == "table" and framePoint.x ~= nil
+        and framePoint.anchorTo ~= "target"
 end
 
 --- Where frame 1 of a column goes: point, relative frame, relative point, x, y.
@@ -689,14 +728,52 @@ end
 --- The room the aura rows of a boss or arena frame have beside the frame
 --- (layout-blueprint 6.3): the definition's auraRoom while the column stands
 --- next to the target, nil (no limit) under "edge", while the target frame
---- does not exist, and for any other unit. RealUI_Auras reads it when it
---- builds the rows (Rows.lua caps a SIDE row's wrap width at it and stacks
---- the second row under the first). The side is GetAuraSide (AuraHost.lua).
+--- does not exist, for a column dragged on the screen, and for any other unit. RealUI_Auras
+--- reads it when it builds the rows (Rows.lua caps a SIDE row's wrap width at
+--- it and stacks the second row under the first; a SIDEFAR row takes the
+--- outer side only while a room is reported). The side is GetAuraSide
+--- (AuraHost.lua).
+---
+--- A column dragged on the screen reports no room (Fable review of AS-D30,
+--- SHOULD 1): such a drag is kept when the placement becomes "target" (the
+--- `bossNearTarget` item clears none), and the column stays where it was
+--- dropped, near the right screen edge say, where a SIDEFAR row pushed right
+--- of it would leave the screen. Without a room its rows stand as at the
+--- screen edge: both on the inner side, the left, uncapped.
+---
+--- A column dragged under "Next to target" still stands beside the target
+--- and moves with it, but at the drag's gap, not the definition's (Fable
+--- review round 2). The definition's room would let the inner row overlap the
+--- target after a drag towards it, so the room is the drag's own gap less the
+--- same stand-off (TargetDragRoom).
 function UnitFrames:GetAuraRoom(unitKey)
-    if (unitKey == "boss" or unitKey == "arena") and self:IsBossNearTarget() then
-        return self:GetBossNearTarget().auraRoom
+    if (unitKey == "boss" or unitKey == "arena") and self:IsBossNearTarget()
+            and not self:IsBossColumnOnScreen(unitKey) then
+        return self:TargetDragRoom(unitKey, self:GetBossNearTarget())
     end
     return nil
+end
+
+--- The room of a column next to the target: the definition's auraRoom, or,
+--- for a drag saved under "Next to target", the drag's gap less the
+--- definition's stand-off (def.x - def.auraRoom, 4). OnMoverDragStop saves
+--- such a drag at the definition's point (TOPLEFT) from the same point of the
+--- target frame, so the gap is `x` less the target frame's width; the boss,
+--- arena and target frames share UIParent's scale. A gap of the stand-off or
+--- less (the column dragged onto the target or to its left) reports no room.
+--- @param unitKey "boss" or "arena"
+--- @param def the layout's BOSS_NEAR_TARGET entry
+function UnitFrames:TargetDragRoom(unitKey, def)
+    local unitDB = db and db.units and db.units[unitKey]
+    local framePoint = unitDB and unitDB.framePoint
+    local target = _G.RealUITargetFrame
+    if not (_G.type(framePoint) == "table" and framePoint.anchorTo == "target"
+            and _G.type(framePoint.x) == "number" and framePoint.point == def.point and target) then
+        return def.auraRoom
+    end
+    local room = framePoint.x - target:GetWidth() - (def.x - def.auraRoom)
+    if room <= 0 then return nil end
+    return room
 end
 
 --- The side the aura rows of a boss or arena frame hang on: the definition's
@@ -843,6 +920,230 @@ function UnitFrames:RepositionFrames()
     FramePoint:RestorePosition(self)
 end
 
+--[[ LB-D29 b (owner, 2026-12-03: "b + it should be in the setup wizard").
+     The party as a row (`units.raid.party.horizontal`) became the default in
+     4.3.0. AceDB stores only a value that differs from the default, so on
+     4.2.x a profile that kept the column held nothing, and would read the row
+     after the update. Once per account, at the first login with this code,
+     every profile of an EXISTING account that holds no orientation gets
+     `false` written: its party stays a column, and the 4.3.0 round's
+     `partyRow` item offers the row (Core/NewDefaults.lua).
+
+     When. Core.lua calls this right after the core database is created
+     (OnInitialize), beside LB-D24's HuDPositioning:KeepOldBarHeights and for
+     the same reason: before Core.lua rewrites db.global.verinfo. This
+     module's namespace is registered later (UnitFrames:OnInitialize), so the
+     write goes into the raw saved table, which RegisterNamespace picks up.
+
+     Existing or not, as LB-D24: a saved `verinfo.string` means the account
+     has logged in before. A first-time account has none, and neither has an
+     account after `/realui resetall`: both get the flag and no write, so
+     they get the row.
+
+     What. Every profile name in the core database's raw store
+     (db.sv.profiles) and in this namespace's (db.sv.namespaces.UnitFrames.
+     profiles): the namespace's table for that profile is created where it
+     is missing, and `units.raid.party.horizontal` is written `false` where it
+     holds nothing. A stored `true` is the player's own row and is left.
+     Nothing else is written.
+
+     AceDB keeps the write: the default is `true`, so removeDefaults (at
+     logout) strips a `true` and keeps a `false`.
+     @param coreDB  the core AceDB database (RealUI.db)
+     @return the number of profiles written, or nil when it did not run ]]
+local PARTY_COLUMN_FLAG = "partyColumnKept"
+UnitFrames.PARTY_COLUMN_FLAG = PARTY_COLUMN_FLAG
+
+--- The table `t[key]`, created when it is missing; nil when `t[key]` holds
+--- something that is not a table (left alone).
+local function SubTable(t, key)
+    local sub = t[key]
+    if sub == nil then
+        sub = {}
+        t[key] = sub
+    end
+    return _G.type(sub) == "table" and sub or nil
+end
+
+function UnitFrames:KeepPartyColumn(coreDB)
+    local global = coreDB and coreDB.global
+    if _G.type(global) ~= "table" or global[PARTY_COLUMN_FLAG] then return nil end
+
+    local saved = global.verinfo
+    if not (_G.type(saved) == "table" and _G.type(saved.string) == "string") then
+        -- A first-time account, or one after /realui resetall: the row.
+        global[PARTY_COLUMN_FLAG] = true
+        return 0
+    end
+
+    local sv = coreDB.sv
+    if _G.type(sv) ~= "table" then return nil end
+    local namespaces = SubTable(sv, "namespaces")
+    local ns = namespaces and SubTable(namespaces, MODNAME)
+    local nsProfiles = ns and SubTable(ns, "profiles")
+    if not nsProfiles then return nil end
+
+    local names = {}
+    for _, list in _G.ipairs({ _G.type(sv.profiles) == "table" and sv.profiles or {}, nsProfiles }) do
+        for name in _G.next, list do
+            if _G.type(name) == "string" then
+                names[name] = true
+            end
+        end
+    end
+
+    local written = 0
+    for name in _G.next, names do
+        local profile = SubTable(nsProfiles, name)
+        local unitsDB = profile and SubTable(profile, "units")
+        local raid = unitsDB and SubTable(unitsDB, "raid")
+        local party = raid and SubTable(raid, "party")
+        if party and party.horizontal == nil then
+            party.horizontal = false
+            written = written + 1
+        end
+    end
+
+    global[PARTY_COLUMN_FLAG] = true
+    return written
+end
+
+--[[ The party orientation choice (LB-D29 b), one place for its writers: the
+     4.3.0 round's `partyRow` item (Core/NewDefaults.lua), the setup wizard's
+     "Party Frames" stage (Core/FramesStage.lua) and the Party / Raid tab's
+     "Horizontal party layout" (RealUI_Config/ConfigBar.lua). All cover the
+     profiles barGap covers: each layout's layout profile ("RealUI",
+     "RealUI-Healing"), and the current core profile when it is neither (a
+     custom profile runs both layouts). The orientation is a header attribute
+     set at spawn (Groups/Raid.lua, RefreshRaid), so a change shows after a
+     reload; the callers ask for one. Writing both layouts matters beyond the
+     wording: every load spawns the header on "RealUI" and the spec's profile
+     comes a moment later (B301), so a value on one layout alone was not the
+     one a live party used (Fable review round 3, SHOULD 1).
+
+     The wizard and the tab are the player's own choice and record it:
+     `db.global.partyOrientationChosen` holds "row" or "column", the last one
+     chosen (nil: no choice). The round's `partyRow` item does not offer the
+     row while the stored choice is the column (round 3b: the value, so the
+     item's reason is true). ]]
+local PARTY_CHOSEN_FLAG = "partyOrientationChosen"
+UnitFrames.PARTY_CHOSEN_FLAG = PARTY_CHOSEN_FLAG
+
+--- The profile names the choice covers.
+function UnitFrames:GetPartyOrientationProfiles()
+    local LM, coreDB = RealUI.LayoutManager, RealUI.db
+    local names, list = {}, {}
+    for layoutId = 1, 2 do
+        local config = LM and LM.GetLayoutConfiguration and LM:GetLayoutConfiguration(layoutId)
+        if config and config.profile then names[config.profile] = true end
+    end
+    if coreDB then names[coreDB:GetCurrentProfile()] = true end
+    for name in _G.next, names do
+        list[#list + 1] = name
+    end
+    return list
+end
+
+--- One profile's stored party table, read without writing; nil when it holds
+--- none (it reads the default, the row).
+local function StoredParty(profiles, name)
+    local profile = _G.type(profiles) == "table" and profiles[name]
+    local unitsDB = _G.type(profile) == "table" and profile.units
+    local raid = _G.type(unitsDB) == "table" and unitsDB.raid
+    local party = _G.type(raid) == "table" and raid.party
+    return _G.type(party) == "table" and party or nil
+end
+
+--- Whether RealUI's party frames are in use, so the choice means something.
+--- @return true; or false and "grid2" / "off" (each final for the profile)
+function UnitFrames:GetPartyOrientationState()
+    if _G.Grid2 ~= nil or _G.C_AddOns.IsAddOnLoaded("Grid2") then
+        return false, "grid2"
+    end
+    local raid = self.db and self.db.profile.units and self.db.profile.units.raid
+    if not (RealUI:GetModuleEnabled(MODNAME) and raid and raid.enabled ~= false) then
+        return false, "off"
+    end
+    return true
+end
+
+--- The orientation every covered profile reads: true (the row), false (the
+--- column), or nil when they differ. A profile with nothing stored reads the
+--- row, the default. The second value is the layout 1 profile's own (nil
+--- without the LayoutManager): every load builds the party header on it
+--- (B301), so while the profiles differ it is the value a reload produces
+--- (round 3b; the Party / Raid tab's toggle shows it then).
+function UnitFrames:GetPartyOrientationEverywhere()
+    local profiles = self.db and self.db.profiles
+    local value
+    local mixed = false
+    for _, name in _G.ipairs(self:GetPartyOrientationProfiles()) do
+        local party = StoredParty(profiles, name)
+        local row = not (party and party.horizontal == false)
+        if value == nil then
+            value = row
+        elseif value ~= row then
+            mixed = true
+        end
+    end
+    local LM = RealUI.LayoutManager
+    local config = LM and LM.GetLayoutConfiguration and LM:GetLayoutConfiguration(1)
+    local layoutOne
+    if config and config.profile then
+        local party = StoredParty(profiles, config.profile)
+        layoutOne = not (party and party.horizontal == false)
+    end
+    if mixed then return nil, layoutOne end
+    if value == nil then value = true end
+    return value, layoutOne
+end
+
+--- Whether every covered profile reads the row (none stores `false`).
+function UnitFrames:IsPartyRowEverywhere()
+    local profiles = self.db and self.db.profiles
+    for _, name in _G.ipairs(self:GetPartyOrientationProfiles()) do
+        local party = StoredParty(profiles, name)
+        if party and party.horizontal == false then return false end
+    end
+    return true
+end
+
+--- Write one orientation into every covered profile: the row writes `true`
+--- only where `false` is stored (nothing is created; nothing stored reads the
+--- row); the column writes `false` everywhere, creating the profile's tables.
+--- @param horizontal boolean  true for the row
+--- @param byPlayer boolean|nil  the player's own choice (the wizard, the tab):
+---        recorded in `db.global.partyOrientationChosen` as "row" or "column"
+--- @return the number of profiles changed
+function UnitFrames:SetPartyOrientation(horizontal, byPlayer)
+    local profiles = self.db and self.db.profiles
+    if _G.type(profiles) ~= "table" then return 0 end
+    local global = RealUI.db and RealUI.db.global
+    if byPlayer and _G.type(global) == "table" then
+        global[PARTY_CHOSEN_FLAG] = horizontal and "row" or "column"
+    end
+    local changed = 0
+    for _, name in _G.ipairs(self:GetPartyOrientationProfiles()) do
+        if horizontal then
+            local party = StoredParty(profiles, name)
+            if party and party.horizontal == false then
+                party.horizontal = true
+                changed = changed + 1
+            end
+        else
+            local profile = SubTable(profiles, name)
+            local unitsDB = profile and SubTable(profile, "units")
+            local raid = unitsDB and SubTable(unitsDB, "raid")
+            local party = raid and SubTable(raid, "party")
+            if party and party.horizontal ~= false then
+                party.horizontal = false
+                changed = changed + 1
+            end
+        end
+    end
+    return changed
+end
+
 function UnitFrames:OnInitialize()
     ---[[
     self.db = RealUI.db:RegisterNamespace(MODNAME)
@@ -981,8 +1282,13 @@ function UnitFrames:OnInitialize()
                     -- B31: party header sub-settings (orientation).
                     -- Registering these here makes the guarded runtime
                     -- defaults-extension in Groups/Raid.lua a no-op.
+                    -- LB-D29 b (2026-12-03): the row is the default for new
+                    -- accounts and new profiles. An existing account's
+                    -- profiles keep the column through a one-time write of
+                    -- `false` (KeepPartyColumn, above); the 4.3.0 round offers
+                    -- the row (NewDefaults.lua, `partyRow`).
                     party = {
-                        horizontal = false,
+                        horizontal = true,
                     },
                     -- layout-blueprint 5.5 (LB-D17 a): the raid and party
                     -- anchors' saved positions and the position choice, per
@@ -1131,7 +1437,10 @@ function UnitFrames.OnMoverDragStop(dragFrame)
         if UnitFrames:GetBossPlacement() == "target" then
             -- Under "Next to target" the drag is saved as an offset from the
             -- target frame, at the definition's point (Requirement 7.9).
-            local want = { anchorTo = "target", point = UnitFrames:GetBossNearTarget().point }
+            -- `onSaved` refreshes the rows also for a save FramePoint
+            -- retries a frame later (Fable review round 3).
+            local want = { anchorTo = "target", point = UnitFrames:GetBossNearTarget().point,
+                onSaved = function() UnitFrames:RefreshBossRows() end }
             Save = function() FramePoint.OnDragStop(dragFrame, nil, want) end
         elseif FramePoint.GetAnchorFrame(dragFrame._framePointConfig) then
             -- Under "edge", the save below as before: pinned with "Anchor To"...
@@ -1139,6 +1448,17 @@ function UnitFrames.OnMoverDragStop(dragFrame)
         else
             -- ...or LibWindow's screen save.
             Save = function() _G.LibStub("LibWindow-1.1").OnDragStop(dragFrame) end
+        end
+        -- The rows ask GetAuraRoom again once the drag is saved: a column
+        -- dragged on the screen has no room (SHOULD 1 of the AS-D30 review).
+        -- Inside the save, so a save queued in combat is written first. A save
+        -- FramePoint retries a frame later refreshes again through
+        -- `want.onSaved` under "Next to target"; LibWindow's screen save never
+        -- retries.
+        local SaveOnly = Save
+        Save = function()
+            SaveOnly()
+            UnitFrames:RefreshBossRows()
         end
         if _G.InCombatLockdown() and UnitFrames.QueueSecure then
             dragFrame:StopMovingOrSizing()
@@ -1175,6 +1495,18 @@ function UnitFrames:ResetPositions()
     -- The raid and party anchors' positions are per layout (5.5).
     if self.ResetGroupPositions then
         self:ResetGroupPositions()
+    end
+    -- A boss or arena drag was wiped: the rows ask GetAuraRoom again.
+    self:RefreshBossRows()
+end
+
+--- Ask RealUI_Auras to rebuild the rows after a boss or arena drag was saved:
+--- the room they read follows the drag (GetAuraRoom). RealUI_Auras
+--- runs the rebuild out of combat, at once or when combat ends.
+function UnitFrames:RefreshBossRows()
+    local Auras = _G.RealUI_Auras
+    if Auras and Auras.RequestRefresh then
+        Auras:RequestRefresh()
     end
 end
 
