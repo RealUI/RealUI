@@ -1386,19 +1386,36 @@ do -- UnitFrames
                             -- B31: party orientation is a spawn-time header
                             -- attribute — see the note in Groups/Raid.lua's
                             -- RefreshRaid for why it is not applied live.
+                            -- LB-D29 b, Fable review round 3 (SHOULD 1): both
+                            -- layouts at once, as the setup wizard and the
+                            -- round's item. Every load spawns the header on
+                            -- "RealUI" (B301), so a value on one layout alone
+                            -- was not the one a live party used.
                             partyHorizontal = {
                                 name = "Horizontal party layout",
-                                desc = "Arrange the party frames in a row instead of a column. Requires a UI reload.",
+                                desc = "Arrange the party frames in a row instead of a column, on both layouts (and on the custom profile in use, if any). Requires a UI reload.",
                                 type = "toggle",
                                 disabled = function() return _G.Grid2 ~= nil end,
                                 get = function()
+                                    -- Both layouts' value. While they differ, the layout 1
+                                    -- profile's: every load builds the header on it (B301),
+                                    -- so it is what a reload shows (Fable review round 3b).
+                                    if UnitFrames.GetPartyOrientationEverywhere then
+                                        local both, layoutOne = UnitFrames:GetPartyOrientationEverywhere()
+                                        if both ~= nil then return both end
+                                        if layoutOne ~= nil then return layoutOne end
+                                    end
                                     local rdb = UnitFrames.db.profile.units.raid
                                     return rdb.party and rdb.party.horizontal or false
                                 end,
                                 set = function(info, value)
-                                    local rdb = UnitFrames.db.profile.units.raid
-                                    rdb.party = rdb.party or {}
-                                    rdb.party.horizontal = value
+                                    if UnitFrames.SetPartyOrientation then
+                                        UnitFrames:SetPartyOrientation(value and true or false, true)
+                                    else
+                                        local rdb = UnitFrames.db.profile.units.raid
+                                        rdb.party = rdb.party or {}
+                                        rdb.party.horizontal = value
+                                    end
                                     RealUI:ReloadUIDialog()
                                 end,
                                 order = 6,
