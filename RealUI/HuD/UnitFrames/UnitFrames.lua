@@ -1526,6 +1526,10 @@ function UnitFrames.OnMoverDragStop(dragFrame)
         groupDragStarted[dragFrame] = nil
         UnitFrames.QueueSecure(function()
             UnitFrames:SaveGroupDrag(dragFrame)
+            -- The Party / Raid tab's "Reset position" reads the new drag at
+            -- once (LB-D30 review, SHOULD 1). A config redraw only, nothing
+            -- protected; returns at once when "HuD" is not registered.
+            _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("HuD")
         end)
     elseif FramePoint.GetAnchorFrame(dragFrame._framePointConfig) then
         FramePoint.OnDragStop(dragFrame)
