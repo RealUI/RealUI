@@ -311,6 +311,34 @@ function ns.commands:aurora()
     _G.AddonList_Update()
 end
 
+-- Skins that failed under pcall this session. Aurora's own /aurora skinaudit
+-- lives in gui.lua, which RealUI_Skins does not load, so read the list here.
+function ns.commands:skinaudit()
+    local Aurora = _G.Aurora
+    if not (Aurora and Aurora.GetSkinFailures) then
+        _G.print("|cffff0000Skin audit:|r Aurora is not loaded, or too old to share its skin failures.")
+        return
+    end
+
+    local failures = Aurora.GetSkinFailures()
+    local build, buildNumber, _, interfaceVersion = _G.GetBuildInfo()
+    _G.print(("|cff00a0ffAurora skin audit:|r %s (%s), interface %s%s"):format(
+        build, buildNumber, interfaceVersion,
+        _G.RealUI.isForever and " |cffffcc00[Forever/Camelot]|r" or ""))
+
+    if #failures == 0 then
+        _G.print("  |cff00ff00No skin failures recorded this session.|r")
+        return
+    end
+
+    _G.print(("  |cffff0000%d skin(s) failed.|r"):format(#failures))
+    for i = 1, #failures do
+        local failure = failures[i]
+        _G.print(("  |cffffcc00%s|r %s"):format(failure.kind, failure.name))
+        _G.print("      " .. failure.err)
+    end
+end
+
 local keys = {
     LEFT = function(frame)
         local point, anchor, relPoint, x, y = frame:GetPoint()
