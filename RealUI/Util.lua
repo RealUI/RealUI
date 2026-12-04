@@ -414,7 +414,15 @@ function RealUI.GetChatYOffset(layout)
     local editBox = _G.ChatFrame1EditBox
     local editHeight = editBox and editBox:GetHeight() or 0
     if editHeight == 0 then editHeight = 32 end
-    return math.ceil(barHeight + editHeight + 4)
+    -- LB-D34 c: round to hundredths before the ceil. The edit box reads
+    -- 22.000001907349 at 1080p (float noise on a whole 22), which the bare
+    -- ceil turned into 50 instead of 49; 4K's 20.16 + 22 + 4 stays 47. The
+    -- scales are set in hundredths (customScale), so a real fraction is
+    -- normally 0.01 or more and is kept (anything from 0.005 up is); one
+    -- under 0.005 (possible through the non-HiDPI frame scale or the live
+    -- fallback) rounds down, which puts chat less than 0.005 too low. The
+    -- write and the template check both come through here.
+    return math.ceil(RealUI.Round(barHeight + editHeight + 4, 2))
 end
 
 
