@@ -105,8 +105,22 @@ function private.Update()
     private.CalculateJunkProfit(_G.MerchantFrame:IsShown())
 end
 
+-- B312: WoW Forever's keyring, bag -1. Retail has the enum value too, so it is
+-- gated on the flavour and stays nil there. Blizzard reads ShouldShowKeyring
+-- only at load (Forever's ContainerFrame.lua) and has no event for it, so ask
+-- on every bag pass.
+local KEYRING = RealUI.isForever and _G.Enum.BagIndex.Keyring or nil
+private.KEYRING = KEYRING
+function private.GetKeyringBagID()
+    if KEYRING and _G.C_ActionBar.ShouldShowKeyring and _G.C_ActionBar.ShouldShowKeyring() then
+        return KEYRING
+    end
+end
+
 function private.GetBagTypeForBagID(bagID)
-    if bagID >= _G.Enum.BagIndex.Backpack and bagID <= _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS then
+    if KEYRING and bagID == KEYRING then
+        return "main"
+    elseif bagID >= _G.Enum.BagIndex.Backpack and bagID <= _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS then
         return "main"
     elseif bagID >= _G.Enum.BagIndex.CharacterBankTab_1 and bagID <= _G.Enum.BagIndex.CharacterBankTab_6 then
         return "bank"

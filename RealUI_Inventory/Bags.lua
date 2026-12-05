@@ -295,6 +295,15 @@ function MainBagMixin:Update()
     for k, bagID in self:IterateBagIDs() do
         private.UpdateSlots(bagID)
     end
+    -- B312: the keyring is read with the main bag but kept out of bagIDs, so
+    -- it gets no bag button, adds no free slots and never takes a new item
+    -- (GetFirstFreeSlot). Its slots go to the "keys" filter.
+    if self.bagType == "main" then
+        local keyring = private.GetKeyringBagID()
+        if keyring then
+            private.UpdateSlots(keyring)
+        end
+    end
 
     self.dropTarget.count:SetText(self:GetNumFreeSlots())
     self:ContinueOnLoad(function()

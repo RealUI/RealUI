@@ -345,6 +345,20 @@ tinsert(private.filterList, {
     end,
 })
 
+-- B312: WoW Forever's keyring, by bag, not by item class. Rank -1 puts its
+-- slots here ahead of New and Junk (a key is never sold by Sell Junk). Like
+-- the other filters it can be turned off, and its slots then sort as usual.
+if private.KEYRING then
+    tinsert(private.filterList, {
+        tag = "keys",
+        name = _G.KEYRING or "Keyring",
+        rank = -1,
+        filter = function(slot)
+            return (slot:GetBagAndSlot()) == private.KEYRING
+        end,
+    })
+end
+
 local travel = private.travel
 tinsert(private.filterList, {
     tag = "travel",

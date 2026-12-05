@@ -378,7 +378,8 @@ function private.GetFirstFreeSlot(bagID)
 end
 
 function private.GetSlotTypeForBag(bagID)
-    if bagID >= _G.Enum.BagIndex.Backpack and bagID <= _G.NUM_TOTAL_EQUIPPED_BAG_SLOTS then
+    -- B312: the same test as GetBagTypeForBagID, so the keyring gets main slots
+    if private.GetBagTypeForBagID(bagID) == "main" then
         return inventorySlots
     else
         return bankSlots
@@ -391,7 +392,8 @@ local function SearchItemsForBag(bagID)
     local slots = private.GetSlotTypeForBag(bagID)
 
     for slot in slots:EnumerateActive() do
-        slot:SetMatchesSearch(searchBags[(slot:GetBagAndSlot())])
+        -- B312: a bag with no bag button (the keyring) has no entry; it matches
+        slot:SetMatchesSearch(searchBags[(slot:GetBagAndSlot())] ~= false)
     end
 end
 private.SearchItemsForBag = SearchItemsForBag
