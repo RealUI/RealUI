@@ -306,6 +306,7 @@ function MenuFrameMixin:Clear()
     end
     wipe(self.items)
     self.level = nil
+    self.opensLeft = nil
     self:ClearAllPoints()
     self:Hide()
 end
@@ -313,7 +314,27 @@ local menuFrames = _G.CreateUnsecuredObjectPool(MenuFactory, MenuReset)
 menuFrames.mixin = MenuFrameMixin
 
 
-local function GetMenuAnchor(button, relPoint)
+-- B302: does the submenu `menu`, opened from the item `button`, fit on each
+-- side of it? In screen pixels, so the menu's and the item's scales need not
+-- match. The menu is already sized (MenuFrameMixin:Update runs first).
+local function ShouldOpenLeft(button, menu)
+    local left, right = button:GetLeft(), button:GetRight()
+    local screenRight = _G.UIParent:GetRight()
+    if not (left and right and screenRight) then return false end
+
+    local scale = button:GetEffectiveScale()
+    local width = menu:GetWidth() * menu:GetEffectiveScale()
+    local roomRight = screenRight * _G.UIParent:GetEffectiveScale() - right * scale
+    local roomLeft = left * scale
+
+    local parent = button.menu
+    if parent and parent.opensLeft then
+        return roomLeft >= width or roomRight < width and roomLeft > roomRight
+    end
+    return roomRight < width and roomLeft >= width
+end
+
+local function GetMenuAnchor(button, relPoint, menu)
     local point
     if relPoint then
         local rx, ry = button:GetCenter()
@@ -343,8 +364,18 @@ local function GetMenuAnchor(button, relPoint)
             end
         end
     else
-        point = "TOPLEFT"
-        relPoint = "TOPRIGHT"
+        -- B302: a submenu (no relPoint) opens on the side that has room, as
+        -- level 1 picks its side from the button's place on screen. It keeps
+        -- the side its parent menu opened to while there is room there, so a
+        -- third level does not fold back over the first; with room on neither
+        -- side it opens to the right and the screen clamp takes over.
+        if ShouldOpenLeft(button, menu) then
+            point, relPoint = "TOPRIGHT", "TOPLEFT"
+            menu.opensLeft = true
+        else
+            point, relPoint = "TOPLEFT", "TOPRIGHT"
+            menu.opensLeft = nil
+        end
     end
 
 
@@ -375,7 +406,7 @@ function MenuFrame:Open(button, point, menuList, level)
     menu.button = button
 
     menu:Update(menuList)
-    menu:SetPoint(GetMenuAnchor(button, point))
+    menu:SetPoint(GetMenuAnchor(button, point, menu))
     menu:Show()
 
     if level > #openMenus then
