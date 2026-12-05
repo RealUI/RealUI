@@ -1,5 +1,5 @@
 ## [4.3.0] - unreleased ##
-<!-- Rewritten 2026-12-05 from RealUI commits 4.2.9..ee830925 (the 4.2.9 compatibility changes left out) and the Aurora 12.1.7.1 changelog (Mainline and Forever items). The date is set at release. -->
+<!-- Rewritten 2026-12-05 from RealUI commits 4.2.9..e6eafd3b (the 4.2.9 compatibility changes left out) and the Aurora 12.1.7.1 changelog (Mainline and Forever items). The date is set at release. -->
 ### Summary ###
 A layout and aura release, built from kubalibre's layout blueprint. **Raid and party frames sit between your action bars** and follow them: the block grows to both sides as the raid grows, moves when the bars move and keeps clear of a stance bar. "Left side" is the other choice. **Boss and arena frames stand next to your target**, party frames default to a row, and the space between the top and bottom bars is the same on both layouts, as is the spot of each Blizzard frame in the two Edit Mode layouts. The Cooldown Manager's icon rows stand in one stack below the screen centre.
 
@@ -38,7 +38,7 @@ Aurora goes from 12.1.7.0 to 12.1.7.1: its buttons no longer carry Aurora's stat
   * add: HuD test mode shows a raid preview of 1 to 8 groups, the boss and arena column with cast bars, and labelled boxes for the aura rows
   * add: an **AddOns** Infobar block that lists the addon compartment
   * add: WoW Forever: the Infobar clock shows day or night as its icon
-  * add: WoW Forever: the inventory shows the keyring as a Keyring section in the main bag
+  * add: WoW Forever: the inventory shows the keyring as a Keyring section in the main bag, opened and closed with a key button in the bag header. It starts closed at each login, as Blizzard's keyring does
   * add: Addon Control gets a **Grid2 Reset** that writes RealUI's Grid2 profiles again
   * add: Aurora — the damage meter is skinned: flat header, background and bars, and a session window opened later is skinned too, without writing on the frame itself
   * add: Aurora — zone ability buttons, such as Dungeon Assistance in a follower dungeon, are skinned, also when the ability is already up at login
