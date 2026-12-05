@@ -1,5 +1,4 @@
-## [4.3.0] - unreleased ##
-<!-- Rewritten 2026-12-05 from RealUI commits 4.2.9..e6eafd3b (the 4.2.9 compatibility changes left out) and the Aurora 12.1.7.1 changelog (Mainline and Forever items). The date is set at release. -->
+## [4.3.0] - 2026-12-05 ##
 ### Summary ###
 A layout and aura release, built from kubalibre's layout blueprint. **Raid and party frames sit between your action bars** and follow them: the block grows to both sides as the raid grows, moves when the bars move and keeps clear of a stance bar. "Left side" is the other choice. **Boss and arena frames stand next to your target**, party frames default to a row, and the space between the top and bottom bars is the same on both layouts, as is the spot of each Blizzard frame in the two Edit Mode layouts. The Cooldown Manager's icon rows stand in one stack below the screen centre.
 
@@ -991,7 +990,8 @@ Aurora updates to 12.1.0.7.
 
 
 ## Detailed Changes ##
-[Unreleased]: https://github.com/RealUI/RealUI/compare/4.2.9...develop
+[Unreleased]: https://github.com/RealUI/RealUI/compare/4.3.0...develop
+[4.3.0]: https://github.com/RealUI/RealUI/compare/4.2.9...4.3.0
 [4.2.9]: https://github.com/RealUI/RealUI/compare/4.2.8...4.2.9
 [4.2.8]: https://github.com/RealUI/RealUI/compare/4.2.7...4.2.8
 [4.2.7]: https://github.com/RealUI/RealUI/compare/4.2.6...4.2.7
