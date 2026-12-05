@@ -14,6 +14,26 @@ local FramePoint = RealUI:GetModule("FramePoint")
 
 local PLAYER_CLASS = _G.UnitClassBase and _G.UnitClassBase('player')
 
+-- B309: the totem timers in the aura rows' text style (B308, AuraStyle.lua):
+-- the slots are 22 units, under the rows' 24, so the tiny number font with a
+-- plain outline, as on the 20-unit aura icons. The timer is the Cooldown's own
+-- countdown, which takes a named font object (SetCountdownFont), so one is
+-- made from NumberFont_Shadow_Tiny (its face, size and shadow) plus OUTLINE.
+local TOTEM_TIMER_FONT = "RealUI_TotemTimerFont"
+local function GetTotemTimerFont()
+    if not _G[TOTEM_TIMER_FONT] then
+        local base = _G.NumberFont_Shadow_Tiny
+        if not base then return nil end
+        local fontObject = _G.CreateFont(TOTEM_TIMER_FONT)
+        fontObject:CopyFontObject(base)
+        local font, fontSize = base:GetFont()
+        if font and fontSize then
+            fontObject:SetFont(font, fontSize, "OUTLINE")
+        end
+    end
+    return TOTEM_TIMER_FONT
+end
+
 local function CreateTotems(parent)
     local container = _G.CreateFrame("Frame", nil, parent)
     container:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", 10, -4)
@@ -40,6 +60,10 @@ local function CreateTotems(parent)
         cooldown:SetAllPoints()
         cooldown:SetDrawEdge(false)
         cooldown:SetDrawSwipe(true)
+        local timerFont = GetTotemTimerFont()
+        if timerFont and cooldown.SetCountdownFont then
+            cooldown:SetCountdownFont(timerFont)
+        end
         totem.Cooldown = cooldown
 
         Totems[index] = totem
