@@ -1,7 +1,7 @@
 ## [4.3.0] - unreleased ##
-<!-- Rewritten 2026-12-05 from RealUI commits 4.2.9..aa7153fd (the 4.2.9 compatibility changes left out) and the Aurora 12.1.7.1 changelog (Mainline and Forever items). The Edit Mode import still to land goes under Changed; the date is set at release. -->
+<!-- Rewritten 2026-12-05 from RealUI commits 4.2.9..ee830925 (the 4.2.9 compatibility changes left out) and the Aurora 12.1.7.1 changelog (Mainline and Forever items). The date is set at release. -->
 ### Summary ###
-A layout and aura release, built from kubalibre's layout blueprint. **Raid and party frames sit between your action bars** and follow them: the block grows to both sides as the raid grows, moves when the bars move and keeps clear of a stance bar. "Left side" is the other choice. **Boss and arena frames stand next to your target**, party frames default to a row, and the space between the top and bottom bars is the same on both layouts, as is the spot of each Blizzard frame in the two Edit Mode layouts.
+A layout and aura release, built from kubalibre's layout blueprint. **Raid and party frames sit between your action bars** and follow them: the block grows to both sides as the raid grows, moves when the bars move and keeps clear of a stance bar. "Left side" is the other choice. **Boss and arena frames stand next to your target**, party frames default to a row, and the space between the top and bottom bars is the same on both layouts, as is the spot of each Blizzard frame in the two Edit Mode layouts. The Cooldown Manager's icon rows stand in one stack below the screen centre.
 
 **Your buffs and debuffs, and the aura rows of every unit frame, are drawn by RealUI_Auras** and set on the new Auras page: above the player frame or at Blizzard's spot at the top right, a row of six for private auras, a hide list and a row arrangement per row, and the option to leave out buffs the Cooldown Manager already shows. **Action bars can be placed freely** by dragging them in Edit Mode, and **the stance bar can stand as a column** beside the centre bars.
 
@@ -55,6 +55,10 @@ Aurora goes from 12.1.7.0 to 12.1.7.1: its buttons no longer carry Aurora's stat
   * fix: the RealUI game menu button does nothing in combat instead of a failed interface action
   * fix: modded frames go back to scale 1 when no scale correction applies, and the mod scale slider applies at once
   * fix: arena trinket icons follow the frame height on a layout switch
+  * fix: the pet, focus, target of target and focus target frames get **Reset position** and undo once they are dragged or pinned
+  * fix: the target cast bar no longer stands a pixel taller than the player's; the cast bar fill is drawn off the pixel grid like its border
+  * fix: totem timers sit at the bottom of their icons, like the aura timers
+  * fix: the aura sort names say what the sort does: "Default" is now "Time remaining", the old "Time remaining" is "Mine first, then time remaining", and "Name" is "Mine first, then name"
   * fix: a bag slot whose item has no ID yet is left out and the bags refresh again shortly, instead of an item load error
   * fix: a submenu near the right edge of the screen opens to the left of its parent instead of over it
   * fix: RealUI's Grid2 profiles are written when missing, from the wizard and on each profile change, never over existing ones
@@ -88,7 +92,7 @@ Aurora goes from 12.1.7.0 to 12.1.7.1: its buttons no longer carry Aurora's stat
   * chg: boss and arena frames default to 140 x 28; their debuff rows stand on the outer side with 4 icons, and their buff rows are off by default
   * chg: party frames default to a row; an existing account's profiles keep the column at the first 4.3.0 login
   * chg: the space between the top and bottom bars is the same on both layouts (Vertical default -138); an existing account keeps its 4.2.x bar height once, where a profile stored none
-  * chg: Edit Mode layouts: Blizzard's party and raid frames, the extra abilities, the talking head and the external defensives take one spot on both layouts; chat uses the same offset on both; the objective tracker moves 8 left; the 4K Desk preset no longer shifts chat and the tracker
+  * chg: Edit Mode layouts: Blizzard's party and raid frames, the extra abilities, the talking head and the external defensives take one spot on both layouts; chat uses the same offset on both; the objective tracker moves 8 left; the 4K Desk preset no longer shifts chat and the tracker. The Cooldown Manager's three icon rows stand in one stack below the screen centre, one small gap apart, stacking from a fixed bottom by icon size, and Edit Mode's minimap entry goes to the top-left corner. The "Edit Mode layouts" item in the 4.3.0 round says which of your own positions it replaces
   * chg: the setup wizard shows only the per-character steps on a later character, labels the choices that apply to the whole account and writes only what you changed; Display Setup starts on the stored preset
   * chg: stance bar buttons default to 27, the main bars' size
   * chg: `/naga` and the wizard's Naga choice switch bar 6 on every layout and spec profile
