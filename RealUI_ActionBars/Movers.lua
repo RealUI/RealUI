@@ -96,8 +96,7 @@ local function GetAnchoring(key)
     if key == "stance" then
         local frame = private.GetStanceBar and private.GetStanceBar()
         local db = AB.dbStanceBar.profile
-        local corner = (db.growHorizontal == "LEFT") and "TOPRIGHT" or "TOPLEFT"
-        return frame, corner, db.position
+        return frame, private.GetStanceCorner(db), db.position
     elseif key == "pet" then
         local frame = private.GetPetBar and private.GetPetBar()
         return frame, "TOPLEFT", AB.dbPetBar.profile.position

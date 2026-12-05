@@ -320,6 +320,25 @@ local function AuxBarOptions(displayName, order, getDB, key)
     }
 end
 
+-- B313: the stance bar's dock, a choice the pet bar does not have.
+local STANCE_DOCK_NAMES = {
+    row = "Old position (a row)",
+    left = "Column left of the centre bars",
+    right = "Column right of the centre bars",
+}
+local function StanceBarOptions()
+    local group = AuxBarOptions("Stance Bar", 7, function() return AB.dbStanceBar.profile end, "stance")
+    group.args.dock = {
+        type = "select", name = "Placement", order = 1.5, width = "double",
+        values = STANCE_DOCK_NAMES, sorting = { "row", "left", "right" },
+        desc = "A row left of the centre bars (the old position), or a column of buttons beside them. "
+            .. "Choosing one puts the bar on that spot; you can still drag it in Edit Mode.",
+        get = function() return private.GetStanceDock() end,
+        set = function(_, value) private.SetStanceDock(value) end,
+    }
+    return group
+end
+
 -- Readout only: the lock is the game's own setting (see ActionBars.lua), so
 -- the panel shows its state and where to change it rather than duplicating it.
 local MODIFIER_TEXT = { SHIFT = _G.SHIFT_KEY_TEXT, CTRL = _G.CTRL_KEY_TEXT, ALT = _G.ALT_KEY_TEXT }
@@ -390,7 +409,7 @@ local function BuildOptions()
                     if v then private.QueueSecure(private.ApplyExtraButtons) end
                 end,
             },
-            stance = AuxBarOptions("Stance Bar", 7, function() return AB.dbStanceBar.profile end, "stance"),
+            stance = StanceBarOptions(),
             pet = AuxBarOptions("Pet Bar", 8, function() return AB.dbPetBar.profile end, "pet"),
             -- Task 4.2: the vehicle-exit button gets position + scale only.
             -- Its visibility is Blizzard's (CanExitVehicle), so no visibility

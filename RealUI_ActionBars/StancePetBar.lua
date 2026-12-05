@@ -66,6 +66,46 @@ local function EnsureHolder(name)
     return holder
 end
 
+--[[ B313: the stance bar's dock, "row" (the shipped row), "left" or "right"
+     (a column beside the centre bars, private.STANCE_DOCKS in Defaults.lua).
+     Any other stored value reads as "row". ]]--
+function private.GetStanceDock(db)
+    db = db or AB.dbStanceBar.profile
+    local dock = db.dock
+    if dock == "left" or dock == "right" then return dock end
+    return "row"
+end
+
+--- The corner of the stance bar its saved point anchors (the movers read it
+--- too): a column hangs from its bottom inner corner and grows up; the row
+--- grows from its top corner, as Bar.lua does (LEFT growth: top-right).
+function private.GetStanceCorner(db)
+    db = db or AB.dbStanceBar.profile
+    local dockInfo = private.STANCE_DOCKS[private.GetStanceDock(db)]
+    if dockInfo.corner then return dockInfo.corner end
+    return (db.growHorizontal == "LEFT") and "TOPRIGHT" or "TOPLEFT"
+end
+
+--- B313: put the stance bar on a dock, at that dock's default spot (a drag
+--- afterwards keeps the dock). Active bars profile only; plain data, the
+--- rebuild is queued (out of combat). Returns true, or false for an unknown
+--- dock.
+function private.SetStanceDock(dock)
+    local dockInfo = private.STANCE_DOCKS[dock]
+    if not dockInfo then return false end
+    local db = AB.dbStanceBar.profile
+    db.dock = dock
+    db.position.point, db.position.x, db.position.y = dockInfo.point, dockInfo.x, dockInfo.y
+    if AB:IsEnabled() then
+        private.NoteDeferredInCombat("Stance Bar", "Stance Bar changes when combat ends.")
+        private.QueueSecure(private.BuildStancePetBars)
+    end
+    return true
+end
+
+function AB:GetStanceDock() return private.GetStanceDock() end
+function AB:SetStanceDock(dock) return private.SetStanceDock(dock) end
+
 function private.BuildStanceBar()
     local db = AB.dbStanceBar.profile
     if not db.enabled then
@@ -81,15 +121,15 @@ function private.BuildStanceBar()
     stanceBar._ruiConfig = db
     stanceBar._ruiAlpha = 1
     stanceBar:ClearAllPoints()
-    -- Grow-corner anchoring, consistent with Bar.lua: LEFT growth hangs the
-    -- bar off its top-right corner.
-    local corner = (db.growHorizontal == "LEFT") and "TOPRIGHT" or "TOPLEFT"
-    stanceBar:SetPoint(corner, _G.UIParent, db.position.point,
+    stanceBar:SetPoint(private.GetStanceCorner(db), _G.UIParent, db.position.point,
         db.position.x, db.position.y)
 
+    -- A column (B313) takes the pet bar's vertical path; the row passes no
+    -- vertical flag, as it always has.
+    local column = (private.GetStanceDock(db) ~= "row") and "DOWN" or nil
     local numForms = _G.GetNumShapeshiftForms() or 0
     AdoptButtons(stanceBar, "StanceButton", "Stance", _G.math.max(numForms, 1),
-        db.buttonSize, db.padding, db.growHorizontal)
+        db.buttonSize, db.padding, db.growHorizontal, column)
 
     if numForms > 0 then
         private.ApplyVisibility(stanceBar, db.visibility)

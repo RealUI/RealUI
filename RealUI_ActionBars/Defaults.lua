@@ -84,6 +84,9 @@ private.nsDefaults = {
             -- bars (which are 368px wide with the B28 box model — keep the
             -- same 13px clearance the old 324px-wide bars had).
             position = { point = "BOTTOM", x = -197, y = 49 },
+            -- B313: "row" (the row above, the default), "left" or "right"
+            -- (a column beside the centre bars, STANCE_DOCKS below).
+            dock = "row",
         },
     },
     PetBar = {
@@ -103,6 +106,18 @@ private.nsDefaults = {
             position = { point = "TOPRIGHT", x = -36, y = -59.5 },
         },
     },
+}
+
+--[[ B313: where each stance bar dock puts the bar, and the corner it hangs
+     from. "row" is the shipped row (its corner follows growHorizontal,
+     StancePetBar.lua GetStanceCorner). The columns stand on the row's bottom
+     line (49 less the 30 button), 13 off the 368-wide centre bars as the row
+     is: their inner edges at -197 and +197 from the screen's bottom centre,
+     growing up as forms are added. ]]--
+private.STANCE_DOCKS = {
+    row = { point = "BOTTOM", x = -197, y = 49 },
+    left = { point = "BOTTOM", x = -197, y = 19, corner = "BOTTOMRIGHT" },
+    right = { point = "BOTTOM", x = 197, y = 19, corner = "BOTTOMLEFT" },
 }
 
 private.defaults = {

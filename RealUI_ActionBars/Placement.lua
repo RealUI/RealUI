@@ -257,7 +257,9 @@ local RESET_TARGETS = { [6] = true, stance = true, pet = true }
 
 local function ShippedPosition(key)
     local ns = private.nsDefaults
-    if key == "stance" then return ns.StanceBar.profile.position end
+    -- B313: the spot of the dock the stance bar is on (the row's is the
+    -- shipped point above).
+    if key == "stance" then return private.STANCE_DOCKS[private.GetStanceDock()] end
     if key == "pet" then return ns.PetBar.profile.position end
     return ns.ActionBars.profile.actionbars[6].position
 end
@@ -474,6 +476,31 @@ function private.SetBarEnabledAllLayouts(id, enabled)
     return true, written
 end
 
+--- B313 writer, the setup wizard's: put the stance bar on `dock` at that
+--- dock's spot in the active bars profile (SetStanceDock, which queues the
+--- rebuild) and, as B272 does, in every other existing profile of
+--- CharacterProfiles through the raw store (namespace "StanceBar": `dock`
+--- and the whole `position`). A profile that does not exist yet is skipped:
+--- it will be created as a copy of the active one. Returns true and the
+--- names written (the active first), or false for an unknown dock.
+function private.SetStanceDockAllLayouts(dock)
+    local dockInfo = private.STANCE_DOCKS[dock]
+    if not (dockInfo and private.SetStanceDock(dock)) then return false end
+    local current = AB.db:GetCurrentProfile()
+    local written = { current }
+    local profiles = AB.dbStanceBar.profiles
+    for _, name in _G.ipairs(CharacterProfiles()) do
+        if name ~= current and ProfileExists(name) then
+            profiles[name] = profiles[name] or {}
+            profiles[name].dock = dock
+            profiles[name].position = { point = dockInfo.point, x = dockInfo.x, y = dockInfo.y }
+            written[#written + 1] = name
+        end
+    end
+    return true, written
+end
+
+function AB:SetStanceDockAllLayouts(dock) return private.SetStanceDockAllLayouts(dock) end
 function AB:GetOtherLayoutProfile() return private.GetOtherLayoutProfile() end
 function AB:CopyFreePositionsTo(profileName) return private.CopyFreePositionsTo(profileName) end
 function AB:SetBarEnabledAllLayouts(id, enabled) return private.SetBarEnabledAllLayouts(id, enabled) end
