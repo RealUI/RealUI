@@ -111,10 +111,20 @@ end
 -- on every bag pass.
 local KEYRING = RealUI.isForever and _G.Enum.BagIndex.Keyring or nil
 private.KEYRING = KEYRING
+function private.HasKeyring()
+    return KEYRING and _G.C_ActionBar.ShouldShowKeyring and _G.C_ActionBar.ShouldShowKeyring() and true or false
+end
+-- B354: the bag header's key button shows the keyring. Not saved: every
+-- login starts with it closed, as Blizzard's own keyring does.
+private.showKeyring = false
 function private.GetKeyringBagID()
-    if KEYRING and _G.C_ActionBar.ShouldShowKeyring and _G.C_ActionBar.ShouldShowKeyring() then
+    if private.showKeyring and private.HasKeyring() then
         return KEYRING
     end
+end
+function private.ToggleKeyring()
+    private.showKeyring = not private.showKeyring
+    private.Update()
 end
 
 function private.GetBagTypeForBagID(bagID)

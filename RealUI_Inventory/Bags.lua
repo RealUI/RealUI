@@ -302,6 +302,18 @@ function MainBagMixin:Update()
         local keyring = private.GetKeyringBagID()
         if keyring then
             private.UpdateSlots(keyring)
+        elseif private.KEYRING then
+            -- B354: closed. Its slots have no bag button to hide with, so
+            -- hide the ones an earlier pass showed.
+            local index = private.GetSlotTypeForBag(private.KEYRING).byLocation[private.KEYRING]
+            if index then
+                for _, slot in next, index do
+                    slot:Hide()
+                end
+            end
+        end
+        if self.keyringButton then
+            self.keyringButton:SetShown(private.HasKeyring())
         end
     end
 
@@ -1697,6 +1709,22 @@ local function CreateBag(bagType)
         lock:SetPoint("TOPRIGHT", lockAnchor, "TOPLEFT", -5, 0)
     else
         lock:SetPoint("TOPRIGHT", close:GetBackdropTexture("bg"), "TOPLEFT", -5, 0)
+    end
+
+    -- B354: WoW Forever's keyring, left of the lock. Shown by the bag pass
+    -- (MainBagMixin:Update) only while Blizzard says there is a keyring.
+    if bagType == "main" and private.KEYRING then
+        local keyringButton = CreateFeatureButton(main, nil, "key", private.ToggleKeyring,
+        function(dialog)
+            _G.GameTooltip:SetOwner(dialog, "ANCHOR_BOTTOMRIGHT")
+            _G.GameTooltip_SetTitle(_G.GameTooltip, _G.KEYRING or "Keyring", nil, true)
+            _G.GameTooltip_AddNormalLine(_G.GameTooltip,
+                private.showKeyring and "Click to hide your keys." or "Click to show your keys.")
+            _G.GameTooltip:Show()
+        end)
+        keyringButton:SetPoint("TOPRIGHT", lock, "TOPLEFT", -5, 0)
+        keyringButton:Hide()
+        main.keyringButton = keyringButton
     end
 
     local searchBox = _G.CreateFrame("EditBox", "$parentSearchBox", main, "BagSearchBoxTemplate")
