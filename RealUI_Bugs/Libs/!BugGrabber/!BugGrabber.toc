@@ -1,24 +1,24 @@
-## Interface: 11508, 11509, 16001, 20505, 20506, 30405, 38002, 40402, 50503, 50504, 120100, 120105, 120107
+## Interface: 11508, 11509, 16001, 20505, 20506, 30405, 38002, 40402, 50503, 50504, 120200, 120105, 120107
 ## Title: BugGrabber
-## Version: v12.1.1
+## Version: v12.1.3
 ## Notes: Grabs bugs for the bug sack.
-## Notes-deDE: Grabs bugs for the bug sack.
-## Notes-ruRU: Grabs bugs for the bug sack.
-## Notes-zhCN: Grabs bugs for the bug sack.
-## Notes-zhTW: Grabs bugs for the bug sack.
-## Notes-koKR: Grabs bugs for the bug sack.
-## Notes-frFR: Grabs bugs for the bug sack.
-## Notes-esES: Grabs bugs for the bug sack.
-## Notes-esMX: Grabs bugs for the bug sack.
-## Notes-itIT: Grabs bugs for the bug sack.
-## Notes-ptBR: Grabs bugs for the bug sack.
+## Notes-deDE: Sammelt Fehler für den Fehlersack.
+## Notes-ruRU: Собирает ошибки для мешка с ошибками.
+## Notes-zhCN: 为错误收集袋抓取错误。
+## Notes-zhTW: 為錯誤收集袋捕捉錯誤。
+## Notes-koKR: 버그 자루에 담을 오류를 수집합니다.
+## Notes-frFR: Capture les bugs pour le sac à bugs.
+## Notes-esES: Captura errores para el saco de errores.
+## Notes-esMX: Captura errores para el saco de errores.
+## Notes-itIT: Cattura gli errori per il sacchetto degli errori.
+## Notes-ptBR: Captura erros para o saco de erros.
 ## Category: Development Tools
 ## Category-deDE: Entwicklungstools
 ## Category-esES: Herramientas de Desarrollo
 ## Category-esMX: Herramientas de Desarrollo
 ## Category-frFR: Outils de Développement
 ## Category-itIT: Strumenti di sviluppo
-## Category-koKR: Development Tools
+## Category-koKR: 개발 도구
 ## Category-ptBR: Ferramentas de Desenvolvimento
 ## Category-ruRU: Инструменты разработки
 ## Category-zhCN: 开发工具
