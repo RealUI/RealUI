@@ -352,6 +352,25 @@ function private.DumpVerticalBaseline()
         v.baseline and ("%.2f"):format(v.baseline) or "nil", v.source, v.raise))
 end
 
+-- B313: the lowest enabled centre bar (1 to 3), for a stance column to stand
+-- by. Bottom-group rows count up from the Infobar (row 1 lowest), top-group
+-- rows down from the HuD (the highest row lowest); any bottom bar is below
+-- every top bar. Lifted out of ApplyRealUILayout for the luacheck complexity
+-- limit, as PlaceNagaBar was.
+local function FindLowestCentreBar(rowOf, isTopOf)
+    local lowestID, lowestKey
+    for id = 1, 3 do
+        local db = AB.dbActionBars.profile.actionbars[id]
+        if db and db.enabled then
+            local key = isTopOf[id] and (10 - rowOf[id]) or rowOf[id]
+            if not lowestKey or key < lowestKey then
+                lowestID, lowestKey = id, key
+            end
+        end
+    end
+    return lowestID
+end
+
 function private.ApplyRealUILayout()
     local RealUI = _G.RealUI
     if not (RealUI and RealUI.db and RealUI.db.profile) then return false, "RealUI db not ready" end
@@ -575,21 +594,8 @@ function private.ApplyRealUILayout()
     PlaceNagaBar(barSizes, bottomBase, border)
 
     -- B313: the lowest enabled centre bar, for a stance column to stand by.
-    -- Bottom-group rows count up from the Infobar (row 1 lowest), top-group
-    -- rows down from the HuD (the highest row lowest); any bottom bar is
-    -- below every top bar.
-    local lowestID, lowestKey
-    for id = 1, 3 do
-        local db = AB.dbActionBars.profile.actionbars[id]
-        if db and db.enabled then
-            local key = isTopOf[id] and (10 - rowOf[id]) or rowOf[id]
-            if not lowestKey or key < lowestKey then
-                lowestID, lowestKey = id, key
-            end
-        end
-    end
     if private.SetLowestCentreBar then
-        private.SetLowestCentreBar(lowestID)
+        private.SetLowestCentreBar(FindLowestCentreBar(rowOf, isTopOf))
     end
 
     -- The layout band, from the same values the bars were just placed with.
