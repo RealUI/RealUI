@@ -103,6 +103,62 @@ function private.SetStanceDock(dock)
     return true
 end
 
+--[[ B313: a column on its dock's own spot stands beside the centre bars,
+     wherever the layout (or Free) puts them: its bottom inner corner on the
+     lowest enabled centre bar's bottom outer corner, 13 off its edge, as the
+     row stands 13 off the bars. The layout pass names that bar
+     (Integration.lua, SetLowestCentreBar) and re-places the column after the
+     bars are applied, so it moves only in that queued pass, out of combat.
+     The fixed STANCE_DOCKS point is the fallback (before the first pass, or
+     with no centre bar enabled). A dragged column (its saved point no longer
+     the dock's) stays where it was dropped; Reset position brings it back. ]]--
+local STANCE_BAR_GAP = 13
+local lowestCentreBar
+function private.SetLowestCentreBar(id)
+    lowestCentreBar = id
+end
+
+local function IsOnDockSpot(position, dockInfo)
+    return position.point == dockInfo.point
+        and _G.math.abs((position.x or 0) - dockInfo.x) < 0.01
+        and _G.math.abs((position.y or 0) - dockInfo.y) < 0.01
+end
+
+--- The bar a column hangs from, the bar's corner and the x offset; nil for
+--- the row, a dragged column, or no centre bar to stand by.
+local function GetColumnAnchor(db)
+    local dock = private.GetStanceDock(db)
+    if dock == "row" then return nil end
+    if not IsOnDockSpot(db.position, private.STANCE_DOCKS[dock]) then return nil end
+    local bar = lowestCentreBar and AB.bars[lowestCentreBar]
+    if not bar then return nil end
+    if dock == "left" then
+        return bar, "BOTTOMLEFT", -STANCE_BAR_GAP
+    end
+    return bar, "BOTTOMRIGHT", STANCE_BAR_GAP
+end
+
+local function PlaceStanceBar(db)
+    stanceBar:ClearAllPoints()
+    local corner = private.GetStanceCorner(db)
+    local bar, barCorner, x = GetColumnAnchor(db)
+    if bar then
+        stanceBar:SetPoint(corner, bar, barCorner, x, 0)
+    else
+        stanceBar:SetPoint(corner, _G.UIParent, db.position.point,
+            db.position.x, db.position.y)
+    end
+end
+
+--- Re-place the stance bar without rebuilding it: the layout pass calls this
+--- after the bars are applied. Out of combat only.
+function private.PlaceStanceBar()
+    if not stanceBar or _G.InCombatLockdown() then return end
+    local db = AB.dbStanceBar.profile
+    if not db.enabled then return end
+    PlaceStanceBar(db)
+end
+
 function AB:GetStanceDock() return private.GetStanceDock() end
 function AB:SetStanceDock(dock) return private.SetStanceDock(dock) end
 
@@ -120,9 +176,7 @@ function private.BuildStanceBar()
     stanceBar = stanceBar or EnsureHolder("RealUI_AB_Stance")
     stanceBar._ruiConfig = db
     stanceBar._ruiAlpha = 1
-    stanceBar:ClearAllPoints()
-    stanceBar:SetPoint(private.GetStanceCorner(db), _G.UIParent, db.position.point,
-        db.position.x, db.position.y)
+    PlaceStanceBar(db)
 
     -- A column (B313) takes the pet bar's vertical path; the row passes no
     -- vertical flag, as it always has.

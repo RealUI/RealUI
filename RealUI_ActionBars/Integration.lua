@@ -574,6 +574,24 @@ function private.ApplyRealUILayout()
 
     PlaceNagaBar(barSizes, bottomBase, border)
 
+    -- B313: the lowest enabled centre bar, for a stance column to stand by.
+    -- Bottom-group rows count up from the Infobar (row 1 lowest), top-group
+    -- rows down from the HuD (the highest row lowest); any bottom bar is
+    -- below every top bar.
+    local lowestID, lowestKey
+    for id = 1, 3 do
+        local db = AB.dbActionBars.profile.actionbars[id]
+        if db and db.enabled then
+            local key = isTopOf[id] and (10 - rowOf[id]) or rowOf[id]
+            if not lowestKey or key < lowestKey then
+                lowestID, lowestKey = id, key
+            end
+        end
+    end
+    if private.SetLowestCentreBar then
+        private.SetLowestCentreBar(lowestID)
+    end
+
     -- The layout band, from the same values the bars were just placed with.
     -- Before ApplyAllBars so the band and the bars move in one pass; the
     -- engine's writes to the bar records above are untouched by it.
@@ -581,6 +599,11 @@ function private.ApplyRealUILayout()
         sidePositions, reverseOrder, border)
 
     private.ApplyAllBars()
+
+    -- B313: a stance column stands by the bars just applied
+    if private.PlaceStanceBar then
+        private.PlaceStanceBar()
+    end
 
     -- After the bars are applied, still inside this (queued) call.
     AnnounceLayoutBand(bandInfo)
