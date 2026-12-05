@@ -1,3 +1,107 @@
+## [4.3.0] - unreleased ##
+<!-- Rewritten 2026-12-05 from RealUI commits 4.2.9..aa7153fd (the 4.2.9 compatibility changes left out) and the Aurora 12.1.7.1 changelog (Mainline and Forever items). The Edit Mode import still to land goes under Changed; the date is set at release. -->
+### Summary ###
+A layout and aura release, built from kubalibre's layout blueprint. **Raid and party frames sit between your action bars** and follow them: the block grows to both sides as the raid grows, moves when the bars move and keeps clear of a stance bar. "Left side" is the other choice. **Boss and arena frames stand next to your target**, party frames default to a row, and the space between the top and bottom bars is the same on both layouts, as is the spot of each Blizzard frame in the two Edit Mode layouts.
+
+**Your buffs and debuffs, and the aura rows of every unit frame, are drawn by RealUI_Auras** and set on the new Auras page: above the player frame or at Blizzard's spot at the top right, a row of six for private auras, a hide list and a row arrangement per row, and the option to leave out buffs the Cooldown Manager already shows. **Action bars can be placed freely** by dragging them in Edit Mode, and **the stance bar can stand as a column** beside the centre bars.
+
+An existing account gets the new layout through `/realui newdefaults`, which opens once per account with the six 4.3.0 items; nothing moves until you tick it. The setup wizard asks only the per-character questions on a later character.
+
+Aurora goes from 12.1.7.0 to 12.1.7.1: its buttons no longer carry Aurora's state on Blizzard's frames, and the quest, loot, group finder, raid and other buttons that a protected update enables or disables are drawn without touching them. The trade window is skinned in full again and the damage meter is skinned.
+
+### Modified AddOns ###
+
+  * RealUI
+  * RealUI_ActionBars
+  * RealUI_Auras
+  * RealUI_Bugs
+  * RealUI_Config
+  * RealUI_Dev
+  * RealUI_Inventory
+  * RealUI_Skins
+  * RealUI_Tracker
+  * Aurora
+
+### Added ###
+
+  * add: **raid and party frames with the action bars.** Party / Raid tab > **Raid and party position**: "With the action bars" (the default for a new account) centres the block between the bottom bars, on the bars' band, and keeps it there when you change the bar arrangement; "Left side" puts it at the left edge below the player frame. **Reset position** clears a drag. A note on the tab says when the space between the bars is smaller than the raid block
+  * add: **boss and arena frames next to the target.** Unit Frames > Groups > Boss > **Boss and arena position**: "Next to target" (the default for a new account) or "Screen edge", with **Reset position**. Next to the target the column moves with the target frame, a drag saves an offset from it, and its debuff rows wrap inside the room beside it
+  * add: **the Auras page** on the HuD config bar, with tabs for Player, Target, Focus, Target of target, Boss, Arena and the Cooldown Manager. **Your buffs and debuffs**: "Above the player frame" or "Blizzard's frames at the top right"; the rows are kept per layout
+  * add: Auras: a row of six for private auras below the player frame, a hide list on every row (spell IDs or spellbook names), **Row arrangement** on the Player and Target tabs (stacked, buffs first, side by side), and **Reset this row**
+  * add: Auras: **Leave out buffs the Cooldown Manager shows** on the Player tab, on by default. A buff a Cooldown Manager viewer set to Always visible already shows is left out of your buff row, and the row splits into your own buffs and others'
+  * add: **Bar Placement: Free.** Other > Action Bars > Position > **Bar Placement** "Free" lets you place bars 1 to 5 one by one; "HuD Layout" stacks them as before. **Copy to** the other layout, **Reset**, and per-bar X and Y options
+  * add: **bar movers in Edit Mode.** While Edit Mode is open (or after `/rab move`), each bar you can move shows a mover; a drop saves at once, and a drag is committed or cancelled when combat starts or the bars profile changes. Bar 6, the stance bar and the pet bar can be dragged in both placements and have **Reset position**; `/rab resetpos [1-5|6|stance|pet]`
+  * add: **stance bar placement**: the old row, or a column left or right of the centre action bars, beside the lowest centre bar
+  * add: the HuD config bar gets an **Action Bars** tab, built from RealUI_ActionBars' own options
+  * add: the setup wizard: the Action Bar Layout step asks where the raid and party frames go and shows the Bar Placement in use; new **Party Frames** (party row and stance bar) and **Buffs and Debuffs** steps
+  * add: the 4.3.0 items in `/realui newdefaults`, offered once per account: buffs and debuffs above the player frame, raid and party frames that follow the action bars, boss and arena frames next to your target, the same space between the bars on both layouts, party frames in a row, and Edit Mode layouts with one spot per frame on both layouts
+  * add: HuD test mode shows a raid preview of 1 to 8 groups, the boss and arena column with cast bars, and labelled boxes for the aura rows
+  * add: an **AddOns** Infobar block that lists the addon compartment
+  * add: WoW Forever: the Infobar clock shows day or night as its icon
+  * add: WoW Forever: the inventory shows the keyring as a Keyring section in the main bag
+  * add: Addon Control gets a **Grid2 Reset** that writes RealUI's Grid2 profiles again
+  * add: Aurora — the damage meter is skinned: flat header, background and bars, and a session window opened later is skinned too, without writing on the frame itself
+  * add: Aurora — zone ability buttons, such as Dungeon Assistance in a follower dungeon, are skinned, also when the ability is already up at login
+  * add: Aurora — WoW Forever: the equipment manager (set list, rows, New Set, icon picker, Equip and Save) and the Talents tab's search options dropdown are skinned
+  * add: Aurora — a button API for skins built on Aurora (`Skin.SetButtonColor`, `Skin.GetButtonColor`, `Skin.SetButtonTextures`, `Skin.GetButtonTextures`, `Skin.GetItemButtonBorder`), the taint-safe button skin `Skin.TaintSafeFrameTypeButton`, and `Aurora.GetSkinFailures()`
+
+### Fixed ###
+
+  * fix: WoW Forever: the inventory's equipment-set filter no longer calls an API that crashed the client
+  * fix: WoW Forever: the Progress Watch builds the PvP rank title itself, since `GetPVPRankText` is not available
+  * fix: after a profile change the loot roll frame no longer lists every group loot roll twice
+  * fix: raid frames of 26 and up stand right of the stance bar instead of over it, and the linked raid block decides its side again when the stance bar is resized
+  * fix: the extra action button stands clear of a left stance column
+  * fix: the RealUI game menu button does nothing in combat instead of a failed interface action
+  * fix: modded frames go back to scale 1 when no scale correction applies, and the mod scale slider applies at once
+  * fix: arena trinket icons follow the frame height on a layout switch
+  * fix: a bag slot whose item has no ID yet is left out and the bags refresh again shortly, instead of an item load error
+  * fix: a submenu near the right edge of the screen opens to the left of its parent instead of over it
+  * fix: RealUI's Grid2 profiles are written when missing, from the wizard and on each profile change, never over existing ones
+  * fix: the Infobar guild and friends tooltips rebuild after a failed hover and fall back on an unknown class, status or level
+  * fix: the Infobar progress bars draw one thin line above the bar instead of two overlapping ones
+  * fix: the AddOns block calls compartment handlers with Blizzard's arguments and keeps an addon's error to itself
+  * fix: the module switched-off notice says where each module is switched back on
+  * fix: RealUI_Bugs no longer registers `LUA_WARNING`, which 12.2 removes
+  * fix: the setup wizard and character setup skip CVars the client does not have; the wizard sets `nameplateShowAll` on a first-time account only
+  * fix: the HuD config bar sorts its tabs by order, so a new or missing tab no longer breaks it
+  * fix: the "Anchor Extra/Zone ability to bar 1" and "Enable Razer Naga Action Bar" labels are no longer cut off
+  * fix: the boss **Gap** slider holds its default of 15 and moves the column when it changes; the slider now goes to 30. A value stored before is kept
+  * fix: the "Horizontal party layout" toggle sets both layouts
+  * fix: the chat frame lands where the Edit Mode template puts it after the wizard's reload, with the Infobar module off too. On screens where the Infobar's height is a whole number, such as 1080p, chat sits one unit lower than before. With the Infobar module off on a HiDPI preset, applying "Edit Mode layouts" in the 4.3.0 round moves chat down about 36 units, to where it stands with the Infobar on
+  * fix: the new-defaults window waits for the end of combat before it opens, and its rows grow with a wrapped label
+  * fix: an action bar export from before 4.3.0 imports as HuD Layout
+  * fix: Aurora — buttons keep their skin state in Aurora's own table instead of on Blizzard's buttons, and buttons that a protected update enables or disables are drawn on a frame of Aurora's own without writing onto them: the quest frame and quest popup, the loot window's close button, guild member remove and invite, the raid window's group buttons, slots and group frames, quick keybind mode, the game menu, Report, the ready check, the role poll, the override bar, talents and spell book buttons, the professions book's close button, the friends list invite button, Convert to Raid, the cooldown settings undo button, Recruit-a-Friend claim and link, and the group finder, dungeon finder, raid finder and arena skirmish buttons. RealUI_Skins uses the new button API
+  * fix: Aurora — **the trade window is skinned in full again.** 12.1.5.5 moved your gold input, which Blizzard forbids addons to touch, and the error stopped the skin halfway; both gold fields stay where Blizzard puts them and the item slots follow below them
+  * fix: Aurora — speech bubbles lose Blizzard's rounded border around Aurora's black fill, and an NPC's speech bubble no longer errors when its name is coloured
+  * fix: Aurora — toast bands use the windows' frame alpha, and the New Recipe Learned and specialization toasts have square icons
+  * fix: Aurora — expand/collapse buttons no longer error on a texture file ID the skin does not know
+  * fix: Aurora — when the raid window is skinned late during combat, its groups are placed once combat ends instead of the move being blocked
+  * fix: Aurora — the quest map no longer skins the quest frame's Continue button a second time
+  * fix: Aurora — the Recruit-a-Friend rewards pane keeps its dark background
+  * fix: Aurora — WoW Forever: the character frame's slot popout arrows are slim arrows on the slot side instead of large orange blocks, and the right column and bottom row no longer collapse
+
+### Changed ###
+
+  * chg: **the aura rows leave the HuD unit frames.** RealUI_Auras' six aura groups, `/realui resetauras`, the 20 aura options of the HuD unit frame pages and the Buffs positioner are gone; your HuD aura settings for the RealUI and RealUI-Healing profiles are carried to the Auras page once
+  * chg: with "Above the player frame", Blizzard's buff and debuff frames are faded out (not removed); a change made in combat applies when combat ends
+  * chg: boss and arena frames default to 140 x 28; their debuff rows stand on the outer side with 4 icons, and their buff rows are off by default
+  * chg: party frames default to a row; an existing account's profiles keep the column at the first 4.3.0 login
+  * chg: the space between the top and bottom bars is the same on both layouts (Vertical default -138); an existing account keeps its 4.2.x bar height once, where a profile stored none
+  * chg: Edit Mode layouts: Blizzard's party and raid frames, the extra abilities, the talking head and the external defensives take one spot on both layouts; chat uses the same offset on both; the objective tracker moves 8 left; the 4K Desk preset no longer shifts chat and the tracker
+  * chg: the setup wizard shows only the per-character steps on a later character, labels the choices that apply to the whole account and writes only what you changed; Display Setup starts on the stored preset
+  * chg: stance bar buttons default to 27, the main bars' size
+  * chg: `/naga` and the wizard's Naga choice switch bar 6 on every layout and spec profile
+  * chg: a bar option changed in combat says once that it applies when combat ends
+  * chg: aura icons: the stack count moves to the top right, icons under 24 use the tiny number font, and the stack count, timer and totem timers get a stronger outline, thick on icons of 24 and over
+  * chg: Masque is no longer an optional dependency of RealUI_Auras
+  * chg: BugGrabber 12.1.1 to 12.1.3
+  * chg: supported versions are 12.1.7 and WoW Forever 1.60.1
+  * chg: Aurora — Blizzard's art is kept, on purpose, where the game redraws it on every update: the chat windows' scroll bar and jump-to-bottom button, the loot window's scroll bar, the group finder's search results scroll bar, the Recruit-a-Friend list's scroll bar, and the tab strips of the talents and spell book window
+  * chg: Aurora — the marks Aurora kept on Blizzard's frames for its own bookkeeping (icon backgrounds, hook-once flags, tab and portrait marks, the chat edit box header hook) are kept in Aurora's own tables
+  * chg: Aurora is bundled from its 12.1.7.1 release
+
+
 ## [4.2.9] - 2026-12-02 ##
 ### Summary ###
 A compatibility release for WoW 12.1.7. **The queue eye stays on the minimap**: 12.1.7 made it an Edit Mode system anchored to the micro menu RealUI hides, so RealUI's Edit Mode layout now places it at the minimap's inner corner, where it can be moved in Edit Mode. Existing layouts get it through `/realui newdefaults`. The minimap's zone text plate stays hidden after loading screens, and bank tabs 7 to 9 are recognised.
