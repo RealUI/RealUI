@@ -617,7 +617,14 @@ end
 
      Out of combat only, like every move of the chain: the roster, form and
      band changes below queue through QueueSecure, so a raid that passes 25
-     in a fight moves once combat ends. No secure snippet. ]]
+     in a fight moves once combat ends. No secure snippet.
+
+     B313: the stance bar can also stand as a column left or right of the
+     centre bars (RealUI_ActionBars `dock`), taller than the row, so a column
+     reaches the block at every Center. The side is read from the frames too:
+     a stance bar whose middle is left of the block's centre keeps the rule
+     above; one right of it puts the block's right edge STANCE_GAP left of
+     the stance bar, the block growing to the left. ]]
 local STANCE_GAP = 4
 local MIN_SHIFT_COLUMNS = 6
 local ROWS_PER_COLUMN = 5 -- unitsPerColumn of the raid header
@@ -634,10 +641,12 @@ local function UIRect(frame)
     return l * ratio, b * ratio, w * ratio, h * ratio
 end
 
---- The left edge, in UIParent units, a linked raid block of `columns` columns
---- hung from `holder` takes to stay clear of the stance bar; nil when the
---- centred block is clear of it (or there is no stance bar in the way).
-local function GetStanceClearLeft(holder, columns)
+--- Where a linked raid block of `columns` columns hung from `holder` stands to
+--- stay clear of the stance bar, in UIParent units: its left edge, its right
+--- edge and the stance bar's side ("left" or "right" of the block's centre).
+--- nil when the centred block is clear of it (or there is no stance bar in
+--- the way).
+local function GetStanceClear(holder, columns)
     if not columns or columns < MIN_SHIFT_COLUMNS then return nil end
     local stance = _G.RealUI_AB_Stance
     if not (stance and stance:IsShown()) then return nil end
@@ -654,15 +663,20 @@ local function GetStanceClearLeft(holder, columns)
     local left, bottom = centre - bw / 2, hb
     local meets = left < sl + sw and sl < left + bw and bottom < sb + sh and sb < bottom + bh
     if not meets then return nil end
-    return sl + sw + STANCE_GAP
+    if sl + sw / 2 <= centre then
+        return sl + sw + STANCE_GAP, sl + sw + STANCE_GAP + bw, "left"
+    end
+    return sl - STANCE_GAP - bw, sl - STANCE_GAP, "right"
 end
 
 --- B323, for RealUI_Dev's layout dump and the in-game check: the left edge
 --- (UIParent units) of a linked raid block of `columns` columns on the raid
---- anchor as it stands now, or nil when it is centred.
+--- anchor as it stands now, or nil when it is centred. B313: on either side
+--- of the stance bar; the side is the second value.
 function UnitFrames:GetRaidBlockClearLeft(columns)
     if not anchorHolder then return nil end
-    return GetStanceClearLeft(anchorHolder, columns)
+    local left, _, side = GetStanceClear(anchorHolder, columns)
+    return left, side
 end
 
 -- The header anchor rule (design.md, decision 7; LB-D2 b). `columns`: how
@@ -671,12 +685,16 @@ end
 local function AnchorHeader(header, holder, linked, columns)
     header:ClearAllPoints()
     if linked then
-        local clearLeft = GetStanceClearLeft(holder, columns)
+        local clearLeft, clearRight, side = GetStanceClear(holder, columns)
         if clearLeft then
             local hl, _, hw = UIRect(holder)
             local centre = hl + hw / 2
             local ratio = _G.UIParent:GetEffectiveScale() / header:GetEffectiveScale()
-            header:SetPoint("BOTTOMLEFT", holder, "BOTTOM", (clearLeft - centre) * ratio, 0)
+            if side == "left" then
+                header:SetPoint("BOTTOMLEFT", holder, "BOTTOM", (clearLeft - centre) * ratio, 0)
+            else
+                header:SetPoint("BOTTOMRIGHT", holder, "BOTTOM", (clearRight - centre) * ratio, 0)
+            end
         else
             header:SetPoint("BOTTOM", holder, "BOTTOM", 0, 0)
         end
@@ -738,7 +756,7 @@ local function UpdateRaidBlockSide()
             local header = UnitFrames.raidHeader
             if not (header and anchorHolder) then return end
             local linked = IsLinked("raid")
-            local clearLeft = linked and GetStanceClearLeft(anchorHolder, GetRaidColumns())
+            local clearLeft = linked and GetStanceClear(anchorHolder, GetRaidColumns())
             local point = header:GetPoint(1)
             if linked and not clearLeft and point == "BOTTOM" then return end
             if not linked and point == "TOPLEFT" then return end
@@ -755,6 +773,10 @@ UnitFrames.UpdateRaidBlockSide = UpdateRaidBlockSide
 -- its point, none of which sends a message. RealUI_ActionBars builds the frame
 -- after this file loads, so the hooks go on the first time it exists. Post
 -- hooks on RealUI's own frame; they only queue the decision above.
+-- B313: SetSize too. The stance build sets the point before it lays the
+-- buttons out and sizes the bar, so the SetPoint pass reads the old size; the
+-- SetSize pass after it reads the new one (a column's height follows the
+-- form count, as a row's width does).
 local stanceHooked = false
 function HookStanceBar()
     if stanceHooked then return end
@@ -764,6 +786,7 @@ function HookStanceBar()
     stance:HookScript("OnShow", UpdateRaidBlockSide)
     stance:HookScript("OnHide", UpdateRaidBlockSide)
     _G.hooksecurefunc(stance, "SetPoint", UpdateRaidBlockSide)
+    _G.hooksecurefunc(stance, "SetSize", UpdateRaidBlockSide)
 end
 
 local sideWatcher = _G.CreateFrame("Frame")
