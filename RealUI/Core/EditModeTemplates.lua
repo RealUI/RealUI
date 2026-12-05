@@ -266,10 +266,14 @@ Templates.base = {
         }),
 
     -- =====================================================================
-    -- System 2: Minimap — top-right corner
+    -- System 2: Minimap — top-left corner (B351, 2026-12-05: the owner's
+    -- spot, on both layouts). It places Blizzard's minimap cluster only:
+    -- RealUI's own map is anchored by MinimapAdv (TOPLEFT 7,-7, B280) and
+    -- does not read this. No display preset moves it (a corner needs no
+    -- per-resolution delta; the old 2_nil deltas were for the top-right).
     -- =====================================================================
     Entry(SYSTEM_MINIMAP, nil,
-        Anchor("TOPRIGHT", "UIParent", "TOPRIGHT", -15, -15),
+        Anchor("TOPLEFT", "UIParent", "TOPLEFT", 0, 0),
         {
             { setting = 0, value = 0 },
             { setting = 1, value = 0 },
@@ -584,17 +588,17 @@ Templates.base = {
     -- Index 1 = Essential Cooldowns, Index 2 = Utility Cooldowns
     -- Index 3 = Tracked Buffs (icons), Index 4 = Tracked Buff Bars
     --
-    -- LB-D18 (2026-11-22; layout-blueprint 7.11): one spot per row on both
-    -- layouts, computed against the LB-D19 bar gap (the top bar 32.41 higher
-    -- on DPS/Tank): the three icon rows centred at x 0, from DPS/Tank's saved
-    -- rows + 32.41; the buff bars with their left edge 4 clear of a centred
-    -- 40-player raid block, at Healing's height (clear of the player
-    -- tooltip). Healing overrides keep only their counts and sizes. Setting 1
-    -- is IconLimit, setting 3 IconSize. Computed from measuring session A;
-    -- session B (M13) confirms them (layout-blueprint 8.4 bakes a difference).
+    -- B351 (2026-12-05): the three icon rows (1-3) stand centred at x 0 in
+    -- one stack, with no y of their own here: Templates.StackCooldownRows
+    -- (below) computes each row's y from its IconSize, per layout, at
+    -- BuildLayout time. The 0 offsets on rows 1-3 are placeholders.
+    -- The buff bars (4) keep their LB-D18 spot: left edge 4 clear of a
+    -- centred 40-player raid block, at Healing's height (clear of the
+    -- player tooltip). Healing overrides keep only their counts and sizes.
+    -- Setting 1 is IconLimit, setting 3 IconSize.
     -- =====================================================================
     Entry(SYSTEM_COOLDOWN_VIEWER, 1, -- Essential Cooldowns
-        Anchor("CENTER", "UIParent", "CENTER", 0, -147.6),
+        Anchor("CENTER", "UIParent", "CENTER", 0, 0),
         {
             { setting = 0, value = 0 },
             { setting = 1, value = 12 },
@@ -610,7 +614,7 @@ Templates.base = {
             { setting = 10, value = 1 },
         }),
     Entry(SYSTEM_COOLDOWN_VIEWER, 2, -- Utility Cooldowns
-        Anchor("CENTER", "UIParent", "CENTER", 0, -185.6),
+        Anchor("CENTER", "UIParent", "CENTER", 0, 0),
         {
             { setting = 0, value = 0 },
             { setting = 1, value = 14 },
@@ -624,7 +628,7 @@ Templates.base = {
             { setting = 10, value = 1 },
         }),
     Entry(SYSTEM_COOLDOWN_VIEWER, 3, -- Tracked Buffs (BuffIcon)
-        Anchor("CENTER", "UIParent", "CENTER", 0, -218.1),
+        Anchor("CENTER", "UIParent", "CENTER", 0, 0),
         {
             { setting = 0, value = 0 },
             { setting = 1, value = 1 },
@@ -800,10 +804,11 @@ Templates.overrides.healing = {
             { setting = 8, value = 0 },
             { setting = 9, value = 100 },
         }),
-    -- Cooldown Viewer (idx=1), Essential: the base's centred spot (LB-D18),
-    -- 20-icon limit kept on Healing.
+    -- Cooldown Viewer (idx=1), Essential: the base's centred stack (B351, y
+    -- computed by StackCooldownRows; 0 is a placeholder), 20-icon limit kept
+    -- on Healing.
     ["20_1"] = Entry(SYSTEM_COOLDOWN_VIEWER, 1,
-        Anchor("CENTER", "UIParent", "CENTER", 0, -147.6),
+        Anchor("CENTER", "UIParent", "CENTER", 0, 0),
         {
             { setting = 0, value = 0 },    -- Orientation = Horizontal
             { setting = 1, value = 20 },   -- IconLimit
@@ -816,10 +821,12 @@ Templates.overrides.healing = {
             { setting = 9, value = 1 },    -- ShowTimer
             { setting = 10, value = 1 },   -- ShowTooltips
         }),
-    -- Cooldown Viewer (idx=2), Utility: the base's centred spot (LB-D18),
-    -- Healing keeps its 20-icon limit and IconSize 4 (base 14 and 5).
+    -- Cooldown Viewer (idx=2), Utility: the base's centred stack (B351, y
+    -- computed; IconSize 4 makes this row 27 high, so Essential above it
+    -- stands 3 lower than on the base), Healing keeps its 20-icon limit and
+    -- IconSize 4 (base 14 and 5).
     ["20_2"] = Entry(SYSTEM_COOLDOWN_VIEWER, 2,
-        Anchor("CENTER", "UIParent", "CENTER", 0, -185.6),
+        Anchor("CENTER", "UIParent", "CENTER", 0, 0),
         {
             { setting = 0, value = 0 },    -- Orientation = Horizontal
             { setting = 1, value = 20 },   -- IconLimit
@@ -833,8 +840,7 @@ Templates.overrides.healing = {
             { setting = 10, value = 1 },   -- ShowTooltips
         }),
     -- Cooldown Viewer (idx=3), Tracked Buffs: no override; the base's centred
-    -- spot and settings on both layouts (LB-D18; its settings equalled the
-    -- base's).
+    -- spot (the stack's bottom row) and settings on both layouts.
     -- Cooldown Viewer (idx=4), Tracked Buff Bars: the base's spot (LB-D18),
     -- smaller icons kept on Healing (IconSize 3, base 5).
     ["20_4"] = Entry(SYSTEM_COOLDOWN_VIEWER, 4,
@@ -867,8 +873,6 @@ Templates.displayAdjustments = {
 
     -- Laptop: tighter spacing, elements pulled inward
     laptop = {
-        -- Minimap slightly smaller offset
-        ["2_nil"]  = { offsetX = 5, offsetY = 5 },
         -- Objective tracker: vertical tightening only. offsetX was +5, which
         -- pulled it back to -31 against a side-bar column that ends at -30 —
         -- a 1px gap, and the overlap again on any enlarged button size. The
@@ -895,8 +899,6 @@ Templates.displayAdjustments = {
 
     -- 4K Desk: scaled positions for high pixel density
     ["4k_desk"] = {
-        -- Minimap offset scaled
-        ["2_nil"]  = { offsetX = -5, offsetY = -5 },
         -- No objective tracker (12_nil, was -15,-10) or chat (8_nil, was
         -- +5,+5) delta: both sit where LB-D18 puts them on this preset, the
         -- owner's daily one (LB-D21, 2026-11-23; layout-blueprint 7.12).
@@ -911,7 +913,6 @@ Templates.displayAdjustments = {
 
     -- 4K Theater: similar to 4K desk with additional scaling
     ["4k_theater"] = {
-        ["2_nil"]  = { offsetX = -5, offsetY = -5 },
         ["12_nil"] = { offsetX = -15, offsetY = -10 },
         ["8_nil"]  = { offsetX = 5, offsetY = 5 },
         ["6_1"]    = { offsetX = -15, offsetY = -5 },
@@ -926,8 +927,6 @@ Templates.displayAdjustments = {
         ["8_nil"]  = { offsetX = 20, offsetY = 0 },
         -- Objective tracker: pushed further right for aspect ratio
         ["12_nil"] = { offsetX = -30, offsetY = 0 },
-        -- Minimap: adjusted for wider aspect ratio
-        ["2_nil"]  = { offsetX = -20, offsetY = 0 },
         -- Buffs: adjusted for wider aspect ratio
         ["6_1"]    = { offsetX = -30, offsetY = 0 },
         ["6_2"]    = { offsetX = -30, offsetY = 0 },
@@ -1061,6 +1060,74 @@ function Templates.MergeOverrides(layout, overrides)
 end
 
 ---------------------------------------------------------------------------
+-- Utility: StackCooldownRows (B351, 2026-12-05)
+--
+-- The Cooldown Manager's three icon rows stand in one centred stack, built
+-- upward from a fixed bottom (the Tracked Buffs row's bottom edge, the
+-- owner's spot) with one gap between rows, each row as high as its icons.
+-- Not from the top action bar: at Center 4 the linked raid and party block
+-- sits on the top bar (owner).
+--
+-- A row's height is Blizzard's icon height for that row times its IconSize
+-- scale: CooldownViewer.xml sizes the item templates 50 (Essential), 30
+-- (Utility) and 40 (BuffIcon), and the IconSize setting stores a slider step
+-- (50% plus 10% per step; EditModeSettingDisplayInfo.lua ConvertValueDefault).
+-- EditModeSystemTemplates.lua only stores that percentage as the viewer's
+-- `iconScale` (value / 100); CooldownViewer.lua applies it with SetScale on
+-- each icon, and the viewer frame itself stays at scale 1, so the row is as
+-- high as its scaled icons. Read per
+-- layout from the entry's own setting, so Healing's smaller Utility row
+-- (IconSize 4, 27 high) lowers Essential with it and a later IconSize change
+-- keeps the gaps. Assumes one row of icons per viewer (a row that wraps
+-- grows both ways from its centre).
+--
+-- @param layout table  Array of system entries (modified in place)
+---------------------------------------------------------------------------
+local CDM_STACK_BOTTOM = -250.87  -- BuffIcon's bottom edge, from the screen centre
+local CDM_ROW_GAP = 3.5
+local CDM_SETTING_ICON_SIZE = 3   -- Enum.EditModeCooldownViewerSetting.IconSize
+local CDM_ICON_SIZE_DEFAULT = 5   -- the 100% step, Blizzard's default
+local CDM_ROW_HEIGHT = { [1] = 50, [2] = 30, [3] = 40 }  -- by systemIndex
+local CDM_STACK_ORDER = { 3, 2, 1 }  -- bottom to top: BuffIcon, Utility, Essential
+
+local function CooldownRowHeight(entry)
+    local step = CDM_ICON_SIZE_DEFAULT
+    for _, setting in ipairs(entry.settings or {}) do
+        if setting.setting == CDM_SETTING_ICON_SIZE then
+            step = setting.value
+            break
+        end
+    end
+    return CDM_ROW_HEIGHT[entry.systemIndex] * (0.5 + 0.1 * step)
+end
+
+function Templates.StackCooldownRows(layout)
+    local rows = {}
+    for _, entry in ipairs(layout) do
+        if entry.system == SYSTEM_COOLDOWN_VIEWER and CDM_ROW_HEIGHT[entry.systemIndex] then
+            rows[entry.systemIndex] = entry
+        end
+    end
+
+    local bottom = CDM_STACK_BOTTOM
+    for _, systemIndex in ipairs(CDM_STACK_ORDER) do
+        local entry = rows[systemIndex]
+        if entry and entry.anchorInfo then
+            local height = CooldownRowHeight(entry)
+            entry.anchorInfo.offsetX = 0
+            entry.anchorInfo.offsetY = bottom + height / 2
+            bottom = bottom + height + CDM_ROW_GAP
+        end
+    end
+
+    return layout
+end
+
+-- The base carries the computed spots too, so what reads Templates.base
+-- directly (RealUI_Dev's EditModeDump) compares against real numbers.
+Templates.StackCooldownRows(Templates.base)
+
+---------------------------------------------------------------------------
 -- Utility: ApplyComputedAnchors (B126)
 --
 -- Some anchors cannot be constants in `Templates.base` because they depend on
@@ -1081,6 +1148,11 @@ end
 -- @param role string  "dpstank" or "healing"
 ---------------------------------------------------------------------------
 function Templates.ApplyComputedAnchors(layout, role)
+    -- B351: the Cooldown Manager stack, from this layout's own IconSizes
+    -- (after the role overrides are merged). Pure data, so it never waits
+    -- on the chat helper below.
+    Templates.StackCooldownRows(layout)
+
     if not RealUI.GetChatYOffset then return layout end
 
     local chatY = RealUI.GetChatYOffset(role == "healing" and 2 or 1)
