@@ -564,6 +564,15 @@ function UnitFrames:ResizeFrames()
                 local width = round(unitDB.size.x * sizeMod)
                 local height = round(unitDB.size.y * sizeMod)
                 SizeColumnFrame(self, frame, width - 2, height - 2, i == 1)
+                -- B320: the trinket icon is as high as the frame
+                -- (Groups/Arena.lua CreateTrinket), sized at the spawn only;
+                -- it follows the frame here, in the same queue.
+                local trinket = frame.Trinket
+                if trinket then
+                    local size = height - 2
+                    local function SizeTrinket() trinket:SetSize(size, size) end
+                    if self.QueueSecure then self.QueueSecure(SizeTrinket) else SizeTrinket() end
+                end
             end
         end
     end
