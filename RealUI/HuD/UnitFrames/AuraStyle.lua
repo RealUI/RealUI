@@ -26,6 +26,25 @@ local RealUI = private.RealUI
 -- AS-D19 a: icons with an edge below this use the tiny number font.
 local SMALL_ICON_SIZE = 24
 
+-- B308: the outline on the count and the time of the aura rows (every caller
+-- but the raid cells' mini icons, opts.small). The font object still gives
+-- the face and the size; only its flags change: a thick outline on icons of
+-- 24 and over, a plain outline on the 10px tiny font, where a thick one fills
+-- the digits in. Text style only, no anchor or size changes.
+-- The face and size are read from the named font object, never from the
+-- string: these strings sit on AuraContainer buttons, whose region getters can
+-- return secret values in 12.1 (see Base.CropIcon), and the initializer that
+-- calls this also runs in combat when the engine adds buttons.
+local function OutlineNumbers(fontString, fontObjectName, tiny)
+    local fontObject = _G[fontObjectName]
+    if not fontObject then return end
+    local font, fontSize = fontObject:GetFont()
+    if font and fontSize then
+        fontString:SetFont(font, fontSize, tiny and "OUTLINE" or "THICKOUTLINE")
+    end
+end
+RealUI.AuraNumberOutline = OutlineNumbers
+
 -- B19/B45: the timer text we could never restyle is the COOLDOWN WIDGET's
 -- built-in countdown (CooldownFrameTemplate draws it by default), not something
 -- oUF owns — hence the silent SetFontObject refusals.
@@ -166,8 +185,10 @@ function RealUI.StyleAuraButton(button, widgets, opts)
     -- which that frame covers exactly.
     local count = widgets.count
     if count then
-        count:SetFontObject(tiny and "NumberFont_Shadow_Tiny" or "NumberFont_Outline_Med")
+        local countFont = tiny and "NumberFont_Shadow_Tiny" or "NumberFont_Outline_Med"
+        count:SetFontObject(countFont)
         if not opts.small then
+            OutlineNumbers(count, countFont, tiny)
             count:ClearAllPoints()
             count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
         end
@@ -198,7 +219,11 @@ function RealUI.StyleAuraButton(button, widgets, opts)
         -- NumberFont_Outline_Small does NOT exist; the outline family is only
         -- Med/Large/Huge. Shadow_Small (12px) is the time font on icons of
         -- 24 and over; Shadow_Tiny (10px) on smaller ones, AS-D19 a.
-        time:SetFontObject(tiny and "NumberFont_Shadow_Tiny" or "NumberFont_Shadow_Small")
+        local timeFont = tiny and "NumberFont_Shadow_Tiny" or "NumberFont_Shadow_Small"
+        time:SetFontObject(timeFont)
+        if not opts.small then
+            OutlineNumbers(time, timeFont, tiny)
+        end
         time:ClearAllPoints()
         time:SetPoint("BOTTOM", button, "BOTTOM", 0, 1)
     end
