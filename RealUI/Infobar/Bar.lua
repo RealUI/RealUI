@@ -981,26 +981,27 @@ function Infobar:CreateBar()
     Scale.Point(watch.main.restedTick, "BOTTOMRIGHT", watch.main.rested, "BOTTOMRIGHT", 1, 0)
     watch.main.restedTick:Hide()
 
-    for i = 1, 2 do
-        local bar = _G.CreateFrame("StatusBar", nil, frame)
-        bar:SetStatusBarTexture(RealUI.textures.plain)
-        Scale.Height(bar, 1)
-        bar:SetFrameLevel(watch.main:GetFrameLevel() + 1)
-        bar:Hide()
+    -- B343: one thin line for the next progress state, fully above the bar:
+    -- its border, the line, its border (rows T to T+3 from the bar's top).
+    -- Two lines at -1 and +1 drew into the main bar and overlapped their
+    -- borders, which read as a "triple bar".
+    local line = _G.CreateFrame("StatusBar", nil, frame)
+    line:SetStatusBarTexture(RealUI.textures.plain)
+    Scale.Height(line, 1)
+    line:SetFrameLevel(watch.main:GetFrameLevel() + 1)
+    line:Hide()
 
-        local bg = bar:CreateTexture(nil, "BACKGROUND")
-        bg:SetColorTexture(0, 0, 0)
-        Scale.Point(bg, "TOPLEFT", bar, -1, 1)
-        Scale.Point(bg, "BOTTOMRIGHT", bar, 1, -1)
-        bar.bg = bg
+    local bg = line:CreateTexture(nil, "BACKGROUND")
+    bg:SetColorTexture(0, 0, 0)
+    Scale.Point(bg, "TOPLEFT", line, -1, 1)
+    Scale.Point(bg, "BOTTOMRIGHT", line, 1, -1)
+    line.bg = bg
 
-        watch[i] = bar
-    end
-    Scale.Point(watch[1], "BOTTOMLEFT", watch.main, "TOPLEFT", 0, -1)
-    Scale.Point(watch[1], "BOTTOMRIGHT", watch.main, "TOPRIGHT", 0, -1)
-
-    Scale.Point(watch[2], "BOTTOMLEFT", watch.main, "TOPLEFT", 0, 1)
-    Scale.Point(watch[2], "BOTTOMRIGHT", watch.main, "TOPRIGHT", 0, 1)
+    Scale.Point(line, "BOTTOMLEFT", watch.main, "TOPLEFT", 0, 1)
+    Scale.Point(line, "BOTTOMRIGHT", watch.main, "TOPRIGHT", 0, 1)
+    watch[1] = line
+    -- Set by the progress block: whether the line has a state to show
+    watch.lineValid = false
 
     frame.watch = watch
 
@@ -1077,9 +1078,8 @@ function Infobar:SettingsUpdate(setting, block)
     if setting == "statusBar" or setting == "HideStatusBarMaxLevel" then
         local watch = self.frame.watch
         watch.main:SetShown(showBars)
-        for i = 1, 2 do
-            watch[i]:SetShown(showBars)
-        end
+        -- B343: the line only when the progress block found a state for it
+        watch[1]:SetShown(showBars and watch.lineValid)
         if block then
             block:OnEvent("SettingsUpdate")
         end
@@ -1104,9 +1104,8 @@ function Infobar:SettingsUpdate(setting, block)
         -- refresh everything the profile can affect.
         local watch = self.frame.watch
         watch.main:SetShown(showBars)
-        for i = 1, 2 do
-            watch[i]:SetShown(showBars)
-        end
+        -- B343: the line only when the progress block found a state for it
+        watch[1]:SetShown(showBars and watch.lineValid)
         self.frame:SetBackdropColor(Aurora.Color.frame, db.bgAlpha)
         self.frame:SetBackdropBorderColor(Aurora.Color.frame, db.bgAlpha)
         self.frame._stripes:SetAlpha(db.bgAlpha)
