@@ -2104,6 +2104,24 @@ do -- CastBars
             optArgs.auras = aurasOpts
         end
     end
+    do -- Action Bars (RealUI_ActionBars standalone addon; B342)
+        -- AceAddon name has no underscore. A fresh table per call
+        -- (BuildOptions), so the Advanced page's copy keeps its own name and
+        -- order. No tab while the addon is disabled or standing down for
+        -- Bartender4: its setters would queue layout passes for bars it does
+        -- not own then. The "Other" tab's Action Bars button stays as it is.
+        local AB = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+        if AB and AB.GetConfigOptions and AB:IsEnabled() then
+            local ok, abOpts = _G.pcall(AB.GetConfigOptions, AB)
+            if ok and _G.type(abOpts) == "table" then
+                abOpts.name = _G.ACTIONBARS_LABEL
+                abOpts.icon = "keyboard-o"
+                -- After Auras (5 or 6); unique, gaps are fine (see Auras).
+                abOpts.order = 7
+                optArgs.actionbars = abOpts
+            end
+        end
+    end
     optArgs.castbars = {
         name = L[MODNAME],
         icon = "bolt",
