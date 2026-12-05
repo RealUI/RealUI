@@ -1115,19 +1115,43 @@ function Infobar:CreateBlocks()
             end
         end
 
+        --[[ The arguments Blizzard's menu gives each handler (Menu.lua):
+            func(data, menuInputData, menu), where data is nil (the
+            compartment's CreateButton passes none) and menu is the menu proxy;
+            funcOnEnter/funcOnLeave(frame, description). LibDBIcon reads
+            description.text and hands `menu` to the broker's OnClick as its
+            frame, so the stand-ins are the row (a frame) for the menu and a
+            plain { text } table for the description (Blizzard keeps the
+            button text in description.text, MenuUtil.lua). Each call goes
+            through securecallfunction: an error in one addon's handler is
+            still reported, but it cannot break this tooltip. ]]
+        local descriptions = setmetatable({}, {__mode = "k"})
+        local function GetDescription(addonData)
+            local description = descriptions[addonData]
+            if not description then
+                description = {}
+                descriptions[addonData] = description
+            end
+            description.text = addonData.text
+            return description
+        end
         local function Addon_OnMouseUp(row, addonData, button)
             if addonData.func then
-                addonData.func(addonData, {buttonName = button})
+                local menuInputData = {
+                    context = _G.MenuInputContext and _G.MenuInputContext.MouseButton,
+                    buttonName = button,
+                }
+                _G.securecallfunction(addonData.func, nil, menuInputData, row)
             end
         end
         local function Addon_OnEnter(row, addonData)
             if addonData.funcOnEnter then
-                addonData.funcOnEnter(row)
+                _G.securecallfunction(addonData.funcOnEnter, row, GetDescription(addonData))
             end
         end
         local function Addon_OnLeave(row, addonData)
             if addonData.funcOnLeave then
-                addonData.funcOnLeave(row)
+                _G.securecallfunction(addonData.funcOnLeave, row, GetDescription(addonData))
             end
         end
         local function IconMarkup(icon)
