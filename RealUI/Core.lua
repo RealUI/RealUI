@@ -2172,7 +2172,17 @@ moduleNoticeFrame:SetScript("OnEvent", function(self)
     _G.C_Timer.After(8, function()
         local off = RealUI:GetDisabledCoreModules()
         if not off then return end
-        _G.print(("|cff0099ffRealUI|r: |cffffcc00%s|r switched off in profile '%s' — that is a setting, not a fault. Re-enable in |cff88ccff/realadv|r.")
-            :format(off, RealUI.db:GetCurrentProfile()))
+        -- B338: say where each one comes back. The HuD modules have an
+        -- Enabled switch in the HuD config; the Infobar has none anywhere,
+        -- so name the command.
+        local where = {}
+        if off ~= "Infobar" then
+            where[#where + 1] = "re-enable in the HuD config (|cff88ccff/real|r)"
+        end
+        if RealUI.db.profile.modules.Infobar == false then
+            where[#where + 1] = "Infobar: |cff88ccff/run RealUI:SetModuleEnabled(\"Infobar\", true)|r, then |cff88ccff/reload|r"
+        end
+        _G.print(("|cff0099ffRealUI|r: |cffffcc00%s|r switched off in profile '%s' — that is a setting, not a fault. %s.")
+            :format(off, RealUI.db:GetCurrentProfile(), _G.table.concat(where, "; ")))
     end)
 end)
