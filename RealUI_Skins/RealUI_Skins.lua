@@ -389,6 +389,10 @@ local function ResetScale(frame)
         -- lands the frame at pixelScale effective. Plain SetScale(pixelScale)
         -- compounded to customScale * pixelScale and shrank the Infobar/HuD.
         frame:SetScale(pixelScale / private.skinsDB.customScale)
+    else
+        -- B336: no correction needed, so back to UIParent's scale; a frame
+        -- set by an earlier call (a stale customScale) must not keep it.
+        frame:SetScale(1)
     end
 end
 local function UpdateModScale()
@@ -485,6 +489,10 @@ function RealUI.UpdateUIScale(newScale, fromConfig)
         end)
     end
 
+    -- B337 (a): read the stored mod scale here, not only in UpdateModScale
+    -- (which runs after this), so the config slider is not one change
+    -- behind. At login OnLoad has already set the same value.
+    private.uiScale = private.skinsDB.uiModScale
     local _, pysHeight = _G.GetPhysicalScreenSize()
     uiMod = (pysHeight / 768) * (private.uiScale or 1)
     pixelScale = 768 / pysHeight
