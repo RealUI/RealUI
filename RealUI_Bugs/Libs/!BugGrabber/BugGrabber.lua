@@ -22,7 +22,14 @@ local bugGrabberParentAddon, parentAddonTable = ...
 local STANDALONE_NAME = "!BugGrabber"
 if bugGrabberParentAddon ~= STANDALONE_NAME then
 	local enabled = C_AddOns.GetAddOnEnableState(STANDALONE_NAME, playerGUID)
-	if enabled == 2 and C_AddOns.IsAddOnLoadable(STANDALONE_NAME, playerGUID) then return end -- Bail out
+	-- RealUI PATCH (re-apply on every BugGrabber update): on WoW Forever the
+	-- enable-state lookup answered "All" by name even when the standalone was
+	-- disabled, so this bailed with nobody left to define BugGrabber. Upstream
+	-- asks by GUID now (and whether it is loadable), which is not yet seen on
+	-- Forever. The standalone sorts first and loads at login, so if it is going
+	-- to provide BugGrabber it already has (caught at the top of this file);
+	-- only defer when it is actually loaded.
+	if enabled == 2 and C_AddOns.IsAddOnLoaded(STANDALONE_NAME) then return end -- Bail out
 end
 if not parentAddonTable.BugGrabber then parentAddonTable.BugGrabber = {} end
 local addon = parentAddonTable.BugGrabber
