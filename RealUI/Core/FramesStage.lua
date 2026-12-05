@@ -249,14 +249,100 @@ local function BuildParty(parent)
     end
 end
 
+---------------------------------------------------------------------------
+-- Stance bar (B313, on this page: the action bar page has no room left)
+---------------------------------------------------------------------------
+--   "Stance bar", its scope line, three buttons     -96 to -150
+--
+-- Where RealUI_ActionBars puts the stance bar: the old row (the default) or
+-- a column left or right of the centre bars (`dock` in the bars profile's
+-- StanceBar namespace). Shown while RealUI_ActionBars is the active bar
+-- addon, for every class: the bars profiles are shared by every character
+-- on them. Seeded from the active bars profile; Next writes only a change
+-- (X9), through AB:SetStanceDockAllLayouts (the active profile and the
+-- other existing layout and spec profiles). Data plus a queued rebuild, so
+-- safe in combat.
+local STANCE_OPTIONS = {
+    {value = "row", label = "Old position",
+     tip = "A row of buttons left of the centre action bars, where it has always been."},
+    {value = "left", label = "Left column",
+     tip = "A column of buttons left of the centre action bars, growing up with each form."},
+    {value = "right", label = "Right column",
+     tip = "A column of buttons right of the centre action bars, growing up with each form."},
+}
+
+local Stance = { choice = { dock = nil } }
+FramesStage.Stance = Stance
+local stanceSeed
+local stanceRow
+local stanceButtons = {}
+
+--- RealUI_ActionBars with the B313 entry points, when it is the active bar
+--- addon (it stands down for Bartender4). nil otherwise.
+local function GetStanceRAB()
+    local AceAddon = _G.LibStub and _G.LibStub("AceAddon-3.0", true)
+    local rab = AceAddon and AceAddon:GetAddon("RealUIActionBars", true)
+    if rab and rab.GetStanceDock and rab.SetStanceDockAllLayouts and rab:IsEnabled() then
+        return rab
+    end
+end
+
+local function BuildStance(parent)
+    stanceRow = _G.CreateFrame("Frame", nil, parent)
+    stanceRow:SetPoint("TOPLEFT", parent, "TOPLEFT", 0, -96)
+    stanceRow:SetSize(PARTY_ROW_WIDTH * 2, 56)
+
+    local label = stanceRow:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+    label:SetPoint("TOPLEFT", 0, 0)
+    label:SetText("Stance bar")
+
+    local note = stanceRow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+    note:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, 0)
+    note:SetWidth(PARTY_ROW_WIDTH * 2)
+    note:SetJustifyH("LEFT")
+    note:SetText("For classes with forms or stances. Every character on these action bars shares it.")
+
+    for i, option in ipairs(STANCE_OPTIONS) do
+        local btn = CreateOptionButton(stanceRow, Stance.choice, "dock", option, option.value == "row",
+            PARTY_OPTION_WIDTH)
+        if i == 1 then
+            btn:SetPoint("TOPLEFT", note, "BOTTOMLEFT", 0, -4)
+        else
+            btn:SetPoint("LEFT", stanceButtons[i - 1], "RIGHT", OPTION_GAP, 0)
+        end
+        stanceButtons[i] = btn
+    end
+end
+
+local function ShowStance()
+    local rab = GetStanceRAB()
+    Stance.choice.dock = rab and rab:GetStanceDock() or nil
+    stanceSeed = Stance.choice.dock
+    stanceRow:SetShown(rab ~= nil)
+end
+
+--- Write the stance choice if the player changed it (Party.Apply, Next).
+function Stance.Apply()
+    local dock = Stance.choice.dock
+    if dock == nil or dock == stanceSeed then return end
+    local rab = GetStanceRAB()
+    if rab then
+        local ok, written = rab:SetStanceDockAllLayouts(dock)
+        debug("Stance bar dock", dock, ok and "written to" or "not written", written and #written)
+    end
+    stanceSeed = dock
+end
+
 --- Show the stage inside the wizard's content frame, seeded from the live
 --- setting (re-entry, or `/realui setup` on a configured account).
 function Party.Show(parentFrame)
     if not partyContainer then
         BuildParty(parentFrame)
+        BuildStance(partyContainer)
     elseif not Attach(partyContainer, parentFrame) then
         return
     end
+    ShowStance()
 
     local shown, reason, seed = GetPartyState()
     local enabled = shown and reason == nil
@@ -292,6 +378,10 @@ end
 --- too (`/realui setup` typed in combat shows the wizard); the header takes
 --- the value at the reload that ends the wizard.
 function Party.Apply()
+    -- B313: the stance choice on this page, on its own, so an error there
+    -- cannot drop the party write.
+    local ok, err = _G.pcall(Stance.Apply)
+    if not ok then debug("Stance bar apply failed:", err) end
     local row = Party.choice.row
     if row == nil or row == partySeed then return end
     local UnitFrames = RealUI:GetModule("UnitFrames", true)
