@@ -9,7 +9,7 @@ Information
 -----------
 
 * Supports retail WoW (Midnight, 12.1.x) and WoW Forever (1.60.x) from the same download.
-* Current release is 4.2.9 (Aurora 12.1.7.0), for WoW 12.1.7.
+* Current release is 4.3.0 (Aurora 12.1.7.1), for WoW 12.1.7 and WoW Forever 1.60.1.
 * As of 4.0.0 the package contains **only RealUI's own addons** — no bundled third-party
   addons (standard embedded libraries such as Ace3, oUF, LibActionButton, and
   LibSharedMedia are still included, as in any addon). See "Recommended optional
@@ -17,6 +17,85 @@ Information
 * RealUI includes the modernized setup pipeline, unified profile handling, and display setup stage.
 * User settings are automatically migrated from nibRealUIDB to RealUIDB when needed.
 * Report issues on GitHub or connect with us on Discord.
+
+What's New in 4.3.0
+--------------------
+
+A layout and aura release, built from kubalibre's layout blueprint, with Aurora 12.1.7.1's taint pass.
+
+**If you upgraded from an earlier version, run `/realui newdefaults`.** Layout, aura and bar defaults
+changed. The 4.3.0 round opens by itself once per account and lists its six items with the ones your
+profile is already on; nothing moves on an existing profile until you tick it. A new account gets the
+new layout from the setup wizard.
+
+**Layout**
+
+* **Raid and party frames sit with the action bars.** "With the action bars" centres the block between
+  the bottom bars and keeps it there when the bar arrangement changes; it grows to both sides as the
+  raid grows and keeps clear of a stance bar. "Left side" is the other choice. Party frames default to
+  a row. Party / Raid tab → **Raid and party position**, with **Reset position** to clear a drag.
+* **Boss and arena frames stand next to your target**, 140 x 28, with their cast bars. Their debuff
+  rows stand on the outer side (buff rows are off by default). Unit Frames → Groups → Boss →
+  **Boss and arena position**: "Next to target" or "Screen edge".
+* **One bar gap.** The space between the top and bottom action bar rows is the same on both layouts,
+  and both Edit Mode layouts put each Blizzard frame in the same spot unless the role needs another.
+* HuD test mode previews 1 to 8 raid groups, the boss and arena column with cast bars, and the aura
+  row boxes.
+
+**Action bars**
+
+* **Bar Placement: Free.** Bars 1 to 5 can be placed one by one: open Edit Mode, or `/rab move`, and
+  drag a bar's mover. "HuD Layout" stacks them as before. Bar 6, the stance bar and the pet bar can be
+  dragged in either placement and have **Reset position** (`/rab resetpos`).
+* **Stance bar placement:** the old row, or a column left or right of the centre bars. Its buttons
+  default to the main bars' size.
+* The HuD config bar has an **Action Bars** tab.
+
+**Auras**
+
+* **RealUI_Auras draws the aura rows of every HuD unit frame** — player, target, focus, target of
+  target, boss and arena — on Blizzard's aura engine, so they keep working in combat. They are set on
+  the new **Auras** page. The six old aura groups and the HuD aura options are gone; your settings are
+  carried over once.
+* **Your buffs and debuffs:** "Above the player frame" (Blizzard's frames are faded out) or Blizzard's
+  frames at the top right.
+* **Row arrangement** on the Player and Target tabs (stacked, buffs first, side by side), a **hide list**
+  on every row (spell IDs or spellbook names) and **Reset this row**.
+* **Leave out buffs the Cooldown Manager shows**, on by default.
+* A row of six for **private auras** below the player frame.
+
+**Setup and other additions**
+
+* **Setup wizard:** a later character sees only the per-character steps; choices that apply to the whole
+  account are labelled and written once. New Party Frames and Buffs and Debuffs steps, and the Action
+  Bar Layout step asks where the raid and party frames and the stance bar go.
+* **Infobar:** an AddOns block lists the addon compartment. On WoW Forever the clock shows day or night.
+* **Inventory:** WoW Forever's keyring shows as a Keyring section in the main bag.
+* **Addon Control** (`/ac`) has a Grid2 Reset that writes RealUI's Grid2 profiles again.
+
+**Aurora 12.1.7.1**
+
+* **Buttons keep their skin state in Aurora's own table** instead of on Blizzard's buttons, and the
+  buttons a protected update enables or disables (quest, loot, group finder, raid, game menu, ready
+  check, talents, spell book and more) are drawn without writing onto them. This removes a class of
+  "action blocked" and secret-value errors.
+* The trade window is skinned in full again, and the damage meter, zone ability buttons and, on WoW
+  Forever, the equipment manager are skinned.
+* A few frames keep Blizzard's art on purpose because the game redraws them on every update: the chat,
+  loot and group finder scroll bars, and the talents and spell book tabs.
+
+**Fixes**
+
+* Group loot rolls are no longer listed twice after a profile change.
+* The setup wizard and character setup skip CVars the client does not have.
+* The chat frame lands where the Edit Mode template puts it after the wizard's reload.
+* The new-defaults window waits for the end of combat before it opens.
+* The RealUI game menu button does nothing in combat instead of a failed interface action.
+* The extra action button stands clear of a stance column; arena trinket icons follow the frame height.
+* Infobar guild and friends tooltips recover from a failed hover, and progress bars draw one line.
+* A submenu near the right edge of the screen opens to the left.
+* WoW Forever: the inventory's equipment-set filter no longer crashes the client, and the Progress
+  Watch tooltip no longer errors.
 
 What's New in 4.2.0
 --------------------
@@ -174,7 +253,7 @@ After first login, these are the most useful commands:
 * `/realui` - open configuration.
 * `/realui setup` - rerun setup flow.
 * `/realui display` - open display preset setup.
-* `/realui newdefaults` - review defaults that changed since 3.4.0 (upgrades only).
+* `/realui newdefaults` - review defaults that changed since 3.4.0 (upgrades only); run it after updating to 4.3.0.
 * `/realadv` → Tracker - objective tracker fades, quest item button and display options.
 * `/rab` - action bar settings; `/rab bind` - hover keybind mode; `/naga` - toggle the Naga bar.
 * `/rnp` - nameplate settings (also in `/realui` → Nameplates).
@@ -213,6 +292,10 @@ Your saved settings are kept on upgrade — which also means changed defaults do
 not reach you automatically. RealUI opens a "new defaults" picker once per
 character listing everything that changed since 3.4.0; tick what you want, or
 reopen it later with `/realui newdefaults`.
+
+**Upgrading to 4.3.0:** your raid, party, boss and arena frames, aura rows and bar height stay where
+they are. The six 4.3.0 layout items are offered once per account, in their own round of the
+new-defaults picker; your HuD aura settings move to the Auras page by themselves.
 
 **Action bar height at Large HuD (4.1.0).** Since 4.0.0 the HuD size offset was
 counted twice for the action bars and cast bars, so at Large HuD the top action
@@ -254,7 +337,8 @@ Supported `/realui` subcommands:
 * `/realui resetchar` - wipe every RealUI setting stored for this character (no prompt).
   Other characters and account-wide settings are untouched.
 * `/realui newdefaults` - reopen the "new defaults" picker: every default that changed
-  since 3.4.0, each applied only if you tick it. Opens itself once per character.
+  since 3.4.0, each applied only if you tick it. Opens itself once per character; the 4.3.0
+  round opens once per account.
 * `/realui editmode` - list the Edit Mode layout backup taken before a layout update;
   `/realui editmode restore` puts your saved layout back.
 * `/realui editmode reset` - rebuild both RealUI Edit Mode layouts from the template.
@@ -267,6 +351,8 @@ RealUI_ActionBars:
 * `/rab bind` - hover keybind mode: point at a button and press a key; ESC clears.
 * `/rab import` - copy custom tweaks from an existing Bartender4 profile (optional). It also
   sets the profile's page numbering back to Bartender4's, which imported layouts use.
+* `/rab move` - show the bar movers (they also show whenever Edit Mode is open).
+* `/rab resetpos [1-5|6|stance|pet]` - reset the free position of bars 1-5, or of one bar.
 * `/naga` - toggle the Naga side-button bar (bar 6).
 
 RealUI_Nameplates:
@@ -295,6 +381,9 @@ Things that are easy to miss:
   that character from the list; alt-clicking the clock opens the Time Manager.
 * **Assign a bag item to a category** with **Ctrl+Alt+Right-click** on the item — this
   opens the "Choose bag" menu, which pins that item to a filter of your choice.
+* **Raid and party frames follow the action bars.** To place them by hand, drag them in config mode;
+  **Reset position** on the Party / Raid tab puts them back on the bars.
+* **Action bars move in Edit Mode** once Bar Placement is "Free"; `/rab resetpos` puts them back.
 * **Config mode** (`/configmode`) shows drag handles for HuD elements, and puts a 20-man
   placeholder grid on the party/raid frames so you can position them solo.
 * **Layouts are per spec.** RealUI keeps separate DPS/Tank and Healing layouts and switches
