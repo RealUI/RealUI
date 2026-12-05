@@ -2828,6 +2828,36 @@ do -- UI Tweaks
                             end,
                             order = 35,
                         },
+                        hideDiel = {
+                            name = "Day/Night on the Clock",
+                            desc = "Hide the minimap's day and night badge while the Infobar clock shows it as its icon.",
+                            type = "toggle",
+                            -- B304: WoW Forever only, the badge exists nowhere else
+                            hidden = function()
+                                return not RealUI.isForever
+                            end,
+                            get = function(info)
+                                return MinimapAdv.db.profile.information.hideDiel ~= false
+                            end,
+                            set = function(info, value)
+                                MinimapAdv.db.profile.information.hideDiel = value
+                                MinimapAdv:UpdateDielPosition()
+                            end,
+                            order = 36,
+                        },
+                        hideCompartment = {
+                            name = "Addon Box in the Infobar",
+                            desc = "Hide the minimap's addon box while the Infobar's AddOns block is on.",
+                            type = "toggle",
+                            get = function(info)
+                                return MinimapAdv.db.profile.information.hideCompartment ~= false
+                            end,
+                            set = function(info, value)
+                                MinimapAdv.db.profile.information.hideCompartment = value
+                                MinimapAdv:UpdateAddonCompartmentShown()
+                            end,
+                            order = 37,
+                        },
                         gap = {
                             name = "Gap",
                             desc = "Amount of space between each information element.",

@@ -865,13 +865,33 @@ function Infobar:CreateBlocks()
             return timeFormat, hour, min, suffix
         end
 
+        -- B304: on WoW Forever the clock shows day or night as its icon, in
+        -- place of Camelot's minimap badge (MinimapAdv hides that while this
+        -- shows). A block only gets an icon if it has one when it is built,
+        -- so the icon is set here; retail keeps the clock without one.
+        local isForever = RealUI.isForever
+        local function SetDielIcon(dataObj, isDayTime)
+            dataObj.icon = isDayTime and fa["sun-o"] or fa["moon-o"]
+        end
+        local clockEvents = {
+            "CALENDAR_UPDATE_EVENT_LIST",
+        }
+        if isForever then
+            tinsert(clockEvents, "DIEL_CYCLE_CHANGED")
+        end
+
         LDB:NewDataObject("clock", {
             name = _G.TIMEMANAGER_TITLE,
             type = "RealUI",
+            icon = isForever and fa["sun-o"] or nil,
+            iconFont = isForever and iconFont or nil,
             value = 1,
             suffix = "",
             OnEnable = function(block)
                 Infobar:debug("clock: OnEnable", block.side)
+                if isForever then
+                    SetDielIcon(block.dataObj, _G.C_DateAndTime.IsDayTime())
+                end
                 local function setTimeOptions()
                     block.isMilitary = _G.GetCVar("timeMgrUseMilitaryTime") == "1"
                     block.isLocal = _G.GetCVar("timeMgrUseLocalTime") == "1"
@@ -965,6 +985,10 @@ function Infobar:CreateBlocks()
             end,
             OnEvent = function(block, event, ...)
                 --Infobar:debug("Clock: OnEvent", event, ...)
+                if event == "DIEL_CYCLE_CHANGED" then
+                    SetDielIcon(block.dataObj, (...))
+                    return
+                end
                 block.invites = _G.C_Calendar.GetNumPendingInvites()
                 if block.invites > 0 and not block.alertHidden then
                     block.alertHidden = not _G.HelpTip:Show(block, block.helpTipInfo)
@@ -972,9 +996,7 @@ function Infobar:CreateBlocks()
                     _G.HelpTip:Hide(block, block.helpTipInfo.text)
                 end
             end,
-            events = {
-                "CALENDAR_UPDATE_EVENT_LIST",
-            },
+            events = clockEvents,
         })
     end
 
@@ -1051,6 +1073,112 @@ function Infobar:CreateBlocks()
                     block.dataObj.text = ""
                     block.dataObj.iconR, block.dataObj.iconG, block.dataObj.iconB = 0.6, 0.6, 0.6
                 end
+            end,
+            events = {
+                "PLAYER_ENTERING_WORLD",
+            },
+        })
+    end
+
+    do -- Addon compartment (B306)
+        --[[ Lists Blizzard's addon compartment (AddonCompartmentFrame, the
+            minimap's small box with a count) and calls each entry's own
+            handlers, with the arguments Blizzard's menu passes. Data only: it
+            reads registeredAddons and never writes to it (Blizzard's menu
+            sorts that table in place; this sorts a copy), and it calls no
+            AddonCompartmentFrame method. Blizzard's own path runs these
+            handlers insecure on purpose (forceinsecure for any non-secure
+            addon), so calling them from here changes nothing secure.
+            MinimapAdv hides the minimap box while this block is on. ]]
+        local addons = {}
+        local function SortAddons(a, b)
+            local textA = _G.C_StringUtil.StripHyperlinks(a.text or "")
+            local textB = _G.C_StringUtil.StripHyperlinks(b.text or "")
+            return _G.strcmputf8i(textA, textB) < 0
+        end
+        local function GetAddons()
+            wipe(addons)
+            local frame = _G.AddonCompartmentFrame
+            local registered = frame and frame.registeredAddons
+            if registered then
+                for _, addonData in ipairs(registered) do
+                    tinsert(addons, addonData)
+                end
+                sort(addons, SortAddons)
+            end
+            return addons
+        end
+        local function SetCompartmentInInfobar(isOn)
+            local MinimapAdv = RealUI:GetModule("MinimapAdv", true)
+            if MinimapAdv and MinimapAdv.SetCompartmentInInfobar then
+                MinimapAdv:SetCompartmentInInfobar(isOn)
+            end
+        end
+
+        local function Addon_OnMouseUp(row, addonData, button)
+            if addonData.func then
+                addonData.func(addonData, {buttonName = button})
+            end
+        end
+        local function Addon_OnEnter(row, addonData)
+            if addonData.funcOnEnter then
+                addonData.funcOnEnter(row)
+            end
+        end
+        local function Addon_OnLeave(row, addonData)
+            if addonData.funcOnLeave then
+                addonData.funcOnLeave(row)
+            end
+        end
+        local function IconMarkup(icon)
+            if not icon then return "" end
+            if _G.C_Texture.GetAtlasInfo(icon) then
+                return _G.CreateAtlasMarkup(icon, 16, 16)
+            end
+            return ("|T%s:16:16|t"):format(icon)
+        end
+
+        LDB:NewDataObject("addons", {
+            name = _G.ADDONS,
+            type = "RealUI",
+            icon = fa["puzzle-piece"],
+            iconFont = iconFont,
+            text = "",
+            OnEnable = function(block)
+                Infobar:debug("addons: OnEnable", block.side)
+                block.dataObj.text = #GetAddons()
+                SetCompartmentInInfobar(true)
+            end,
+            OnDisable = function(block)
+                SetCompartmentInInfobar(false)
+            end,
+            OnEnter = function(block, ...)
+                if qTip:IsAcquired(block) then return end
+
+                local tooltip = qTip:Acquire(block, 2, "LEFT", "RIGHT")
+                SetupTooltip(tooltip, block)
+
+                local headingRow = tooltip:AddHeadingRow()
+                headingRow:GetCell(1):SetColSpan(2):SetText(_G.ADDONS)
+
+                local list = GetAddons()
+                block.dataObj.text = #list
+                if #list == 0 then
+                    local row = tooltip:AddRow(_G.NONE)
+                    row:SetTextColor(Color.grayLight:GetRGB())
+                end
+                for _, addonData in ipairs(list) do
+                    local row = tooltip:AddRow(addonData.text or _G.UNKNOWN, IconMarkup(addonData.icon))
+                    row:SetScript("OnMouseUp", Addon_OnMouseUp, addonData)
+                    row:SetScript("OnEnter", Addon_OnEnter, addonData)
+                    row:SetScript("OnLeave", Addon_OnLeave, addonData)
+                end
+
+                tooltip:Show()
+            end,
+            OnEvent = function(block, event, ...)
+                -- Blizzard registers the TOC entries at PLAYER_ENTERING_WORLD
+                block.dataObj.text = #GetAddons()
             end,
             events = {
                 "PLAYER_ENTERING_WORLD",

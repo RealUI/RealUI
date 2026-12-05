@@ -441,6 +441,13 @@ function MinimapAdv:UpdateDielPosition()
     dielFrame:SetScale(0.45)
     dielFrame:ClearAllPoints()
     dielFrame:SetPoint(point, _G.Minimap, point, mapPoints.isLeft and -2 or 2, mapPoints.isTop and -2 or 2)
+    -- B304: hidden while the Infobar clock shows day or night as its icon
+    -- (Forever only: the badge does not exist elsewhere). Blizzard never shows
+    -- or hides it, so this holds.
+    dielFrame:SetShown(not self:ClockShowsDiel())
+end
+function MinimapAdv:ClockShowsDiel()
+    return RealUI.isForever and db.information.hideDiel ~= false and RealUI:GetModuleEnabled("Infobar")
 end
 
 local updatingQueueStatus = false
@@ -1843,6 +1850,29 @@ local function PlaceAddonCompartment()
 end
 MinimapAdv.PlaceAddonCompartment = PlaceAddonCompartment
 
+-- B306: the compartment hides while the Infobar's Addons block lists it. The
+-- block sets compartmentInInfobar; the OnShow hook (CreateFrames) keeps it
+-- hidden when Blizzard's UpdateDisplay shows it again.
+MinimapAdv.compartmentInInfobar = false
+function MinimapAdv:HidesAddonCompartment()
+    return self.compartmentInInfobar and db and db.information.hideCompartment ~= false
+end
+function MinimapAdv:SetCompartmentInInfobar(isOn)
+    self.compartmentInInfobar = isOn and true or false
+    self:UpdateAddonCompartmentShown()
+end
+function MinimapAdv:UpdateAddonCompartmentShown()
+    local frame = _G.AddonCompartmentFrame
+    if not frame then return end
+    if self:HidesAddonCompartment() then
+        frame:Hide()
+    else
+        -- Blizzard's own rule (AddonCompartmentMixin:UpdateDisplay), read only
+        local registered = frame.registeredAddons
+        frame:SetShown(registered ~= nil and #registered > 0)
+    end
+end
+
 local function CreateFrames()
     -- Set up Frame table
     MinimapAdv.Frames = {
@@ -2034,6 +2064,11 @@ local function CreateFrames()
     PlaceAddonCompartment()
     _G.AddonCompartmentFrame:SetScale(0.7)
     _G.AddonCompartmentFrame:Hide()
+    _G.AddonCompartmentFrame:HookScript("OnShow", function(frame)
+        if MinimapAdv:HidesAddonCompartment() then
+            frame:Hide()
+        end
+    end)
 
     -- SetHeaderUnderneath (run on every Edit Mode minimap apply) re-anchors
     -- the compartment next to GameTimeFrame since Forever 70450; Mainline
@@ -2269,6 +2304,12 @@ function MinimapAdv:OnInitialize()
                 -- (Blizzard's placement, movable in Edit Mode); nil = the
                 -- flavour default, see MinimapAdv:DocksQueueEye
                 queueEye = nil,
+                -- B304 (Forever): hide the day/night badge while the
+                -- Infobar clock shows it as its icon
+                hideDiel = true,
+                -- B306: hide the addon compartment while the Infobar's Addons
+                -- block is on
+                hideCompartment = true,
             },
             poi = {
                 enabled = true,

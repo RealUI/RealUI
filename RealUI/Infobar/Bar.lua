@@ -1347,6 +1347,12 @@ function Infobar:OnInitialize()
                         side = "right",
                         index = 7,
                     },
+                    -- B306: opt in; MinimapAdv hides the minimap box while on
+                    addons = {
+                        side = "right",
+                        index = 8,
+                        enabled = false,
+                    },
                 },
             },
         },
