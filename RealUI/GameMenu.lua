@@ -34,6 +34,12 @@ local function AddRealUIButton(menu)
     end
 
     local button = menu:AddButton(label, function()
+        -- B278: HideUIPanel from addon code is refused in combat ("Interface
+        -- action failed"), and the HuD config closes itself in combat anyway.
+        if _G.InCombatLockdown() then
+            _G.print("|cff0099ffRealUI|r: " .. (_G.ERR_NOT_IN_COMBAT or "You can't do that while in combat"))
+            return
+        end
         SetNewMarkerDismissed()
         if menu.RealUINewFeatureLabel then
             menu.RealUINewFeatureLabel:Hide()
