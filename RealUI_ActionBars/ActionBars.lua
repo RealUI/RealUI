@@ -123,6 +123,33 @@ end
      CONTAINER stays wherever the template put it; we re-anchor the child
      buttons, exactly as the old module did. ]]--
 
+--[[ B313: a left stance column can stand where the button would (Center 4
+     with three forms or more, or bar 1 lowest when the order is reversed).
+     Then the button keeps its anchor on bar 1 and only its x offset grows, so
+     its right edge stands `pad` left of the column. Measured from the frames
+     in screen pixels (the bars, the column and the button can each have
+     their own scale), against the spot the button takes today; the row, the
+     right column, a dragged column or a column out of the way change
+     nothing. StancePetBar.lua re-runs this whenever the column is placed or
+     rebuilt. ]]--
+local function ExtraButtonX(bar1, eab, pad)
+    local column = private.GetLeftStanceColumn and private.GetLeftStanceColumn()
+    if not column then return -pad end
+    local bs, cs, es = bar1:GetEffectiveScale(), column:GetEffectiveScale(), eab:GetEffectiveScale()
+    local barLeft, barBottom = bar1:GetLeft(), bar1:GetBottom()
+    local left, right, bottom, top = column:GetLeft(), column:GetRight(), column:GetBottom(), column:GetTop()
+    if not (barLeft and left) then return -pad end
+    barLeft, barBottom = barLeft * bs, barBottom * bs
+    left, right, bottom, top = left * cs, right * cs, bottom * cs, top * cs
+    local eabRight = barLeft - pad * es
+    local eabLeft = eabRight - eab:GetWidth() * es
+    local eabTop = barBottom + eab:GetHeight() * es
+    if eabLeft < right and eabRight > left and barBottom < top and eabTop > bottom then
+        return _G.math.min(-pad, (left - barLeft) / es - pad)
+    end
+    return -pad
+end
+
 function private.ApplyExtraButtons()
     if not AB.db.profile.moveExtraButton then return end
     local bar1 = AB.bars[1]
@@ -132,8 +159,9 @@ function private.ApplyExtraButtons()
     local eab = _G.ExtraActionButton1
     if eab then
         _G.pcall(function()
+            local x = ExtraButtonX(bar1, eab, pad)
             eab:ClearAllPoints()
-            eab:SetPoint("BOTTOMRIGHT", bar1, "BOTTOMLEFT", -pad, 0)
+            eab:SetPoint("BOTTOMRIGHT", bar1, "BOTTOMLEFT", x, 0)
         end)
     end
     local zone = _G.ZoneAbilityFrame and _G.ZoneAbilityFrame.SpellButtonContainer

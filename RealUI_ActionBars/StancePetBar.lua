@@ -157,6 +157,18 @@ function private.PlaceStanceBar()
     local db = AB.dbStanceBar.profile
     if not db.enabled then return end
     PlaceStanceBar(db)
+    private.ApplyExtraButtons()
+end
+
+--- B313: the stance bar while it stands as the left column beside a centre
+--- bar (on its dock spot, with forms to show); nil otherwise. The extra
+--- action button keeps clear of it (ActionBars.lua ApplyExtraButtons).
+function private.GetLeftStanceColumn()
+    if not stanceBar then return nil end
+    local db = AB.dbStanceBar.profile
+    if not db.enabled or (_G.GetNumShapeshiftForms() or 0) == 0 then return nil end
+    if private.GetStanceDock(db) ~= "left" or not GetColumnAnchor(db) then return nil end
+    return stanceBar
 end
 
 function AB:GetStanceDock() return private.GetStanceDock() end
@@ -170,6 +182,7 @@ function private.BuildStanceBar()
             stanceBar:Hide()
         end
         RefreshMovers()
+        private.ApplyExtraButtons()
         return
     end
 
@@ -192,6 +205,8 @@ function private.BuildStanceBar()
         stanceBar:Hide()
     end
     RefreshMovers()
+    -- B313: the column's size or dock may have changed (forms, options).
+    private.ApplyExtraButtons()
 end
 
 function private.BuildPetBar()
