@@ -37,6 +37,7 @@ local function SlotReset(pool, slot)
         slot.cancel()
     end
     slot.item = nil
+    slot.idRetries = nil
     if not slot.location then
         slot.location = _G.ItemLocation:CreateEmpty()
     end
@@ -280,11 +281,37 @@ private.ReleaseAllBankSlots = function()
 end
 
 
+-- B325: a slot whose item is there but has no item ID yet (still arriving)
+-- makes ContinueWithCancelOnItemLoad raise Blizzard's "appeared non-empty, but
+-- had invalid itemID" error. Such a slot is left out of this pass and the
+-- shown bags are refreshed once more a moment later; a slot gets at most
+-- MAX_ID_RETRIES of these before it is left until the next bag event.
+local MAX_ID_RETRIES = 5
+local idRetryPending = false
+local function RetryMissingIDs()
+    idRetryPending = false
+    if Inventory.main and Inventory.main:IsShown() then
+        Inventory.main:Update()
+    end
+    if Inventory.atBank and Inventory.bank and Inventory.bank:IsShown() then
+        Inventory.bank:Update()
+    end
+end
+
 function private.UpdateSlots(bagID)
     Inventory:debug("private.UpdateSlots", bagID)
     for slotIndex = 1, _G.C_Container.GetContainerNumSlots(bagID) do
         local slot = private.GetSlot(bagID, slotIndex)
-        if slot then
+        if slot and not slot.item:GetItemID() then
+            Inventory:debug("UpdateSlots: no item ID yet", bagID, slotIndex)
+            slot:Hide()
+            slot.idRetries = (slot.idRetries or 0) + 1
+            if slot.idRetries <= MAX_ID_RETRIES and not idRetryPending then
+                idRetryPending = true
+                _G.C_Timer.After(0.5, RetryMissingIDs)
+            end
+        elseif slot then
+            slot.idRetries = nil
             slot.cancel = slot.item:ContinueWithCancelOnItemLoad(function()
                 private.AddSlotToBag(slot, bagID)
                 slot:Update()
