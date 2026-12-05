@@ -209,9 +209,13 @@ end
      list (the HuD session's table under 11.3). Never system 3 indexes 1 to 3
      and 6 to 8, never system 6 indexes 1 and 2; 4_nil (the encounter bar) did
      not change. Built at call time: the exports live on EditModeTemplates. ]]
+-- 2 is Enum.EditModeSystem.Minimap (EditModeTemplates' SYSTEM_MINIMAP, which
+-- it does not export). B351: the entry is at the top-left corner.
+local EDIT_MODE_SYSTEM_MINIMAP = 2
 local function EditModeLayoutEntries()
     local T = RealUI.EditModeTemplates
     return {
+        { EDIT_MODE_SYSTEM_MINIMAP },           -- 2_nil, Blizzard's minimap cluster
         { T.SYSTEM_UNIT_FRAME, { 4, 5 } },      -- Blizzard party and raid frames
         { T.SYSTEM_EXTRA_ABILITIES },           -- 5_nil
         { T.SYSTEM_AURA_FRAME, { 3 } },         -- 6_3 external defensives
@@ -397,7 +401,7 @@ local items = {
         round = "4.3.0",
         installApply = "account",
         label = "The same space between the bars on both layouts",
-        desc = "The space between your top and bottom action bars is now the same on DPS/Tank and Healing, room for a full raid with 4 to spare above and below. The top bars move to the new default height on each layout where you never moved them with the Vertical slider. The Cooldown Manager rows above them move with \"Edit Mode layouts: one spot per frame on both layouts\"; apply both.",
+        desc = "The space between your top and bottom action bars is now the same on DPS/Tank and Healing, room for a full raid with 4 to spare above and below. The top bars move to the new default height on each layout where you never moved them with the Vertical slider.",
         changed = "4.3.0",
         needsReload = true,
         available = function()
@@ -481,7 +485,7 @@ local items = {
         installApply = "account",
         editModeItem = true,
         label = "Edit Mode layouts: one spot per frame on both layouts",
-        desc = "On both RealUI Edit Mode layouts, Blizzard's party and raid frames, the extra abilities box, the external defensives, the talking head, chat, the objective tracker and the Cooldown Manager's four rows move to one spot each. Your own positions of these are replaced, with their sizes: the objective tracker's size and position, and the Cooldown Manager's sizes and counts. Your other Edit Mode positions are kept. The Cooldown Manager rows are placed for the bar height of \"The same space between the bars on both layouts\"; apply both.",
+        desc = "On both RealUI Edit Mode layouts, Blizzard's party and raid frames, the extra abilities box, the external defensives, the talking head, chat, the objective tracker, Edit Mode's minimap entry and the Cooldown Manager's four rows move to one spot each. Your own positions of these are replaced, with their sizes: the objective tracker's size and position, the minimap entry's settings, and the Cooldown Manager's sizes and counts. Your other Edit Mode positions are kept. The Cooldown Manager's three icon rows stand in one stack below the screen centre, one small gap apart, and the minimap entry goes to the top-left corner.",
         changed = "4.3.0",
         needsReload = true,
         available = function()
@@ -511,7 +515,7 @@ local items = {
             return true
         end,
         apply = function()
-            -- One read, the seven systems on both RealUI layouts, one save
+            -- One read, the eight systems on both RealUI layouts, one save
             -- (EditModeManager:ResetSystemsToTemplate). The write scope is
             -- closed on every path. Review finding 2: nothing written (combat,
             -- no RealUI layout, a refused or failed save) is an error, so the
