@@ -75,7 +75,8 @@ private.nsDefaults = {
     StanceBar = {
         profile = {
             enabled = true,
-            buttonSize = 30,
+            -- B313: 27, the main bars' size (30 until 4.3.0).
+            buttonSize = 27,
             padding = 2,
             fadeoutalpha = 0,
             growHorizontal = "LEFT",
@@ -110,10 +111,15 @@ private.nsDefaults = {
 
 --[[ B313: where each stance bar dock puts the bar, and the corner it hangs
      from. "row" is the shipped row (its corner follows growHorizontal,
-     StancePetBar.lua GetStanceCorner). The columns stand on the row's bottom
-     line (49 less the 30 button), 13 off the 368-wide centre bars as the row
-     is: their inner edges at -197 and +197 from the screen's bottom centre,
-     growing up as forms are added. ]]--
+     StancePetBar.lua GetStanceCorner): it hangs from its top-right corner,
+     so a button size change moves its bottom, never its top or right edge.
+     A column on its own spot stands beside the lowest centre bar
+     (StancePetBar.lua PlaceStanceBar); the points below are only its
+     fallback and the mark that it has not been dragged, so they stay as
+     SetStanceDock already wrote them into saved profiles: y 19 is the row's
+     bottom line at the old 30 button (49 less 30), the inner edges -197 and
+     +197 from the screen's bottom centre, 13 off the 368-wide centre bars as
+     the row is. ]]--
 private.STANCE_DOCKS = {
     row = { point = "BOTTOM", x = -197, y = 49 },
     left = { point = "BOTTOM", x = -197, y = 19, corner = "BOTTOMRIGHT" },
