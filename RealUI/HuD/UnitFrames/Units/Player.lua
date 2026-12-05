@@ -64,6 +64,13 @@ local function CreateTotems(parent)
         if timerFont and cooldown.SetCountdownFont then
             cooldown:SetCountdownFont(timerFont)
         end
+        -- B356: at the bottom of the icon, as the aura rows' timers sit
+        -- (RealUI_Auras Rows.lua, BOTTOM 0 1), not Blizzard's centre.
+        local countdown = cooldown.GetCountdownFontString and cooldown:GetCountdownFontString()
+        if countdown then
+            countdown:ClearAllPoints()
+            countdown:SetPoint("BOTTOM", totem, "BOTTOM", 0, 1)
+        end
         totem.Cooldown = cooldown
 
         Totems[index] = totem
