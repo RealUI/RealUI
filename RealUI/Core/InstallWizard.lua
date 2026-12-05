@@ -592,6 +592,14 @@ function InstallWizard:Complete()
         debug("Skipping account-wide profile creation (firsttime already false)")
     end
 
+    -- B322: profiles written only where missing (Grid2), on every run, so an
+    -- add-on installed after the first setup still gets RealUI's profiles
+    -- before the specs are pointed at them below. Never over an existing one.
+    if RealUI.AddMissingRealUIProfiles then
+        debug("Adding missing RealUI profiles to addons")
+        RealUI:AddMissingRealUIProfiles()
+    end
+
     -- Character-specific profile assignment: always run so each new character
     -- (or resetchar'd character) gets linked to the correct addon profiles.
     if RealUI.SetProfilesToRealUI then

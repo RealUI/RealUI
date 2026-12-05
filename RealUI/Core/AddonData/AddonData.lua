@@ -15,12 +15,26 @@ function RealUI:AddRealUIProfileToAddOn(addonName)
     end
 end
 
+-- B322: add-ons whose RealUI profiles are written only where missing
+-- (private.AddOnsIfMissing, filled by AddonData/<AddOn>.lua). The wizard runs
+-- these on every setup; AddRealUIProfiles leaves them out, so a first-time
+-- account never writes over a profile either. Reset paths
+-- (AddRealUIProfileToAddOn, SetUpAddonProfile) still run the full writer.
+private.AddOnsIfMissing = private.AddOnsIfMissing or {}
+function RealUI:AddMissingRealUIProfiles()
+    for addonName, func in next, private.AddOnsIfMissing do
+        if _G.C_AddOns.IsAddOnLoaded(addonName) then
+            func()
+        end
+    end
+end
+
 function RealUI:AddRealUIProfiles()
     -- self:Print("AddRealUIProfiles called")
-    for addonName, func in next, private.AddOns do
-        _G.C_AddOns.IsAddOnLoaded(addonName)
-        -- self:Print("AddRealUIProfiles", addonName, "loaded:", isLoaded)
-        self:AddRealUIProfileToAddOn(addonName)
+    for addonName in next, private.AddOns do
+        if not private.AddOnsIfMissing[addonName] then
+            self:AddRealUIProfileToAddOn(addonName)
+        end
     end
 end
 

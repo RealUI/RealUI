@@ -1096,6 +1096,52 @@ function private.AddOns.Grid2()
     }
 end
 
+-- B322: write RealUI's Grid2 profiles only where they are missing, so Grid2
+-- installed after the first setup gets them from any wizard run. A profile
+-- that is already in Grid2DB.profiles is never written over: its own entry
+-- and its namespace entries (layout, frame, raid debuffs) are put back as they
+-- were after the full writer above has run. Reset paths keep the full writer.
+local GRID2_PROFILE_NAMES = { "RealUI", "RealUI-Healing" }
+local GRID2_NAMESPACES = { "Grid2Layout", "Grid2Frame", "Grid2RaidDebuffs" }
+private.AddOnsIfMissing = private.AddOnsIfMissing or {}
+function private.AddOnsIfMissing.Grid2()
+    local Grid2DB = _G.Grid2DB
+    if not (Grid2DB and Grid2DB.profiles) then return false end
+
+    -- The full writer indexes these namespaces' profile tables; create any
+    -- that are absent, as it does for Grid2RaidDebuffs.
+    Grid2DB.namespaces = Grid2DB.namespaces or {}
+    local namespaces = Grid2DB.namespaces
+    for _, ns in _G.ipairs(GRID2_NAMESPACES) do
+        namespaces[ns] = namespaces[ns] or {}
+        namespaces[ns].profiles = namespaces[ns].profiles or {}
+    end
+
+    local kept, anyMissing = {}, false
+    for _, name in _G.ipairs(GRID2_PROFILE_NAMES) do
+        if Grid2DB.profiles[name] then
+            local saved = { root = Grid2DB.profiles[name] }
+            for _, ns in _G.ipairs(GRID2_NAMESPACES) do
+                saved[ns] = namespaces[ns].profiles[name]
+            end
+            kept[name] = saved
+        else
+            anyMissing = true
+        end
+    end
+    if not anyMissing then return false end
+
+    private.AddOns.Grid2()
+
+    for name, saved in _G.next, kept do
+        Grid2DB.profiles[name] = saved.root
+        for _, ns in _G.ipairs(GRID2_NAMESPACES) do
+            namespaces[ns].profiles[name] = saved[ns]
+        end
+    end
+    return true
+end
+
 -- Optional migration for existing users: additively applies Grid2 3.x
 -- profile additions and removes obsolete spell references that no longer
 -- exist in the game. Returns true if any changes were made, false otherwise.
@@ -1342,6 +1388,11 @@ function private.CheckGrid2Migration()
 end
 
 function private.Profiles.Grid2()
+    -- B322: the specs are pointed at "RealUI" / "RealUI-Healing" below, also
+    -- on every profile change after setup (Core.lua OnProfileUpdate); write
+    -- whichever is missing first, so Grid2 never makes a default stub for it.
+    private.AddOnsIfMissing.Grid2()
+
     local db = _G.Grid2.profiles.char
     db.enabled = true
     for specIndex = 1, #RealUI.charInfo.specs do
