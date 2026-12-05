@@ -409,6 +409,11 @@ function CastBars:CreateCastBars(unitFrame, unit, unitData)
     unitFrame.Castbar = unitFrame:CreateAngle("CastBar", nil, unitFrame)
     local Castbar = unitFrame.Castbar
     Castbar:SetAngleVertex(info.leftVertex, info.rightVertex)
+    -- B355: the bar's background and border are drawn off the pixel grid
+    -- (AngleStatusBar SetPixels), the fill was not, so on a fractional
+    -- position (the target bar) it snapped a pixel past the border.
+    Castbar.fill:SetSnapToPixelGrid(false)
+    Castbar.fill:SetTexelSnappingBias(0)
     Castbar:SetStatusBarColor(interruptible:GetRGB())
     -- Castbar:smoothing       (false)
     -- Castbar:SetSmooth(false)
