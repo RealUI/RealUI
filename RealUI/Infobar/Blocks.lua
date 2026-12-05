@@ -1064,6 +1064,26 @@ function Infobar:CreateBlocks()
         [2] = CreateTextureMarkup(_G.FRIENDS_TEXTURE_DND, 16, 16, 15, 15, 0, 0.9375, 0, 0.9375),
     }
 
+    -- B340: className is nilable in the FriendList and BattleNet APIs, and a
+    -- friend's class may be one this client's class list lacks. Indexing
+    -- CUSTOM_CLASS_COLORS[nil].colorStr can throw after qTip:Acquire, before
+    -- Show. Fall back to grey instead.
+    local function ClassColorStr(classFile)
+        local color = classFile and _G.CUSTOM_CLASS_COLORS[classFile]
+        return color and color.colorStr or "ffbfbfbf"
+    end
+
+    -- B340: a tooltip whose OnEnter errors before Show stays acquired but
+    -- hidden. Its auto-hide timer is a child of the hidden tooltip, so it never
+    -- runs, and every later hover returned at IsAcquired until a block event
+    -- released it. Keep only a tooltip that is shown; rebuild any other.
+    local function IsTooltipOpen(block)
+        if not qTip:IsAcquired(block) then return false end
+        if block.tooltip and block.tooltip:IsShown() then return true end
+        qTip:Release(block.tooltip)
+        return false
+    end
+
     do  -- Guild Roster
         local RemoteChatStatus = {
             [0] = CreateTextureMarkup([[Interface\ChatFrame\UI-ChatIcon-ArmoryChat]], 16, 16, 15, 15, 0, 1, 0, 1, 73, 177, 73),
@@ -1102,7 +1122,8 @@ function Infobar:CreateBlocks()
 
             function RankSort(val1, val2)
                 if val1 ~= val2 then
-                    return rankTable[val1] < rankTable[val2]
+                    -- B340: a rank missing from the table would compare nil < nil
+                    return (rankTable[val1] or 0) < (rankTable[val2] or 0)
                 end
             end
         end
@@ -1185,17 +1206,18 @@ function Infobar:CreateBlocks()
                 end
             end,
             OnEnter = function(block, ...)
-                if qTip:IsAcquired(block) then return end
+                if IsTooltipOpen(block) then return end
                 --Infobar:debug("Guild: OnEnter", block.side, ...)
+                UpdateRanks()
 
                 local tooltip = qTip:Acquire(block, 1, "LEFT")
                 SetupTooltip(tooltip, block)
 
                 local gname = _G.GetGuildInfo("player")
-                tooltip:AddHeadingRow(gname)
+                tooltip:AddHeadingRow(gname or _G.GUILD)
 
                 local motd = _G.C_GuildInfo.GetMOTD()
-                if motd ~= "" then
+                if motd and motd ~= "" then
                     local row = tooltip:AddRow()
                     row:GetCell(1):SetJustifyH("LEFT"):SetMaxWidth(tableWidth):SetText(motd)
                 end
@@ -1208,23 +1230,27 @@ function Infobar:CreateBlocks()
                 guildData.cellGetTooltipText = Guild_GetTooltipText
                 for i = 1, _G.GetNumGuildMembers() do
                     local fullName, rank, _, lvl, _, zone, note, offnote, isOnline, status, class, _, _, isMobile = _G.GetGuildRosterInfo(i)
-                    if isOnline or isMobile then
+                    if fullName and (isOnline or isMobile) then
                         -- Remove server from name
                         local name = _G.Ambiguate(fullName, "guild")
 
                         -- Class color names
-                        name = _G.PLAYER_CLASS_NO_SPEC:format(_G.CUSTOM_CLASS_COLORS[class].colorStr, name)
+                        name = _G.PLAYER_CLASS_NO_SPEC:format(ClassColorStr(class), name)
 
-                        -- Tags
+                        -- Tags (B340: an unknown or nil status adds none)
                         if isMobile then
                             zone = _G.REMOTE_CHAT
-                            name = RemoteChatStatus[status] .. name
-                        elseif status > 0 then
+                            name = (RemoteChatStatus[status] or RemoteChatStatus[0]) .. name
+                        elseif status and PlayerStatus[status] then
                             name = PlayerStatus[status] .. name
                         end
 
                         -- Difficulty color levels
-                        lvl = ("|c%s%d|r"):format(RealUI.GetColorString(_G.GetQuestDifficultyColor(lvl)), lvl)
+                        if lvl then
+                            lvl = ("|c%s%d|r"):format(RealUI.GetColorString(_G.GetQuestDifficultyColor(lvl)), lvl)
+                        else
+                            lvl = ""
+                        end
 
                         if note == "" then note = nil end
                         if offnote == "" then offnote = nil end
@@ -1396,7 +1422,7 @@ function Infobar:CreateBlocks()
                 end
             end,
             OnEnter = function(block, ...)
-                if qTip:IsAcquired(block) then return end
+                if IsTooltipOpen(block) then return end
                 --Infobar:debug("Friends: OnEnter", block.side, ...)
 
                 local tooltip = qTip:Acquire(block, 1, "LEFT")
@@ -1440,7 +1466,9 @@ function Infobar:CreateBlocks()
                         -- App-only friends come back as "", which would print an empty "()"
                         if characterName and characterName ~= "" then
                             if canInvite then
-                                name = nameFormat:format(bnetFriendColor, name, _G.CUSTOM_CLASS_COLORS[ClassLookup[class]].colorStr, characterName)
+                                -- B340: classFilename skips the localised-name lookup
+                                local classFile = gameAccountInfo.classFilename or ClassLookup[class]
+                                name = nameFormat:format(bnetFriendColor, name, ClassColorStr(classFile), characterName)
                             else
                                 if ( _G.ENABLE_COLORBLIND_MODE == "1" ) then
                                     name = nameFormat:format(bnetFriendColor, name, "ff7b8489", characterName.._G.CANNOT_COOPERATE_LABEL)
@@ -1495,29 +1523,34 @@ function Infobar:CreateBlocks()
                 -- WoW Friends
                 for i = 1, _G.C_FriendList.GetNumOnlineFriends() do
                     local info = _G.C_FriendList.GetFriendInfoByIndex(i)
+                    -- B340: info and className are nilable in the FriendList API
+                    if info then
+                        -- Class color names
+                        local name = _G.PLAYER_CLASS_NO_SPEC:format(ClassColorStr(ClassLookup[info.className or ""]), info.name)
 
-                    -- Class color names
-                    local name = _G.PLAYER_CLASS_NO_SPEC:format(_G.CUSTOM_CLASS_COLORS[ClassLookup[info.className]].colorStr, info.name)
+                        if info.afk then
+                            name = PlayerStatus[1] .. name
+                        elseif info.dnd then
+                            name = PlayerStatus[2] .. name
+                        end
 
-                    if info.afk then
-                        name = PlayerStatus[1] .. name
-                    elseif info.dnd then
-                        name = PlayerStatus[2] .. name
+                        -- Difficulty color levels
+                        local level = ""
+                        if info.level then
+                            level = ("|c%s%d|r"):format(RealUI.GetColorString(_G.GetQuestDifficultyColor(info.level)), info.level)
+                        end
+
+                        -- Add Friend to list
+                        tinsert(friendsData, {
+                            id = #friendsData + i,
+                            info = {
+                                name, level, info.area, info.notes
+                            },
+                            meta = {
+                                #friendsData + i, info.level, {info.name}
+                            }
+                        })
                     end
-
-                    -- Difficulty color levels
-                    local level = ("|c%s%d|r"):format(RealUI.GetColorString(_G.GetQuestDifficultyColor(info.level)), info.level)
-
-                    -- Add Friend to list
-                    tinsert(friendsData, {
-                        id = #friendsData + i,
-                        info = {
-                            name, level, info.area, info.notes
-                        },
-                        meta = {
-                            #friendsData + i, info.level, {info.name}
-                        }
-                    })
                 end
 
                 local row = tooltip:AddRow()
@@ -2283,17 +2316,15 @@ function Infobar:CreateBlocks()
             main:SetStatusBarColor(r, g, b, alpha)
             main.rested:SetColorTexture(r, g, b, alpha * 0.3)
 
+            -- B343: one thin line, for the next state after the main bar's
             local nextState = watchStates[dbc.progressState]:GetNext()
-            for i = 1, 2 do
-                local bar = self[i]
-                if nextState ~= dbc.progressState then
-                    r, g, b = watchStates[nextState]:GetColor()
-                    bar:SetStatusBarColor(r, g, b, alpha * 1.5)
+            if nextState ~= dbc.progressState then
+                local bar = self[1]
+                r, g, b = watchStates[nextState]:GetColor()
+                bar:SetStatusBarColor(r, g, b, alpha * 1.5)
 
-                    local bgColor = Color.frame
-                    bar.bg:SetColorTexture(bgColor.r, bgColor.g, bgColor.b, alpha)
-                end
-                nextState = watchStates[nextState]:GetNext()
+                local bgColor = Color.frame
+                bar.bg:SetColorTexture(bgColor.r, bgColor.g, bgColor.b, alpha)
             end
         end
 
@@ -2324,20 +2355,24 @@ function Infobar:CreateBlocks()
                     main.restedTick:Hide()
                 end
 
+                -- B343: one thin line for the next state. Hidden when that is
+                -- the main bar's own state, or when its max is 0 (Forever's
+                -- PvP rank before any points), which drew an empty band.
+                local bar = watch[1]
                 local nextState = watchStates[dbc.progressState]:GetNext()
-                for i = 1, 2 do
-                    local bar = watch[i]
-                    if nextState ~= dbc.progressState then
-                        curValue, maxValue = watchStates[nextState]:GetStats()
-                        Infobar:debug("progress:"..i, nextState, curValue, maxValue)
-
-                        bar:SetMinMaxValues(0, maxValue)
-                        bar:SetValue(curValue)
-                        bar:Show()
-                    else
-                        bar:Hide()
-                    end
-                    nextState = watchStates[nextState]:GetNext()
+                local lineMax = 0
+                if nextState ~= dbc.progressState then
+                    curValue, maxValue = watchStates[nextState]:GetStats()
+                    Infobar:debug("progress:line", nextState, curValue, maxValue)
+                    lineMax = maxValue or 0
+                end
+                watch.lineValid = lineMax > 0
+                if watch.lineValid then
+                    bar:SetMinMaxValues(0, lineMax)
+                    bar:SetValue(curValue)
+                    bar:Show()
+                else
+                    bar:Hide()
                 end
 
                 watch:UpdateColors()
@@ -2378,7 +2413,7 @@ function Infobar:CreateBlocks()
                 local watch = Infobar.frame.watch
                 watch.main:Hide()
                 watch[1]:Hide()
-                watch[2]:Hide()
+                watch.lineValid = false
 
                 block:UnregisterAllEvents()
             end,
