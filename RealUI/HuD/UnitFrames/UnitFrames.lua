@@ -888,6 +888,111 @@ function UnitFrames:ResetBossPositions()
     self:RefreshBossRows()
 end
 
+--[[ B353: the "Reset position" of the Pet, Focus, Target of Target and Focus
+     Target tabs. These four take their default anchor from another unit frame
+     (Units/Pet.lua, Focus.lua, TargetTarget.lua, FocusTarget.lua), so the
+     General page's re-attach (FramePoint:ReattachToPositioners, positioner
+     frames only) skips them: once dragged or pinned, their saved `framePoint`
+     kept the X/Y offset boxes disabled for good.
+
+     The reset wipes the unit's `framePoint` on the profile in use, in place
+     (LibWindow holds it by reference, and FramePoint's PlaceFrame only goes
+     to the default anchor when the table is empty; a table holding `point`
+     or `scale` alone would be centred by LibWindow). Then RepositionFrames
+     puts the frame back on its partner at this layout's offsets, off its
+     mover, as for a frame never dragged, and the mover gets that same anchor
+     as its default (SetDefaultAnchor) so config mode shows it on the frame.
+     The spawn-time default alone would hold the offsets of the layout that
+     was active at login.
+
+     The undo is session-only, like the re-attach's: one entry per unit, the
+     wiped keys (`anchorTo` with them) and the table they came from. It is
+     offered only on that profile's table, and only while the table is still
+     empty: after a layout switch it would write into the other profile, after
+     a new drag it would overwrite it. Out of combat at once, else through the
+     group queue (the frames are secure unit frames). ]]
+local FOLLOWER_FRAMES = {
+    pet = "RealUIPetFrame",
+    focus = "RealUIFocusFrame",
+    targettarget = "RealUITargetTargetFrame",
+    focustarget = "RealUIFocusTargetFrame",
+}
+local followerUndo = {}
+
+local function GetFollowerFramePoint(unitKey)
+    if not FOLLOWER_FRAMES[unitKey] then return nil end
+    local unitDB = db and db.units and db.units[unitKey]
+    local framePoint = unitDB and unitDB.framePoint
+    return _G.type(framePoint) == "table" and framePoint or nil
+end
+
+local function RunSecure(fn)
+    if UnitFrames.QueueSecure then
+        UnitFrames.QueueSecure(fn)
+    else
+        fn()
+    end
+end
+
+--- Is this one of the four frames with a per-unit Reset position?
+function UnitFrames:IsFollowerUnit(unitKey)
+    return FOLLOWER_FRAMES[unitKey] ~= nil
+end
+
+--- Does this profile hold a drag or pin for the unit (the button's state)?
+function UnitFrames:HasFollowerDrag(unitKey)
+    local framePoint = GetFollowerFramePoint(unitKey)
+    return framePoint ~= nil and _G.next(framePoint) ~= nil
+end
+
+--- Is the unit's last reset still undoable here (same profile, nothing saved since)?
+function UnitFrames:CanUndoFollowerReset(unitKey)
+    local entry = followerUndo[unitKey]
+    local framePoint = GetFollowerFramePoint(unitKey)
+    return entry ~= nil and entry.config == framePoint and _G.next(framePoint) == nil
+end
+
+--- @return true when there was something to clear
+function UnitFrames:ResetFollowerPosition(unitKey)
+    if not self:HasFollowerDrag(unitKey) then return false end
+    local framePoint = GetFollowerFramePoint(unitKey)
+    local saved = {}
+    for key, value in _G.next, framePoint do
+        saved[key] = value
+    end
+    followerUndo[unitKey] = { config = framePoint, saved = saved }
+    _G.wipe(framePoint)
+
+    RunSecure(function()
+        self:RepositionFrames()
+        local frame = _G[FOLLOWER_FRAMES[unitKey]]
+        local point, relativeTo, relativePoint, x, y
+        if frame then
+            point, relativeTo, relativePoint, x, y = frame:GetPoint(1)
+        end
+        -- Not re-anchored (no positions for this layout): the frame still
+        -- hangs on its mover, which must not become its own default.
+        if point and relativeTo and relativeTo ~= FramePoint:GetMover(self, frame) then
+            FramePoint:SetDefaultAnchor(self, frame, point, relativeTo, relativePoint, x, y)
+        end
+    end)
+    return true
+end
+
+--- @return true when the saved position was put back
+function UnitFrames:UndoFollowerReset(unitKey)
+    if not self:CanUndoFollowerReset(unitKey) then return false end
+    local entry = followerUndo[unitKey]
+    followerUndo[unitKey] = nil
+    for key, value in _G.next, entry.saved do
+        entry.config[key] = value
+    end
+    -- Hangs the frame back on its mover and places the mover: pinned first,
+    -- else LibWindow's saved screen position.
+    RunSecure(function() FramePoint:RestorePosition(self) end)
+    return true
+end
+
 function UnitFrames:RepositionFrames()
     -- Get the positioner frame and force it to update its layout
     local positioner = _G["RealUIPositionersUnitFrames"]
@@ -1550,6 +1655,8 @@ end
 
 function UnitFrames:ResetPositions()
     -- Clear saved FramePoint positions for all units, restoring defaults
+    -- B353: nothing left for a follower's Undo reset to put back.
+    _G.wipe(followerUndo)
     for unitKey, unitConf in _G.next, db.units do
         if unitConf.framePoint then
             _G.wipe(unitConf.framePoint)

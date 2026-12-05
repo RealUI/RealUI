@@ -1600,13 +1600,17 @@ do -- UnitFrames
         local function OffsetsDisabled()
             return IsFramePointControlled(unitSlug)
         end
-        local offsetPinnedDesc = "\n\n|cffffcc00Disabled because this frame has been moved by"
-            .. " dragging or pinning, which hands it to the frame mover — these offsets no longer"
-            .. " drive it. Drag the frame itself to adjust.|r"
+        -- B353: the tooltip names the way back this tab has: Reset position
+        -- below for the four frames that hang from another unit frame, the
+        -- General page's re-attach for player and target (the six tabs here).
+        local offsetPinnedDesc = L["UnitFrames_OffsetsPinnedReattach"]
+        if UnitFrames:IsFollowerUnit(unitSlug) then
+            offsetPinnedDesc = L["UnitFrames_OffsetsPinnedReset"]
+        end
 
         unit.args.x = {
             name = L["General_XOffset"],
-            desc = offsetPinnedDesc,
+            desc = function() return OffsetsDisabled() and offsetPinnedDesc or nil end,
             type = "input",
             order = 10,
             disabled = OffsetsDisabled,
@@ -1619,7 +1623,7 @@ do -- UnitFrames
         }
         unit.args.y = {
             name = L["General_YOffset"],
-            desc = offsetPinnedDesc,
+            desc = function() return OffsetsDisabled() and offsetPinnedDesc or nil end,
             type = "input",
             order = 20,
             disabled = OffsetsDisabled,
@@ -1630,6 +1634,40 @@ do -- UnitFrames
                 UnitFrames:RepositionFrames()
             end,
         }
+        -- B353: drops the drag or pin on this profile, so the offsets above
+        -- drive the frame again; greyed while there is none (as the Boss tab's).
+        if UnitFrames:IsFollowerUnit(unitSlug) then
+            unit.args.positionReset = {
+                name = L["UnitFrames_GroupPositionReset"],
+                desc = L["UnitFrames_FollowerPositionResetDesc"],
+                type = "execute",
+                order = 21,
+                disabled = function()
+                    return not UnitFrames:HasFollowerDrag(unitSlug)
+                end,
+                func = function()
+                    UnitFrames:ResetFollowerPosition(unitSlug)
+                    if _G.InCombatLockdown() then
+                        _G.print(L["UnitFrames_FollowerPositionCombat"])
+                    end
+                end,
+            }
+            unit.args.positionResetUndo = {
+                name = L["UnitFrames_FollowerPositionUndo"],
+                desc = L["UnitFrames_FollowerPositionUndoDesc"],
+                type = "execute",
+                order = 22,
+                hidden = function()
+                    return not UnitFrames:CanUndoFollowerReset(unitSlug)
+                end,
+                func = function()
+                    UnitFrames:UndoFollowerReset(unitSlug)
+                    if _G.InCombatLockdown() then
+                        _G.print(L["UnitFrames_FollowerPositionCombat"])
+                    end
+                end,
+            }
+        end
         if ANCHORABLE_UNITS[unitSlug] then
             local suggested = ANCHORABLE_UNITS[unitSlug]
             unit.args.anchorTo = {
