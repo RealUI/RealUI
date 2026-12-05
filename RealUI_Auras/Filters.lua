@@ -46,11 +46,14 @@ Filters.presets = {
 -- `method` is a key of the engine's AuraContainerSortMethod. "Default" maps
 -- to ExpirationOnly, not to the engine's Default: that is what the HuD rows
 -- showed, because oUF fills in ExpirationOnly where a group names no sort
--- (addon-references/oUF/elements/auras.lua:250).
+-- (addon-references/oUF/elements/auras.lua:250). B357: the names say what the
+-- engine does. Its Expiration and Name sorts put your own auras first (then
+-- priority ones, then ones you can apply), so only ExpirationOnly is a plain
+-- time sort. The keys are the saved values; only the names changed.
 Filters.sortMethods = {
-    default    = { order = 1, name = "Default",        method = "ExpirationOnly" },
-    expiration = { order = 2, name = "Time remaining", method = "Expiration" },
-    name       = { order = 3, name = "Name",           method = "Name" },
+    default    = { order = 1, name = "Time remaining",                  method = "ExpirationOnly" },
+    expiration = { order = 2, name = "Mine first, then time remaining", method = "Expiration" },
+    name       = { order = 3, name = "Mine first, then name",           method = "Name" },
 }
 
 --- A row's "Hide these spells" list as the engine wants it: a new map of

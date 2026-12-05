@@ -511,6 +511,8 @@ function BuildRowOptions(rowKey, order)
             },
             sort = {
                 name = "Sort by",
+                desc = "Time remaining: the aura closest to running out first, auras without a timer last.\n\n"
+                    .. "Mine first: your own auras before everyone else's, then the order named.",
                 type = "select",
                 values = function() return Values(Filters.sortMethods) end,
                 sorting = function() return Sorting(Filters.sortMethods) end,
@@ -521,6 +523,7 @@ function BuildRowOptions(rowKey, order)
             },
             sortReverse = {
                 name = "Reverse order",
+                desc = "Turns the whole order round: with a Mine first sort, everyone else's auras then come first, and auras without a timer lead.",
                 type = "toggle",
                 order = 22,
                 disabled = Off,
