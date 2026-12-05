@@ -503,6 +503,10 @@ local function DumpGroups(out, UF, ctx)
             local bh = (rdb.size.y + spacing) * 5 - spacing
             local linked = kind == "linked default" or kind == "dragged in the band"
             local l = linked and (al + aw / 2 - bw / 2) or al
+            -- B323: a linked block of 26 and up stands right of the stance
+            -- bar where the centred one would meet it (Center 4).
+            local clearLeft = linked and UF.GetRaidBlockClearLeft and UF:GetRaidBlockClearLeft(8)
+            if clearLeft then l = clearLeft end
             local b = linked and ab or (ab + ah - bh)
             ctx.block = { l, b, l + bw, b + bh, linked and "linked" or "Left side" }
         end

@@ -335,8 +335,12 @@ function UnitFrames:UpdateGroupLink()
 end
 
 function UnitFrames:REALUI_ACTIONBARS_LAYOUT_CHANGED()
-    if linkSource then return end -- already on the band frame
-    self:UpdateGroupLink()
+    if not linkSource then -- not yet on the band frame
+        self:UpdateGroupLink()
+    end
+    -- B323: the band carries the block, but a new Center can bring it to the
+    -- stance bar or away from it; the side is decided again behind the link.
+    if self.UpdateRaidBlockSide then self:UpdateRaidBlockSide() end
 end
 
 --[[ Style ]]--
@@ -597,14 +601,96 @@ local function IsLinked(which)
     return UnitFrames:GetGroupPosition() == "bars"
 end
 
--- The header anchor rule (design.md, decision 7; LB-D2 b).
-local function AnchorHeader(header, holder, linked)
+--[[ B323 (LB-D33 b): the linked raid block and the stance bar. The stance bar
+     stands at a fixed spot left of the centred main bars (its right edge at
+     751.15, its top at 49 at 4K). Only at Center 4 ("3 Center - 0 Bottom")
+     is the block low enough to reach it (bottom 24.16), and only from six
+     columns (26 players and up). There the block stops being centred: its
+     left edge stands STANCE_GAP right of the stance bar and it grows to the
+     right. Everywhere else the rule below is the centred one, unchanged.
+
+     Decided from the frames where they stand, not from the Center setting:
+     the block a centred header of `columns` columns would make, against the
+     stance bar's rect, both in UIParent units. Five columns or fewer never
+     shift (MIN_SHIFT_COLUMNS), so a raid of 25 or fewer keeps every rect.
+     A class with no forms has no stance bar in the way.
+
+     Out of combat only, like every move of the chain: the roster, form and
+     band changes below queue through QueueSecure, so a raid that passes 25
+     in a fight moves once combat ends. No secure snippet. ]]
+local STANCE_GAP = 4
+local MIN_SHIFT_COLUMNS = 6
+local ROWS_PER_COLUMN = 5 -- unitsPerColumn of the raid header
+
+-- The rect of `frame` in UIParent units, or nil.
+local function UIRect(frame)
+    if not frame then return nil end
+    local l, b, w, h = frame:GetRect()
+    if l == nil or b == nil or w == nil or h == nil then return nil end
+    if _G.issecretvalue(l) or _G.issecretvalue(b) or _G.issecretvalue(w) or _G.issecretvalue(h) then
+        return nil
+    end
+    local ratio = frame:GetEffectiveScale() / _G.UIParent:GetEffectiveScale()
+    return l * ratio, b * ratio, w * ratio, h * ratio
+end
+
+--- The left edge, in UIParent units, a linked raid block of `columns` columns
+--- hung from `holder` takes to stay clear of the stance bar; nil when the
+--- centred block is clear of it (or there is no stance bar in the way).
+local function GetStanceClearLeft(holder, columns)
+    if not columns or columns < MIN_SHIFT_COLUMNS then return nil end
+    local stance = _G.RealUI_AB_Stance
+    if not (stance and stance:IsShown()) then return nil end
+    if (_G.GetNumShapeshiftForms() or 0) <= 0 then return nil end
+    local sl, sb, sw, sh = UIRect(stance)
+    local hl, hb, hw = UIRect(holder)
+    if not (sl and hl) then return nil end
+
+    local rdb = GetRaidDB()
+    local spacing = rdb.spacing or 2
+    local bw = (rdb.size.x + spacing) * columns - spacing
+    local bh = (rdb.size.y + spacing) * ROWS_PER_COLUMN - spacing
+    local centre = hl + hw / 2
+    local left, bottom = centre - bw / 2, hb
+    local meets = left < sl + sw and sl < left + bw and bottom < sb + sh and sb < bottom + bh
+    if not meets then return nil end
+    return sl + sw + STANCE_GAP
+end
+
+--- B323, for RealUI_Dev's layout dump and the in-game check: the left edge
+--- (UIParent units) of a linked raid block of `columns` columns on the raid
+--- anchor as it stands now, or nil when it is centred.
+function UnitFrames:GetRaidBlockClearLeft(columns)
+    if not anchorHolder then return nil end
+    return GetStanceClearLeft(anchorHolder, columns)
+end
+
+-- The header anchor rule (design.md, decision 7; LB-D2 b). `columns`: how
+-- many columns the block has (the live raid's, or the preview's); nil or
+-- under six for the party and small raids, which keeps the centred rule.
+local function AnchorHeader(header, holder, linked, columns)
     header:ClearAllPoints()
     if linked then
-        header:SetPoint("BOTTOM", holder, "BOTTOM", 0, 0)
+        local clearLeft = GetStanceClearLeft(holder, columns)
+        if clearLeft then
+            local hl, _, hw = UIRect(holder)
+            local centre = hl + hw / 2
+            local ratio = _G.UIParent:GetEffectiveScale() / header:GetEffectiveScale()
+            header:SetPoint("BOTTOMLEFT", holder, "BOTTOM", (clearLeft - centre) * ratio, 0)
+        else
+            header:SetPoint("BOTTOM", holder, "BOTTOM", 0, 0)
+        end
     else
         header:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
     end
+end
+
+-- The live raid's column count: one column per five members.
+local function GetRaidColumns()
+    if not _G.IsInRaid() then return 0 end
+    local members = _G.GetNumGroupMembers()
+    if _G.issecretvalue(members) or not members then return 0 end
+    return _G.math.ceil(members / ROWS_PER_COLUMN)
 end
 
 --- Bring the group anchors and headers in line with the current layout's data:
@@ -625,7 +711,7 @@ function UnitFrames:UpdateGroupAnchors()
     end
     QueueSecure(function()
         if UnitFrames.raidHeader then
-            AnchorHeader(UnitFrames.raidHeader, anchorHolder, IsLinked("raid"))
+            AnchorHeader(UnitFrames.raidHeader, anchorHolder, IsLinked("raid"), GetRaidColumns())
         end
         if UnitFrames.partyHeader then
             AnchorHeader(UnitFrames.partyHeader, partyAnchor, IsLinked("party"))
@@ -633,6 +719,57 @@ function UnitFrames:UpdateGroupAnchors()
     end)
     UnitFrames:LayoutGroupPreviews()
 end
+
+--- B323: re-apply the raid header's rule when what decides the stance-bar
+--- side may have changed (the roster, the forms, the band). Queued: in combat
+--- it runs when combat ends. Skipped when the side and the edge are the same
+--- as the header's point already says, so a roster change that keeps the
+--- column count re-anchors nothing.
+--- QueueSecure does not de-duplicate, so one queued decision at a time: a run
+--- of roster events in combat adds one entry, not one per event.
+local sideQueued = false
+local HookStanceBar
+local function UpdateRaidBlockSide()
+    HookStanceBar()
+    if not sideQueued then
+        sideQueued = true
+        QueueSecure(function()
+            sideQueued = false
+            local header = UnitFrames.raidHeader
+            if not (header and anchorHolder) then return end
+            local linked = IsLinked("raid")
+            local clearLeft = linked and GetStanceClearLeft(anchorHolder, GetRaidColumns())
+            local point = header:GetPoint(1)
+            if linked and not clearLeft and point == "BOTTOM" then return end
+            if not linked and point == "TOPLEFT" then return end
+            AnchorHeader(header, anchorHolder, linked, GetRaidColumns())
+        end)
+    end
+    UnitFrames:LayoutGroupPreviews()
+end
+
+UnitFrames.UpdateRaidBlockSide = UpdateRaidBlockSide
+
+-- The stance bar's own changes: its visibility rule shows and hides it
+-- (vehicle, pet battle, override bar), and a drop or a Free placement re-sets
+-- its point, none of which sends a message. RealUI_ActionBars builds the frame
+-- after this file loads, so the hooks go on the first time it exists. Post
+-- hooks on RealUI's own frame; they only queue the decision above.
+local stanceHooked = false
+function HookStanceBar()
+    if stanceHooked then return end
+    local stance = _G.RealUI_AB_Stance
+    if not stance then return end
+    stanceHooked = true
+    stance:HookScript("OnShow", UpdateRaidBlockSide)
+    stance:HookScript("OnHide", UpdateRaidBlockSide)
+    _G.hooksecurefunc(stance, "SetPoint", UpdateRaidBlockSide)
+end
+
+local sideWatcher = _G.CreateFrame("Frame")
+sideWatcher:RegisterEvent("GROUP_ROSTER_UPDATE")
+sideWatcher:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
+sideWatcher:SetScript("OnEvent", UpdateRaidBlockSide)
 
 --- Clear the current layout's saved raid and party positions; both anchors go
 --- back to the default of the current choice (Requirement 4.7; the config's
@@ -1019,7 +1156,7 @@ end
 --- Plain frames that nothing secure hangs from, so no queue.
 function UnitFrames:LayoutGroupPreviews()
     if testFrame and anchorHolder then
-        AnchorHeader(testFrame, anchorHolder, IsLinked("raid"))
+        AnchorHeader(testFrame, anchorHolder, IsLinked("raid"), testGroups)
     end
     if partyTestFrame and partyAnchor then
         AnchorHeader(partyTestFrame, partyAnchor, IsLinked("party"))
