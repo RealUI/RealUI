@@ -206,10 +206,10 @@ local FormatError do
     end
 end
 
--- BugGrabber is embedded, but its load bails out when it believes a standalone
--- !BugGrabber is enabled for this character (it asks with the full player name,
--- which is what UnitName returns on WoW Forever). Tolerate its absence here
--- rather than throwing from every error-frame path.
+-- BugGrabber is embedded, but its load bails out when a standalone !BugGrabber
+-- is enabled for this character (asked by GUID) and already loaded (the RealUI
+-- patch in Libs/!BugGrabber/BugGrabber.lua). Tolerate its absence here rather
+-- than throwing from every error-frame path.
 local function GetErrorDB()
     return _G.BugGrabber and _G.BugGrabber:GetDB() or {}
 end
@@ -333,7 +333,6 @@ end
 _G.EventRegistry:RegisterCallback("BugGrabber.BugGrabbed", errorFrame.BugGrabber_BugGrabbed, errorFrame)
 _G.EventRegistry:TriggerEvent("BugGrabber.DisplayRegistered")
 errorFrame:RegisterEvent("ADDON_LOADED")
-errorFrame:RegisterEvent("LUA_WARNING")
 errorFrame:SetScript("OnEvent", function(dialog, event, ...)
     if dialog[event] then
         dialog[event](...)
