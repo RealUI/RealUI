@@ -28,6 +28,20 @@ local RealUIAddOnsOrder = {
     "Skada",
 }
 
+-- B322: add-ons with a Reset row and nothing else, in order, each with its
+-- Reset tooltip. Grid2 is deliberately not in RealUIAddOns: SetProfileKeys and
+-- SetProfileLayout switch profiles by layout, which would fight the per-spec
+-- map private.Profiles.Grid2 writes. It has no db.addonControl entry either:
+-- GridLayout.lua reads an addonControl.Grid2 entry as an old flag and raises
+-- its reset popup. The Reset runs RealUI:SetUpAddonProfile("Grid2"): the full
+-- writer over "RealUI" and "RealUI-Healing", the spec map, the reload dialog.
+local ResetOnlyAddOns = {
+    "Grid2",
+    Grid2 = "Write |cff0099ffRealUI|r's |cffffffffGrid2|r profiles again.\n"
+        .. "This replaces the \"RealUI\" and \"RealUI-Healing\"\n"
+        .. "profiles; your other Grid2 profiles stay as they are.",
+}
+
 ----------------------------
 ---- Profile Management ----
 ----------------------------
@@ -141,6 +155,42 @@ local function CreateFS(parent, justify, size)
     local f = parent:CreateFontString(nil, "OVERLAY", font)
     f:SetJustifyH(justify)
     return f
+end
+-- B322: one Reset-only row (ResetOnlyAddOns) under the last row: the add-on's
+-- name in the AddOn column, no Base or Pos checkbox, and a Reset button in
+-- the right-hand column like the other rows'. Returns the new label and button
+-- for the next row to hang from.
+local function AddResetOnlyRow(parent, addon, prevLabel, prevReset)
+    local fs = parent:CreateFontString(nil, "OVERLAY")
+    fs:SetFontObject("SystemFont_Shadow_Med1")
+    fs:SetText(addon)
+    if prevLabel then
+        fs:SetPoint("TOPLEFT", prevLabel, "BOTTOMLEFT", 0, -7)
+    else
+        fs:SetPoint("TOPLEFT", parent, "TOPLEFT", 6, -6)
+    end
+
+    local button = CreateTextButton("Reset", parent, 60, 18)
+    button.addon = addon
+    if prevReset then
+        button:SetPoint("TOPRIGHT", prevReset, "BOTTOMRIGHT", 0, -1)
+        parent.lastReset = button
+    else
+        button:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -4, -4)
+        parent.firstReset = button
+    end
+    button:SetScript("OnClick", function(self)
+        RealUI:SetUpAddonProfile(self.addon)
+    end)
+    button:SetScript("OnEnter", function(self)
+        _G.GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT", 64, 4)
+        _G.GameTooltip:AddLine(ResetOnlyAddOns[addon])
+        _G.GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function()
+        if _G.GameTooltip:IsShown() then _G.GameTooltip:Hide() end
+    end)
+    return fs, button
 end
 local function CreateWindow(name, width, height)
     local f = _G.CreateFrame("Frame", name, _G.UIParent)
@@ -293,6 +343,16 @@ function AddonControl:CreateOptionsFrame()
         end
     end
 
+    -- B322: the add-ons with a Reset row only (Grid2). Not in cbBase or
+    -- cbPosition, so the OnShow loop below never reads them.
+    local numRows = cnt
+    for _, addon in _G.ipairs(ResetOnlyAddOns) do
+        if _G.C_AddOns.IsAddOnLoaded(addon) then
+            numRows = numRows + 1
+            prevLabel, prevReset = AddResetOnlyRow(acAddonSect, addon, prevLabel, prevReset)
+        end
+    end
+
     acO:SetScript("OnShow", function()
         local addon
         for i = 1, cnt do
@@ -302,7 +362,7 @@ function AddonControl:CreateOptionsFrame()
             cbBase[i]:SetChecked(db.addonControl[addon].profiles.base.use)
         end
     end)
-    acO:SetHeight(84 + (cnt * 19.25))
+    acO:SetHeight(84 + (numRows * 19.25))
     acO:Show()
 end
 
