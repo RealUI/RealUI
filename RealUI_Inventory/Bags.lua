@@ -1620,6 +1620,8 @@ local function CreateBag(bagType)
         function(dialog)
             _G.GameTooltip:SetOwner(dialog, "ANCHOR_LEFT")
             _G.GameTooltip_SetTitle(_G.GameTooltip, _G.SETTINGS, nil, true)
+            -- B368: the filter menu has no other pointer to it.
+            _G.GameTooltip_AddNormalLine(_G.GameTooltip, L.Inventory_AssignHint, true)
 
             _G.GameTooltip:Show()
         end)
