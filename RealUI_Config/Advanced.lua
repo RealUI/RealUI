@@ -1121,12 +1121,22 @@ do -- Inventory
             disabled = function()
                 return not filter:IsEnabled()
             end,
-            get = function() return tostring(filter:GetIndex()) end,
+            get = function() return tostring(filter:GetIndex() or "") end,
+            -- B363: a whole position from 1 to the filter count. A dropped
+            -- item puts its link here, which saved nil as the position.
+            validate = function(_, value)
+                local index = tonumber(value)
+                if not index or index ~= _G.floor(index)
+                or index < 1 or index > Inventory:GetNumFilters() then
+                    return L.Inventory_BadPosition:format(Inventory:GetNumFilters())
+                end
+                return true
+            end,
             set = function(_, value)
                 filter:SetIndex(tonumber(value))
             end,
             order = function()
-                return filter:GetIndex() * 10
+                return (filter:GetIndex() or 0) * 10
             end,
         }
         args.filters.args[tag.."Up"] = {
@@ -1142,7 +1152,7 @@ do -- Inventory
                 filter:SetIndex(filter:GetIndex() - 1)
             end,
             order = function()
-                return (filter:GetIndex() * 10) + 1
+                return ((filter:GetIndex() or 0) * 10) + 1
             end,
         }
         args.filters.args[tag.."Down"] = {
@@ -1157,7 +1167,7 @@ do -- Inventory
                 filter:SetIndex(filter:GetIndex() + 1)
             end,
             order = function()
-                return (filter:GetIndex() * 10) + 2
+                return ((filter:GetIndex() or 0) * 10) + 2
             end,
         }
 
@@ -1178,7 +1188,7 @@ do -- Inventory
                     Inventory.Update()
                 end,
                 order = function()
-                    return (filter:GetIndex() * 10) + 3
+                    return ((filter:GetIndex() or 0) * 10) + 3
                 end,
             }
         else
@@ -1195,7 +1205,7 @@ do -- Inventory
                     Inventory.Update()
                 end,
                 order = function()
-                    return (filter:GetIndex() * 10) + 3
+                    return ((filter:GetIndex() or 0) * 10) + 3
                 end,
             }
             args.filters.args[tag.."Enable"] = {
@@ -1211,7 +1221,7 @@ do -- Inventory
                     Inventory.Update()
                 end,
                 order = function()
-                    return (filter:GetIndex() * 10) + 3
+                    return ((filter:GetIndex() or 0) * 10) + 3
                 end,
             }
         end

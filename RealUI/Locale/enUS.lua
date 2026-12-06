@@ -194,6 +194,7 @@ L["Install_UseHighResDec"] = "Set up RealUI using 2x UI Scaling so that UI eleme
 L["Inventory"] = "Inventory"
 L["Inventory_AddFilter"] = "Create a new filter bag"
 L["Inventory_AddFilterDesc"] = "New filter bags cannot share a name with an existing one. They are not case sensitive."
+L["Inventory_BadPosition"] = "Enter a position from 1 to %d."
 L["Inventory_Duplicate"] = "A filter with this name already exists."
 L["Inventory_MaxHeight"] = "Max Height"
 L["Inventory_MaxHeightDesc"] = "The height at which Inventory will create a new column, as a percentage of screen height."

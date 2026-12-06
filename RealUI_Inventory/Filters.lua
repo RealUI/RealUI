@@ -7,6 +7,7 @@ local _, private = ...
 local RealUI = _G.RealUI
 local Inventory = private.Inventory
 local L = RealUI.L
+local floor, huge, sort = _G.math.floor, _G.math.huge, _G.table.sort
 
 local menu do
     local MenuFrame = RealUI:GetModule("MenuFrame")
@@ -96,6 +97,14 @@ do
         return Inventory.db.global.filters[self.tag]
     end
     function FilterMixin:SetIndex(newIndex)
+        -- B363: only a whole position from 1 to the filter count. Anything
+        -- else (nil from an item link dropped in the config box, 0, 1.5, past
+        -- the end) saved a position IndexedFilters never reaches.
+        if type(newIndex) ~= "number" or newIndex ~= floor(newIndex)
+        or newIndex < 1 or newIndex > Inventory:GetNumFilters() then
+            return
+        end
+
         local oldIndex = Inventory.db.global.filters[self.tag]
         local filter = Inventory:GetFilterAtIndex(newIndex)
         Inventory.db.global.filters[self.tag] = newIndex
@@ -158,6 +167,8 @@ do
         numFilters = numFilters - 1
         Inventory.db.global.filters[tag] = nil
         filters[tag] = nil
+        -- B363: close the gap, or the top filter falls past numFilters.
+        Inventory:RenumberFilters()
 
         if Inventory.db.global.customFilters[tag] or clearItems then
             Inventory:ClearAssignedItems(tag)
@@ -193,6 +204,49 @@ do
         return filter
     end
 
+
+    -- B363: give every filter a unique position 1..N. Sorted by saved
+    -- position; a missing or bad one goes last, and ties (two filters at one
+    -- position, from AceDB's defaults filling a hole, or 4.3.0's Keyring
+    -- moving the defaults after it) go by filterList order, custom filters
+    -- after the built-ins. Saved positions of filters that do not exist here
+    -- are dropped, so they cannot shadow a real one in GetFilterAtIndex.
+    function Inventory:RenumberFilters()
+        local saved = Inventory.db.global.filters
+        local listOrder = {}
+        for i, info in ipairs(private.filterList) do
+            listOrder[info.tag] = i
+        end
+
+        local function Position(tag)
+            local index = saved[tag]
+            if type(index) == "number" and index >= 1 then
+                return index
+            end
+            return huge
+        end
+
+        local tags = {}
+        for tag in next, filters do
+            tinsert(tags, tag)
+        end
+        sort(tags, function(a, b)
+            local pa, pb = Position(a), Position(b)
+            if pa ~= pb then return pa < pb end
+            local la, lb = listOrder[a] or huge, listOrder[b] or huge
+            if la ~= lb then return la < lb end
+            return a < b
+        end)
+
+        for tag in next, saved do
+            if not filters[tag] then
+                saved[tag] = nil
+            end
+        end
+        for i, tag in ipairs(tags) do
+            saved[tag] = i
+        end
+    end
 
     local function iPairsFilter(filterTable, index)
         index = index + 1
@@ -377,6 +431,8 @@ function private.CreateFilters()
     for i, info in ipairs(private.filterList) do
         Inventory:CreateFilter(info)
     end
+    -- B363: repairs positions broken before this build on the first load.
+    Inventory:RenumberFilters()
     menu:UpdateLines()
 end
 
