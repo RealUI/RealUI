@@ -31,6 +31,17 @@ function ClassResource:GetResources()
     return self.points.info, self.bar and self.bar.info
 end
 
+--- B352 (a): why the class points page has nothing to set, or nil. Only
+--- retail shamans outside Enhancement: oUF's element shows Maelstrom Weapon
+--- for the Enhancement talent only, and Elemental's Maelstrom is a power on
+--- the main power bar. Read live, so a spec change updates the page.
+function ClassResource:GetUntrackedReason()
+    if playerClass ~= "SHAMAN" or RealUI.isForever then return nil end
+    local known = _G.C_SpellBook.IsSpellKnownOrInSpellBook(187880, 0, false)
+    if known then return nil end
+    return "Maelstrom Weapon is tracked for Enhancement shamans only. Elemental's Maelstrom is shown on the power bar."
+end
+
 function ClassResource:ForceUpdate()
     local pts, bar = ClassResource.points, ClassResource.bar
     if pts and pts.ForceUpdate then
@@ -378,6 +389,79 @@ function ClassResource:CreateStagger(unitFrame, unit)
     return Stagger
 end
 
+--[[ B352 (b): Maelstrom Weapon on WoW Forever.
+
+     oUF's ClassPower knows only retail's shaman spells (talent 187880, buff
+     344179), so on Forever it never shows. RealUI drives the same icons
+     itself through the element's two override hooks: the buff is Forever's
+     408505 (read in game 2026-12-05: `applications` a plain number out of
+     combat, max 5 from the talent tooltip). Shown whenever the class
+     resource is on; with "Hide unused" (the default) only stacks show.
+     If the stack count ever arrives secret (in combat), the icons hide for
+     that update instead of erroring: nothing to compare. ]]--
+local FOREVER_MAELSTROM_WEAPON = 408505
+local FOREVER_MAELSTROM_MAX = 5
+
+local function ForeverMaelstromUpdate(unitFrame, event, unit)
+    local element = unitFrame.ClassPower
+    if event == "ClassPowerDisable" then
+        -- oUF's disable has unregistered UNIT_AURA: the next visibility
+        -- pass must enable again.
+        element.ruiMaelstromOn = nil
+        return
+    end
+    if unit and unit ~= "player" then return end
+
+    local aura = _G.C_UnitAuras.GetPlayerAuraBySpellID(FOREVER_MAELSTROM_WEAPON)
+    -- issecretvalue first: a secret value cannot even be truth-tested.
+    local cur = aura and aura.applications
+    if _G.issecretvalue(cur) then
+        for i = 1, #element do element[i]:Hide() end
+        return
+    end
+    cur = type(cur) == "number" and cur or 0
+
+    local maxPoints = FOREVER_MAELSTROM_MAX
+    for i = 1, #element do
+        if i <= maxPoints then
+            element[i]:SetValue(i <= cur and 1 or 0)
+        else
+            element[i]:SetValue(0)
+            element[i]:Hide()
+        end
+    end
+    if element.PostUpdate then
+        element:PostUpdate(cur, maxPoints, true, false, "MAELSTROM")
+    end
+end
+
+local function ForeverMaelstromColor(unitFrame)
+    local element = unitFrame.ClassPower
+    local colors = unitFrame.colors and unitFrame.colors.power
+    local color = colors and (colors.MAELSTROM or colors[_G.Enum.PowerType.Maelstrom])
+    if not (color and color.GetRGB) then return end
+    local r, g, b = color:GetRGB()
+    for i = 1, #element do
+        local icon = element[i]
+        icon:SetStatusBarColor(r, g, b)
+        local mu = icon.bg and icon.bg.multiplier
+        if mu then icon.bg:SetVertexColor(r * mu, g * mu, b * mu) end
+    end
+end
+
+local function ForeverMaelstromVisibility(unitFrame, event)
+    local element = unitFrame.ClassPower
+    if not element.ruiMaelstromOn and element.ClassPowerEnable then
+        element.ruiMaelstromOn = true
+        ForeverMaelstromColor(unitFrame)
+        -- oUF's own enable: registers UNIT_AURA on its Path, which runs
+        -- our Override, and runs it once now.
+        element.ClassPowerEnable(unitFrame, true)
+    else
+        ForeverMaelstromUpdate(unitFrame, event, "player")
+    end
+end
+
 function ClassResource:Setup(unitFrame, unit)
     -- Store unitFrame for potential future use by SwitchDHSpec
     self._unitFrame = unitFrame
@@ -408,11 +492,21 @@ function ClassResource:Setup(unitFrame, unit)
             self.points = self:CreateRunes(unitFrame, unit)
         else
             self.points = self:CreateClassPower(unitFrame, unit)
+            if playerClass == "SHAMAN" and RealUI.isForever then
+                self.points.Override = ForeverMaelstromUpdate
+                self.points.OverrideVisibility = ForeverMaelstromVisibility
+                -- oUF's own colour pass reads updaters only its own
+                -- visibility pass sets; ClassPowerEnable hooks it to
+                -- SPELLS_CHANGED, so it must be ours too.
+                self.points.UpdateColor = ForeverMaelstromColor
+            end
         end
     else
         self.points = {}
     end
-    self.points.info = {token = power.token, name = _G[power.token] or power.name or power.token}
+    -- B352: an explicit name wins over the token's global string, so the
+    -- shaman page says "Maelstrom Weapon", not Elemental's "Maelstrom".
+    self.points.info = {token = power.token, name = power.name or _G[power.token] or power.token}
 
     -- Bars
     if playerClass == "MONK" then
@@ -496,6 +590,8 @@ local classPowers = {
         max = 5
     },
     DEMONHUNTER = {token = "SOUL_FRAGMENTS", max = 1, name = "Soul Fragments"},
+    -- B352: Maelstrom Weapon (Enhancement on retail; Forever's own buff,
+    -- max 5, driven by RealUI above). The name is set in OnInitialize.
     SHAMAN = {token = "MAELSTROM", max = 10},
     WARLOCK = {type = _G.Enum.PowerType.SoulShards, token = "SOUL_SHARDS"},
     EVOKER = {type = _G.Enum.PowerType.Essence, token = "POWER_TYPE_ESSENCE", name = "Essence"},
@@ -579,6 +675,11 @@ function ClassResource:OnInitialize()
     pointDB, barDB = db.points, db.bar
 
     power = classPowers[playerClass] or classPowers.default
+    if playerClass == "SHAMAN" then
+        local spellID = RealUI.isForever and FOREVER_MAELSTROM_WEAPON or 344179
+        power.name = _G.C_Spell.GetSpellName(spellID) or "Maelstrom Weapon"
+        if RealUI.isForever then power.max = FOREVER_MAELSTROM_MAX end
+    end
     power.max = power.max or 10
     self.isRunes = power.type == _G.Enum.PowerType.Runes
 

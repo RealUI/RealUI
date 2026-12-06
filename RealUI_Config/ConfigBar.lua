@@ -2302,6 +2302,15 @@ do -- ClassResource
                     end,
                     order = 12,
                 },
+                -- B352 (a): one line where nothing can show (retail shaman
+                -- outside Enhancement); the options below hide then.
+                untracked = {
+                    name = function() return ClassResource:GetUntrackedReason() or "" end,
+                    type = "description",
+                    fontSize = "medium",
+                    hidden = function() return not ClassResource:GetUntrackedReason() end,
+                    order = 0,
+                },
                 position = {
                     name = L["General_Position"],
                     type = "group",
@@ -2369,6 +2378,19 @@ do -- ClassResource
             }
         }
         CombatFader:AddFadeConfig(MODNAME, pointOptions, 50, true)
+
+        -- B352 (a): while the page has nothing to set, every option but the
+        -- note hides; each keeps its own hidden test otherwise.
+        for key, option in next, pointOptions.args do
+            if key ~= "untracked" then
+                local ownHidden = option.hidden
+                option.hidden = function(...)
+                    if ClassResource:GetUntrackedReason() then return true end
+                    if _G.type(ownHidden) == "function" then return ownHidden(...) end
+                    return ownHidden
+                end
+            end
+        end
 
         if bars then
             barOptions = {
