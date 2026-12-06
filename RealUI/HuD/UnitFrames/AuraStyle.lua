@@ -64,7 +64,13 @@ RealUI.AuraNumberOutline = OutlineNumbers
 -- it. The structured textFormat (DurationTextBindingFormatOptions) owns the
 -- whole string instead: a NumericRuleFormatter with magnitude breakpoints
 -- renders bare seconds, then 51m / 3h / 2d. Seconds round up so 0.4s reads
--- "1", not "0"; m/h/d floor via quotient division, the usual convention.
+-- "1", not "0".
+--
+-- B364: m/h/d round to nearest, as CooldownCount does (and Blizzard's
+-- SecondsToTimeAbbrev rounds up): the quotient division alone floored, so a
+-- fresh 1h 59m buff read "1h". The breakpoint's step rounds the input before
+-- the division; the thresholds sit where the rounded value reaches the next
+-- unit (59.5 s, 59.5 m, 23.5 h, CooldownCount's), so "60m" and "24h" never show.
 local durationTextFormat
 function RealUI.GetAuraDurationTextFormat()
     if durationTextFormat == nil then
@@ -72,13 +78,17 @@ function RealUI.GetAuraDurationTextFormat()
         if _G.C_StringUtil and _G.C_StringUtil.CreateNumericRuleFormatter then
             local ok, formatter = _G.pcall(_G.C_StringUtil.CreateNumericRuleFormatter)
             if ok and formatter then
+                local Nearest = _G.Enum.NumericRuleFormatRounding.Nearest
                 local set = _G.pcall(formatter.SetBreakpoints, formatter, {
                     { threshold = 0, format = "%d", components = {
                         { step = 1, rounding = _G.Enum.NumericRuleFormatRounding.Up },
                     } },
-                    { threshold = 60, format = "%dm", components = { { div = 60 } } },
-                    { threshold = 3600, format = "%dh", components = { { div = 3600 } } },
-                    { threshold = 86400, format = "%dd", components = { { div = 86400 } } },
+                    { threshold = 59.5, step = 60, rounding = Nearest,
+                      format = "%dm", components = { { div = 60 } } },
+                    { threshold = 3570, step = 3600, rounding = Nearest,
+                      format = "%dh", components = { { div = 3600 } } },
+                    { threshold = 84600, step = 86400, rounding = Nearest,
+                      format = "%dd", components = { { div = 86400 } } },
                 })
                 if set then
                     durationTextFormat = {
