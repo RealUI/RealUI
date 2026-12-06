@@ -44,7 +44,7 @@ function private.ApplyBindings()
         _G.SetOverrideBindingClick(bindingOwner, false, key, buttonName, "LeftButton")
         local button = _G[buttonName]
         if button and button.HotKey then
-            button.HotKey:SetText(_G.GetBindingText(key, 1))
+            button.HotKey:SetText(private.ShortenNumpad(key, _G.GetBindingText(key, 1)))  -- B370
             button.HotKey:Show()
         end
     end

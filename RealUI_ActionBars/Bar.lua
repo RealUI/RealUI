@@ -321,6 +321,28 @@ end
 -- per-button: same Blizzard-abbreviated text (GetBindingText's abbreviated
 -- form, exactly what Blizzard's own UpdateHotkeys uses) on EVERY bar, and
 -- fold in our own /rab bind captures so they ride the same pipeline.
+-- B370: numpad keys as N1, N+ and so on. Blizzard's abbreviated text for
+-- them is longer and clips on the small buttons. The numpad part of the
+-- binding text is swapped for the short form, so the modifiers keep
+-- Blizzard's own (localized) short forms.
+local NUMPAD_SHORT = {
+    NUMPADPLUS = "N+", NUMPADMINUS = "N-", NUMPADMULTIPLY = "N*",
+    NUMPADDIVIDE = "N/", NUMPADDECIMAL = "N.", NUMPADEQUALS = "N=",
+}
+for digit = 0, 9 do NUMPAD_SHORT["NUMPAD" .. digit] = "N" .. digit end
+
+local function ShortenNumpad(key, text)
+    local base = key:match("(NUMPAD%u*%d*)$")
+    local short = base and NUMPAD_SHORT[base]
+    if not short then return text end
+    local long = _G.GetBindingText(base, 1)
+    if not long or long == "" then return text end
+    local start, finish = text:find(long, 1, true)
+    if not start then return text end
+    return text:sub(1, start - 1) .. short .. text:sub(finish + 1)
+end
+private.ShortenNumpad = ShortenNumpad
+
 local function GetHotkeyText(self)
     local key
     local target = self.config and self.config.keyBoundTarget
@@ -337,7 +359,7 @@ local function GetHotkeyText(self)
     if key and key ~= "" then
         local text = _G.GetBindingText(key, 1)
         if text and text ~= "" then
-            return text
+            return ShortenNumpad(key, text)
         end
     end
 end
