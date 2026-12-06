@@ -1353,6 +1353,12 @@ function private.AddSlotToBag(slot, bagID)
     local assignedTag = Inventory.db.global.assignedFilters[slot.item:GetItemID()]
     if Inventory.db.char.junk[bagID] and Inventory.db.char.junk[bagID][slotIndex] then
         assignedTag = "junk"
+        -- B358: an old per-slot mark on an item that cannot be equipped moves
+        -- to its item ID (account-wide, permanent) the first time it is seen.
+        if not private.IsJunkBySlot(slot) then
+            Inventory.db.global.assignedFilters[slot.item:GetItemID()] = "junk"
+            Inventory.db.char.junk[bagID][slotIndex] = nil
+        end
     end
 
     if not Inventory:GetFilter(assignedTag) then
