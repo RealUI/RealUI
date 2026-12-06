@@ -154,7 +154,9 @@ local function SaveTarget(key, x, y, noApply)
     else
         local position = AB.dbActionBars.profile.actionbars[key].position
         position.x, position.y = x, y
-        position.auto = false  -- a drag is an edit (requirement 7.2, Options.lua)
+        -- Bar 6: a drag is an edit (requirement 7.2, Options.lua). Bars 7
+        -- and 8 have no automatic spot (B369).
+        if key == 6 then position.auto = false end
         if not noApply then private.RefreshBar(key) end
     end
     if noApply then return end

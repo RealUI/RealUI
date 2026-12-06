@@ -13,6 +13,8 @@ local _, private = ...
 local AB = _G.LibStub("AceAddon-3.0"):NewAddon("RealUIActionBars", "AceEvent-3.0")
 private.AB = AB
 AB.bars = {}
+-- B369: bars 1-5, bar 6 (Naga) and the extra bars 7 and 8 (pages 14 and 15).
+private.NUM_BARS = 8
 
 --[[ Combat lockdown queue: every secure write funnels through here ]]--
 
@@ -453,16 +455,17 @@ local function ResetPosCommand(input)
     local arg = input:match("^resetpos%s+(.+)$")  -- nil for a bare "resetpos"
     local id = arg and _G.tonumber(arg)
     -- B285: bar 6, the stance bar and the pet bar back to their default
-    -- spots, in both modes (ResetBarPosition).
-    local other = (id == 6 and 6) or ((arg == "stance" or arg == "pet") and arg) or nil
+    -- spots, in both modes (ResetBarPosition). B369: bars 7 and 8 too.
+    local other = (id and id >= 6 and id <= private.NUM_BARS and id)
+        or ((arg == "stance" or arg == "pet") and arg) or nil
     if other then
         if private.ResetBarPosition(other) and not _G.InCombatLockdown() then
             _G.print(("|cff30d0ffRealUI ActionBars|r: %s back on its default spot."):format(
-                other == 6 and "bar 6" or (other .. " bar")))
+                _G.type(other) == "number" and ("bar " .. other) or (other .. " bar")))
         end
     -- ResetFreePositions refuses an id outside 1-5 and resets nothing.
     elseif (arg and not id) or not private.ResetFreePositions(id) then
-        _G.print("|cff30d0ffRealUI ActionBars|r: /rab resetpos [1-5|6|stance|pet] — reset the Free position of bars 1-5, or of one bar; 6, stance and pet go back to their default spots.")
+        _G.print("|cff30d0ffRealUI ActionBars|r: /rab resetpos [1-5|6-8|stance|pet] — reset the Free position of bars 1-5, or of one bar; 6 to 8, stance and pet go back to their default spots.")
     elseif not _G.InCombatLockdown() then
         -- In combat ResetFreePositions has said it in one line already
         -- ("bar positions are reset when combat ends.").
@@ -480,14 +483,14 @@ _G.SlashCmdList.REALUIACTIONBARS = function(input)
     elseif input == "dump" then
         -- B151: the page each bar shows under the profile's numbering.
         local pages = {}
-        for id = 1, 6 do pages[id] = private.GetBarPage(id) end
-        _G.print(("page numbering: %s (bars 1-6 -> pages %s)"):format(
+        for id = 1, private.NUM_BARS do pages[id] = private.GetBarPage(id) end
+        _G.print(("page numbering: %s (bars 1-8 -> pages %s)"):format(
             private.GetPageLayout(), _G.table.concat(pages, ",")))
         -- B239: the bar placement mode. Added line; every line below that
         -- existed before is printed unchanged.
         _G.print(("bar placement: %s%s"):format(private.GetPlacement(),
             private.IsStandalone() and " (standalone: RealUI core not loaded, bars 1-5 count as free)" or ""))
-        for id = 1, 6 do
+        for id = 1, private.NUM_BARS do
             local bar = AB.bars[id]
             local db = AB.dbActionBars.profile.actionbars[id]
             if bar and db then

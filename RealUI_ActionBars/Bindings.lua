@@ -21,9 +21,14 @@ function private.ApplyBindings()
     -- Blizzard multibar's page takes that multibar's MULTIACTIONBAR command.
     -- Bartender mode: bars 3-6 mirror, bar 2 (page 2, no Blizzard binding
     -- set) is capture-only. Blizzard mode: bars 2-6 mirror Blizzard bars 2-6.
-    for barID = 1, 6 do
+    -- B369: bars 7 and 8 mirror Blizzard bars 7 and 8 in both modes.
+    -- A switched-off bar 7 or 8 takes no keys: its buttons are hidden, and a
+    -- key left on Blizzard's bar 7/8 command would cast from them unseen.
+    -- (Bar 6 keeps its keys when off, as it always has.)
+    for barID = 1, private.NUM_BARS do
         local commandFormat = private.GetBindingFormat(barID)
-        if commandFormat then
+        local barDB = AB.dbActionBars.profile.actionbars[barID]
+        if commandFormat and not (barID > 6 and not (barDB and barDB.enabled)) then
             for i = 1, 12 do
                 local buttonName = ("RealUI_AB_Bar%dB%d"):format(barID, i)
                 local keys = { _G.GetBindingKey(commandFormat:format(i)) }

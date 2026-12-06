@@ -139,6 +139,9 @@ function private.ImportFromBartender4(manual, deferApply)
     end
 
     local imported = 0
+    -- Bars 1-6 only: BT4's bars 7-10 sit on the stance pages (7-10), and
+    -- RealUI's bars 7 and 8 show pages 14 and 15 (B369), so a copy would
+    -- land BT4's layout on other spells.
     for id = 1, 6 do
         if ImportBar(AB.dbActionBars.profile.actionbars[id], source.actionbars[id]) then
             imported = imported + 1

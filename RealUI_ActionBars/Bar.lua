@@ -114,11 +114,16 @@ end
 
      Bar 1 is page 1 plus the bonusbar pages under either layout; its paging
      driver (ActionBars.lua) does not change. Switching moves no spells — it
-     changes which slots each bar shows. Bars 7/8 (pages 14/15) do not exist
-     yet; PAGE_BINDINGS already covers them. ]]--
+     changes which slots each bar shows.
+
+     B369: bars 7 and 8 show pages 14 and 15 under both numberings: Blizzard's
+     Action Bars 7 and 8 (MultiBar6/7), with their binding commands. The only
+     pages free in both: page 13 is bar 6's under Blizzard numbering, page 2
+     is where Shift+scroll pages bar 1 ([bar:2] in ActionBars.lua), and pages
+     7 to 10 are the stance and stealth pages bar 1 swaps to. ]]--
 local PAGE_LAYOUTS = {
-    bartender = { 1, 2, 3, 4, 5, 6 },
-    blizzard  = { 1, 6, 5, 3, 4, 13 },
+    bartender = { 1, 2, 3, 4, 5, 6, 14, 15 },
+    blizzard  = { 1, 6, 5, 3, 4, 13, 14, 15 },
 }
 local DEFAULT_PAGE_LAYOUT = "bartender"
 
@@ -231,7 +236,7 @@ function barMixin:Layout()
     end
 end
 
--- B151: point bars 2-6 at their layout page. Idempotent — SetState runs only
+-- B151: point bars 2-8 at their layout page. Idempotent — SetState runs only
 -- when the slot actually differs, so the frequent ApplyConfig callers (HuD
 -- recompute, option sliders) cost nothing, and Bartender mode never touches
 -- a button after CreateBar. Secure attributes: out of combat only (callers
@@ -297,6 +302,16 @@ function barMixin:ApplyConfig()
     -- movers are insecure frames anchored to the bars; nothing here touches
     -- a bar.
     if private.RefreshMovers then private.RefreshMovers() end
+    -- B369: bars 7 and 8 take their mirrored keys only while on (Bindings.lua),
+    -- so a switch on or off re-applies the bindings. Same secure context as
+    -- the rest of ApplyConfig (callers queue).
+    if self.id > 6 and private.ApplyBindings then
+        local enabled = db.enabled and true or false
+        if self._ruiBindingsEnabled ~= enabled then
+            self._ruiBindingsEnabled = enabled
+            private.ApplyBindings()
+        end
+    end
 end
 
 -- LAB abbreviates hotkey text only through LibKeyBound, which failed our

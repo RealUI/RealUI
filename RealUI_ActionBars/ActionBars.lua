@@ -39,7 +39,7 @@ local function GetPageMap()
 end
 
 function private.BuildBars()
-    for id = 1, 6 do
+    for id = 1, private.NUM_BARS do
         if not AB.bars[id] then
             AB.bars[id] = private.CreateBar(id)
         end
@@ -56,7 +56,7 @@ function private.BuildBars()
 end
 
 function private.ApplyAllBars()
-    for id = 1, 6 do
+    for id = 1, private.NUM_BARS do
         if AB.bars[id] then
             AB.bars[id]:ApplyConfig()
         end
@@ -104,7 +104,7 @@ end
 
 function private.ApplyButtonLock()
     local locked = private.IsActionBarLocked()
-    for id = 1, 6 do
+    for id = 1, private.NUM_BARS do
         local bar = AB.bars[id]
         if bar then
             for i = 1, 12 do

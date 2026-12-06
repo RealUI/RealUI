@@ -253,7 +253,8 @@ end
      the apply is queued. Disabled (standing down for Bartender4): data only,
      as SetPlacement. ]]--
 
-local RESET_TARGETS = { [6] = true, stance = true, pet = true }
+-- B369: bars 7 and 8 go back to their shipped point (no automatic spot).
+local RESET_TARGETS = { [6] = true, [7] = true, [8] = true, stance = true, pet = true }
 
 local function ShippedPosition(key)
     local ns = private.nsDefaults
@@ -261,11 +262,11 @@ local function ShippedPosition(key)
     -- shipped point above).
     if key == "stance" then return private.STANCE_DOCKS[private.GetStanceDock()] end
     if key == "pet" then return ns.PetBar.profile.position end
-    return ns.ActionBars.profile.actionbars[6].position
+    return ns.ActionBars.profile.actionbars[key].position
 end
 
---- Put bar 6, "stance" or "pet" back on its default spot. Returns true, or
---- false for any other key.
+--- Put bar 6, 7 or 8, "stance" or "pet" back on its default spot. Returns
+--- true, or false for any other key.
 function private.ResetBarPosition(key)
     if not RESET_TARGETS[key] then return false end
     local shipped = ShippedPosition(key)
@@ -275,15 +276,17 @@ function private.ResetBarPosition(key)
     elseif key == "pet" then
         position = AB.dbPetBar.profile.position
     else
-        position = AB.dbActionBars.profile.actionbars[6].position
-        position.auto = true
+        position = AB.dbActionBars.profile.actionbars[key].position
+        if key == 6 then position.auto = true end
     end
     position.point, position.x, position.y = shipped.point, shipped.x, shipped.y
     if AB:IsEnabled() then
         if key == 6 then
             QueueLayoutPass()  -- PlaceNagaBar runs inside the engine pass
-        else
+        elseif key == "stance" or key == "pet" then
             private.QueueSecure(private.BuildStancePetBars)
+        else
+            private.RefreshBar(key)
         end
         if _G.InCombatLockdown() then
             Print("bar positions are reset when combat ends.")

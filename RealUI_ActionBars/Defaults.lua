@@ -7,7 +7,8 @@ local _, private = ...
      screen space.
 
      The arrangement: bar 1 centred below the HuD, bars 2/3 stacked above the
-     Infobar, two vertical side bars at the right edge, bar 6 = Naga (off).
+     Infobar, two vertical side bars at the right edge, bar 6 = Naga (off),
+     bars 7 and 8 (off, B369) free-standing until the player places them.
 
      Historical note, not a dependency: this layout began as a port of
      RealUI's old Bartender4 profile, whose buttons were 36px with -9 padding
@@ -67,6 +68,14 @@ private.nsDefaults = {
                             position = { point = "RIGHT", x = -1, y = 10.5 } }),
                 [6] = bar({ enabled = false, rows = 4,
                             position = { point = "CENTER", x = 210, y = -360 } }),
+                -- B369: pages 14 and 15 (Bar.lua PAGE_LAYOUTS). Off; switched
+                -- on, they stand stacked above the screen centre, clear of
+                -- the HuD, for the player to drag (Edit Mode or /rab move).
+                -- Never placed by the layout engine.
+                [7] = bar({ enabled = false,
+                            position = { point = "CENTER", x = -184, y = 160 } }),
+                [8] = bar({ enabled = false,
+                            position = { point = "CENTER", x = -184, y = 191 } }),
             },
         },
     },

@@ -10,8 +10,8 @@
 local _, ns = ... -- luacheck: ignore
 
 local EXPECTED_PAGES = {
-    bartender = { 1, 2, 3, 4, 5, 6 },
-    blizzard  = { 1, 6, 5, 3, 4, 13 },
+    bartender = { 1, 2, 3, 4, 5, 6, 14, 15 },
+    blizzard  = { 1, 6, 5, 3, 4, 13, 14, 15 },
 }
 
 -- Bartender: the pre-B151 KEYBOUND_TARGETS / BLIZZARD_MIRRORS, verbatim.
@@ -23,6 +23,8 @@ local EXPECTED_BINDINGS = {
         [4] = "MULTIACTIONBAR4BUTTON%d",
         [5] = "MULTIACTIONBAR2BUTTON%d",
         [6] = "MULTIACTIONBAR1BUTTON%d",
+        [7] = "MULTIACTIONBAR6BUTTON%d",  -- B369
+        [8] = "MULTIACTIONBAR7BUTTON%d",
     },
     blizzard = {
         [1] = "ACTIONBUTTON%d",
@@ -31,6 +33,8 @@ local EXPECTED_BINDINGS = {
         [4] = "MULTIACTIONBAR3BUTTON%d",
         [5] = "MULTIACTIONBAR4BUTTON%d",
         [6] = "MULTIACTIONBAR5BUTTON%d",
+        [7] = "MULTIACTIONBAR6BUTTON%d",  -- B369
+        [8] = "MULTIACTIONBAR7BUTTON%d",
     },
 }
 
@@ -57,7 +61,7 @@ function ns.commands:abpagelayout()
 
     -- Static mapping, both layouts.
     for layout, pages in _G.next, EXPECTED_PAGES do
-        for id = 1, 6 do
+        for id = 1, 8 do
             local page = AB:GetBarPage(id, layout)
             if page ~= pages[id] then
                 fail("%s bar %d: page %s, expected %d", layout, id, _G.tostring(page), pages[id])
@@ -81,7 +85,7 @@ function ns.commands:abpagelayout()
 
     -- Live: buttons match the profile's current layout.
     local layout = AB:GetPageLayout()
-    for id = 1, 6 do
+    for id = 1, 8 do
         local bar = AB.bars and AB.bars[id]
         if not bar then
             fail("bar %d not built", id)

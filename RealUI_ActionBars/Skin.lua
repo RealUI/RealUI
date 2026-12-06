@@ -362,7 +362,7 @@ function private.SetupSkins()
 
     HookButtonUpdate()
 
-    for id = 1, 6 do
+    for id = 1, private.NUM_BARS do
         local bar = AB.bars[id]
         if bar then
             local group = Masque and Masque:Group("RealUI ActionBars", "Bar " .. id)

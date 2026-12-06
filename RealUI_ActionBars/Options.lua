@@ -81,14 +81,16 @@ local function BarOptions(id)
 
     -- B239 3.4: the position whose offsets a Scale edit converts, or nil when
     -- the engine owns it. Bars 1-5 in Free (seeded first: the bar is drawn
-    -- from `free` from here on), or bar 6 once it has left its automatic
-    -- spot (the same test as Integration.lua PlaceNagaBar). Offsets live in
+    -- from `free` from here on), bar 6 once it has left its automatic
+    -- spot (the same test as Integration.lua PlaceNagaBar), and bars 7 and 8
+    -- always (B369: never engine-placed). Offsets live in
     -- the bar's scaled space (Bar.lua ApplyConfig), so they are multiplied by
     -- old scale over new scale to keep the anchored corner where it is.
     local function userOwnedPosition()
         if id <= 5 then
             return private.IsFree() and private.SeedFree(id).position or nil
         end
+        if id > 6 then return db().position end
         local pos = db().position
         local auto = pos.auto ~= false and (pos.auto
             or (pos.point == "CENTER" and pos.x == 210 and pos.y == -360))
@@ -106,7 +108,8 @@ local function BarOptions(id)
     end
 
     return {
-        type = "group", name = barName, order = id,
+        -- B369: bars 7 and 8 at 6.1 and 6.2, ahead of the stance (7) and pet (8) tabs.
+        type = "group", name = barName, order = (id <= 6) and id or (6 + (id - 6) / 10),
         args = {
             enabled = {
                 type = "toggle", name = "Enabled", order = 1,
@@ -203,25 +206,32 @@ local function BarOptions(id)
             },
             -- B239: bars 1-5 in Free only. Back to the spot the HuD layout
             -- would give the bar; it stays Free. B285: bar 6 in both modes,
-            -- back to its automatic spot.
+            -- back to its automatic spot. B369: bars 7 and 8 in both modes,
+            -- back to their shipped spot above the screen centre.
             resetPosition = {
                 type = "execute", name = "Reset position", order = 10.5,
                 desc = function()
                     if id == 6 then
                         return "Put this bar back on its automatic spot: just above the Infobar, to the right of where the HuD layout stacks the main bars."
                     end
+                    if id > 6 then
+                        return "Put this bar back on its default spot, above the centre of the screen."
+                    end
                     return "Put this bar back where the HuD layout would place it. It stays Free."
                 end,
-                hidden = function() return not (id == 6 or (id <= 5 and private.IsFree())) end,
+                hidden = function() return not (id >= 6 or private.IsFree()) end,
                 confirm = function()
                     if id == 6 then
                         return ("Put %s back on its automatic spot?"):format(barName())
                     end
+                    if id > 6 then
+                        return ("Put %s back on its default spot?"):format(barName())
+                    end
                     return ("Put %s back where the HuD layout would place it?"):format(barName())
                 end,
                 func = function()
-                    if id == 6 then
-                        private.ResetBarPosition(6)
+                    if id >= 6 then
+                        private.ResetBarPosition(id)
                     else
                         private.ResetFreePositions(id)
                     end
@@ -470,7 +480,7 @@ local function BuildOptions()
             },
         },
     }
-    for id = 1, 6 do
+    for id = 1, private.NUM_BARS do
         options.args["bar" .. id] = BarOptions(id)
     end
     return options

@@ -287,9 +287,10 @@ function ActionBars:BarDumpCommand()
             _G.print(("  placement=%s"):format(placement and tostring(placement) or "layout (default)"))
             local bars = prof.actionbars or {}
             -- B272: each bar's raw `enabled` (nil = the shipped default:
-            -- bars 1-5 on, bar 6 off). Added line, after `placement=`.
+            -- bars 1-5 on, bars 6-8 off; 7 and 8 are B369). Added line,
+            -- after `placement=`.
             local enabled = {}
-            for id = 1, 6 do
+            for id = 1, 8 do
                 local value
                 if _G.type(bars[id]) == "table" then value = bars[id].enabled end
                 if value == nil then
@@ -299,7 +300,7 @@ function ActionBars:BarDumpCommand()
                 end
             end
             _G.print("  enabled " .. _G.table.concat(enabled, " "))
-            for id = 1, 6 do
+            for id = 1, 8 do
                 local bar = bars[id]
                 if bar and bar.position then
                     _G.print(("  bar%d point=%s x=%.1f y=%.1f"):format(
