@@ -9,6 +9,22 @@ local Inventory = private.Inventory
 local L = RealUI.L
 local floor, huge, sort = _G.math.floor, _G.math.huge, _G.table.sort
 
+--[[ B358: where a junk mark is kept.
+
+     Anything that cannot be equipped is junk by item ID, in the account-wide
+     `assignedFilters` every other filter uses (junk worked that way until
+     0236ff37 in 2020): the mark is permanent and holds on every character.
+     Equippable items keep the per-character, per-slot mark in `char.junk`,
+     because gear shares one item ID across item levels and Sell Junk runs by
+     itself at a vendor, so an item-ID mark would also sell a better copy.
+     An item whose link is not known yet counts as equippable (the old,
+     narrower mark). ]]--
+function private.IsJunkBySlot(slot)
+    local link = slot.item and slot.item:GetItemLink()
+    if not link then return true end
+    return _G.C_Item.IsEquippableItem(link) and true or false
+end
+
 local menu do
     local MenuFrame = RealUI:GetModule("MenuFrame")
     menu = {}
@@ -20,6 +36,28 @@ local menu do
     }
 
     local function SetToFilter(filterButton, arg1, arg2, isChecked)
+        local slot = menu.slot
+        if arg1 == "junk" and not private.IsJunkBySlot(slot) then
+            -- B358: by item ID, account-wide. Unticking also clears an old
+            -- per-slot mark on this slot.
+            local itemID = slot.item:GetItemID()
+            local assigned = Inventory.db.global.assignedFilters
+            if isChecked then
+                assigned[itemID] = "junk"
+            elseif assigned[itemID] == "junk" then
+                assigned[itemID] = nil
+            end
+            if not isChecked then
+                local bagID, slotIndex = slot:GetBagAndSlot()
+                if Inventory.db.char.junk[bagID] then
+                    Inventory.db.char.junk[bagID][slotIndex] = nil
+                end
+            end
+            private.Update()
+            MenuFrame:Close(1, true)
+            return
+        end
+
         if isChecked then
             if arg1 == "junk" then
                 local bagID, slotIndex = menu.slot:GetBagAndSlot()
@@ -54,6 +92,10 @@ local menu do
             arg1 = tag,
             checked = function(...)
                 if tag == "junk" then
+                    -- B358: an item-ID mark first (non-equippable items).
+                    if Inventory.db.global.assignedFilters[menu.slot.item:GetItemID()] == "junk" then
+                        return true
+                    end
                     local bagID, slotIndex = menu.slot:GetBagAndSlot()
                     if Inventory.db.char.junk[bagID] then
                         return Inventory.db.char.junk[bagID][slotIndex] or false
