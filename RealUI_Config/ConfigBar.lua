@@ -2112,6 +2112,30 @@ do -- CastBars
                             end,
                             order = 12,
                         },
+                        -- B371: one click to the exact horizontal centre, as
+                        -- the old screen-anchored default was. Anchor To
+                        -- Screen first (SetAnchorTo rewrites the offsets, so
+                        -- the bar keeps its height); then the anchor point
+                        -- loses its LEFT/RIGHT half, which leaves the Y offset
+                        -- measured from the same screen edge, and X becomes 0.
+                        center = {
+                            name = "Center horizontally",
+                            desc = "Anchor this cast bar to the screen, centered left to right. Its height stays where it is.",
+                            type = "execute",
+                            func = function()
+                                local path = {"profile", unit, "position"}
+                                local position = CastBars.db.profile[unit].position
+                                if (position.anchorTo or "screen") ~= "screen" then
+                                    FramePoint:SetAnchorTo(CastBars, path, "screen")
+                                end
+                                local point = position.point or "CENTER"
+                                point = point:gsub("LEFT", ""):gsub("RIGHT", "")
+                                position.point = (point == "") and "CENTER" or point
+                                position.x = 0
+                                FramePoint:RestorePosition(CastBars)
+                            end,
+                            order = 13,
+                        },
                     }
                 }
             }
