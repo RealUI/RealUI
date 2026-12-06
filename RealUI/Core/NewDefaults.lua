@@ -1,7 +1,7 @@
 local _, private = ...
 
 -- Lua Globals --
--- luacheck: globals next ipairs
+-- luacheck: globals next ipairs tonumber
 
 -- B47: one-time "apply new defaults" nudge. WoW only applies defaults to
 -- settings the user has never touched, so testers carrying profiles from
@@ -16,7 +16,8 @@ local debug = RealUI.GetDebug("NewDefaults")
 local NewDefaults = {}
 RealUI.NewDefaults = NewDefaults
 
--- Each item: label, desc, changed (beta tag), needsReload, available(),
+-- Each item: label, desc, changed (the release, "4.2.9", or a 4.0.0 beta tag,
+-- "beta 6"), needsReload, available(),
 -- isApplied() -> true/false/nil, apply() -> nil. Items whose modules/frames are
 -- missing are shown disabled. available() may return false plus a reason
 -- string when the component is there but the item does not apply to this
@@ -994,6 +995,56 @@ local function DescText(item)
     return item.desc
 end
 
+-- The release an item changed in, as the dialog shows it: the bare beta tags
+-- are 4.0.0's betas.
+local function ChangedRelease(item)
+    local beta = item.changed:match("^beta (%d+)$")
+    if beta then
+        return "4.0.0 beta " .. beta
+    end
+    return item.changed
+end
+
+-- Sort key for `changed`: major, minor, patch, then the beta number, a release
+-- itself counting above every beta of it.
+local function ReleaseKey(item)
+    local release = ChangedRelease(item)
+    local major, minor, patch = release:match("^(%d+)%.(%d+)%.(%d+)")
+    local beta = release:match("beta (%d+)$")
+    return tonumber(major) or 0, tonumber(minor) or 0, tonumber(patch) or 0,
+        beta and tonumber(beta) or _G.math.huge
+end
+
+-- The dialog lists the items newest release first; items of one release keep
+-- their order in `items`. Only the display is sorted: ApplySelected applies in
+-- `items` order, as before.
+local function DisplayOrder()
+    local order = {}
+    for index in ipairs(items) do
+        order[index] = index
+    end
+    _G.table.sort(order, function(a, b)
+        local a1, a2, a3, a4 = ReleaseKey(items[a])
+        local b1, b2, b3, b4 = ReleaseKey(items[b])
+        if a1 ~= b1 then return a1 > b1 end
+        if a2 ~= b2 then return a2 > b2 end
+        if a3 ~= b3 then return a3 > b3 end
+        if a4 ~= b4 then return a4 > b4 end
+        return a < b
+    end)
+    return order
+end
+
+-- A row's label: the item, the release it changed in, and the row's state when
+-- there is one to say.
+local function RowLabel(item, state)
+    local text = item.label .. " |cff808080(" .. ChangedRelease(item) .. ")|r"
+    if state then
+        text = text .. " " .. state
+    end
+    return text
+end
+
 local dialog
 
 --[[ Layout (layout-blueprint review of group 11, finding 1). The head (title
@@ -1061,8 +1112,10 @@ local function BuildDialog()
     dialog.content = content
 
     dialog.rows = {}
+    dialog.applyRows = {}
     local anchor = content
-    for index, item in ipairs(items) do
+    for index, itemIndex in ipairs(DisplayOrder()) do
+        local item = items[itemIndex]
         local check = _G.CreateFrame("CheckButton", nil, content, "UICheckButtonTemplate")
         do -- B121 family: the skin exists, it was simply never called.
             local Skin = _G.Aurora and _G.Aurora.Skin
@@ -1101,6 +1154,7 @@ local function BuildDialog()
 
         check.item = item
         dialog.rows[index] = check
+        dialog.applyRows[itemIndex] = check
         anchor = desc
     end
     dialog.lastDesc = anchor
@@ -1184,7 +1238,7 @@ end
 
 function NewDefaults:ApplySelected()
     local appliedLabels, needsReload = {}, false
-    for _, check in ipairs(dialog.rows) do
+    for _, check in ipairs(dialog.applyRows) do
         if check:IsShown() and check:GetChecked() then
             local ok, err = _G.pcall(check.item.apply)
             if ok then
@@ -1294,7 +1348,7 @@ function NewDefaults:Show(auto, olderDue, roundDue)
             -- Rows are reused across opens; one disabled last time (say, before
             -- a switch to Large HuD) must come back live.
             check:Enable()
-            check.label:SetText(item.label .. " |cff808080(" .. item.changed .. ")|r")
+            check.label:SetText(RowLabel(item))
             check.desc:SetText(DescText(item))
 
             -- B126: three states, not two. `isApplied` returns nil when it
@@ -1308,7 +1362,7 @@ function NewDefaults:Show(auto, olderDue, roundDue)
             local _, applied = Protected(item, "isApplied") -- an error reads as nil: unreadable
             if applied == true then
                 check:SetChecked(false)
-                check.label:SetText(item.label .. " |cff00ff00(already applied)|r")
+                check.label:SetText(RowLabel(item, "|cff00ff00(already applied)|r"))
             elseif applied == false then
                 -- Off-default. Offered (pre-ticked, counted) only while the
                 -- item's once-gate is open; otherwise shown unticked.
@@ -1321,8 +1375,7 @@ function NewDefaults:Show(auto, olderDue, roundDue)
                 end
             else
                 check:SetChecked(false)
-                check.label:SetText(item.label
-                    .. " |cff808080(can't tell — tick to apply anyway)|r")
+                check.label:SetText(RowLabel(item, "|cff808080(can't tell — tick to apply anyway)|r"))
                 if isRound then result.roundSettled = false end
             end
         else
@@ -1331,7 +1384,7 @@ function NewDefaults:Show(auto, olderDue, roundDue)
             check:Show()
             check:SetChecked(false)
             check:Disable()
-            check.label:SetText(item.label .. " |cff808080(" .. (reason or "component not loaded") .. ")|r")
+            check.label:SetText(RowLabel(item, "|cff808080(" .. (reason or "component not loaded") .. ")|r"))
             check.desc:SetText(DescText(item))
         end
     end
