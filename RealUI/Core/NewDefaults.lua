@@ -16,8 +16,7 @@ local debug = RealUI.GetDebug("NewDefaults")
 local NewDefaults = {}
 RealUI.NewDefaults = NewDefaults
 
--- Each item: label, desc, changed (the release, "4.2.9", or a 4.0.0 beta tag,
--- "beta 6"), needsReload, available(),
+-- Each item: label, desc, changed (the release, "4.2.9"), needsReload, available(),
 -- isApplied() -> true/false/nil, apply() -> nil. Items whose modules/frames are
 -- missing are shown disabled. available() may return false plus a reason
 -- string when the component is there but the item does not apply to this
@@ -271,7 +270,7 @@ local items = {
         id = "auraSize",
         label = "Larger aura icons on unit frames (28px)",
         desc = "Buff/debuff icons on the player and target frames were 20px; timers were unreadable.",
-        changed = "beta 4",
+        changed = "4.0.0",
         available = function()
             return AuraRowsAvailable()
         end,
@@ -535,7 +534,7 @@ local items = {
         id = "statusText",
         label = "Health and power values shown on bars",
         desc = "Status Text now defaults to \"Both\". The old default rendered blank.",
-        changed = "beta 4",
+        changed = "4.0.0",
         available = function()
             local UnitFrames = RealUI:GetModule("UnitFrames", true)
             return UnitFrames and UnitFrames.db and UnitFrames.db.profile.misc
@@ -553,7 +552,7 @@ local items = {
         id = "pinned",
         label = "Cast bars and class resource pinned to unit frames",
         desc = "Moves them to the default position and pins them there, so they follow their unit frame from now on.",
-        changed = "beta 4",
+        changed = "4.0.0",
         available = function()
             local CastBars = RealUI:GetModule("CastBars", true)
             local ClassResource = RealUI:GetModule("ClassResource", true)
@@ -697,7 +696,7 @@ local items = {
         id = "bags",
         label = "Bags open bottom-right",
         desc = "The bag cluster now opens above the Infobar at the bottom-right, clear of the minimap.",
-        changed = "beta 6",
+        changed = "4.0.0",
         -- B126: the install wizard applies this itself. `InventoryBagMixin:Init`
         -- (RealUI_Inventory/Bags.lua:406) writes the same anchor at
         -- OnInitialize, but something later overrides it on upgrading profiles —
@@ -734,7 +733,7 @@ local items = {
         id = "chat",
         label = "Chat sits clear of the Infobar",
         desc = "The chat frame moves to the bottom-left default on both RealUI Edit Mode layouts, above the Infobar at any resolution.",
-        changed = "beta 6",
+        changed = "4.0.0",
         -- layout-blueprint 11.3a (X9 owner answer b): the apply rewrites the
         -- chat entry of both RealUI Edit Mode layouts, which every character
         -- on them uses, so the account line, and the HT-D9 a marker. Never
@@ -995,24 +994,10 @@ local function DescText(item)
     return item.desc
 end
 
--- The release an item changed in, as the dialog shows it: the bare beta tags
--- are 4.0.0's betas.
-local function ChangedRelease(item)
-    local beta = item.changed:match("^beta (%d+)$")
-    if beta then
-        return "4.0.0 beta " .. beta
-    end
-    return item.changed
-end
-
--- Sort key for `changed`: major, minor, patch, then the beta number, a release
--- itself counting above every beta of it.
+-- Sort key for `changed`: major, minor, patch.
 local function ReleaseKey(item)
-    local release = ChangedRelease(item)
-    local major, minor, patch = release:match("^(%d+)%.(%d+)%.(%d+)")
-    local beta = release:match("beta (%d+)$")
-    return tonumber(major) or 0, tonumber(minor) or 0, tonumber(patch) or 0,
-        beta and tonumber(beta) or _G.math.huge
+    local major, minor, patch = item.changed:match("^(%d+)%.(%d+)%.(%d+)")
+    return tonumber(major) or 0, tonumber(minor) or 0, tonumber(patch) or 0
 end
 
 -- The dialog lists the items newest release first; items of one release keep
@@ -1024,12 +1009,11 @@ local function DisplayOrder()
         order[index] = index
     end
     _G.table.sort(order, function(a, b)
-        local a1, a2, a3, a4 = ReleaseKey(items[a])
-        local b1, b2, b3, b4 = ReleaseKey(items[b])
+        local a1, a2, a3 = ReleaseKey(items[a])
+        local b1, b2, b3 = ReleaseKey(items[b])
         if a1 ~= b1 then return a1 > b1 end
         if a2 ~= b2 then return a2 > b2 end
         if a3 ~= b3 then return a3 > b3 end
-        if a4 ~= b4 then return a4 > b4 end
         return a < b
     end)
     return order
@@ -1038,7 +1022,7 @@ end
 -- A row's label: the item, the release it changed in, and the row's state when
 -- there is one to say.
 local function RowLabel(item, state)
-    local text = item.label .. " |cff808080(" .. ChangedRelease(item) .. ")|r"
+    local text = item.label .. " |cff808080(" .. item.changed .. ")|r"
     if state then
         text = text .. " " .. state
     end
