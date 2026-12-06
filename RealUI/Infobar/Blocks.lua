@@ -2740,18 +2740,21 @@ function Infobar:CreateBlocks()
                 Infobar:debug("currency: OnEvent", block.side, event, ...)
                 local freeSlots, totalSlots = 0, 0
 
-                -- Cycle through bags
+                -- Cycle through bags. B373: general bags only (bag family 0);
+                -- soul, ammo, quiver, herb and the like hold only their own
+                -- kind, so their free slots are not room for loot. The
+                -- reagent bag is skipped by index as well.
+                local reagentBag = _G.Enum.BagIndex.ReagentBag
                 for bagID = _G.Enum.BagIndex.Backpack, _G.NUM_BAG_SLOTS do
-                    local slots, slotsTotal = _G.C_Container.GetContainerNumFreeSlots(bagID), _G.C_Container.GetContainerNumSlots(bagID)
-                    if ( bagID >= 1 ) then  -- Extra bag
-                        local bagLink = _G.GetInventoryItemLink("player", _G.C_Container.ContainerIDToInventoryID(bagID))
-                        if bagLink then
-                            freeSlots = freeSlots + slots
-                            totalSlots = totalSlots + slotsTotal
-                        end
-                    else -- Backpack, we count slots
-                        freeSlots = freeSlots + slots
-                        totalSlots = totalSlots + slotsTotal
+                    local slots, bagFamily = _G.C_Container.GetContainerNumFreeSlots(bagID)
+                    local slotsTotal = _G.C_Container.GetContainerNumSlots(bagID)
+                    local general = (bagFamily == nil or bagFamily == 0) and bagID ~= reagentBag
+                    if general and bagID >= 1 then  -- Extra bag: only if one is equipped
+                        general = _G.GetInventoryItemLink("player", _G.C_Container.ContainerIDToInventoryID(bagID)) ~= nil
+                    end
+                    if general then
+                        freeSlots = freeSlots + (slots or 0)
+                        totalSlots = totalSlots + (slotsTotal or 0)
                     end
                 end
 
