@@ -4,8 +4,8 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 -- Feature: inventory-bank-rewrite, Property 14: Lock state reflects ITEM_LOCK_CHANGED
 -- Validates: Requirements 5.5
 --
--- For any slot in the active bank tab, when an ITEM_LOCK_CHANGED event fires
--- for that slot, the slot's desaturated (locked) visual state should match
+-- For any slot in any of the bank's tabs (B367: the bank is one bag over every
+-- purchased tab), when an ITEM_LOCK_CHANGED event fires for that slot, the slot's desaturated (locked) visual state should match
 -- item:IsItemLocked().
 
 local RealUI = _G.RealUI
@@ -62,21 +62,22 @@ local function RunBankLockStateTest()
     local failures = 0
 
     for i = 1, NUM_ITERATIONS do
-        -- Pick a random active tab and slot index
-        local activeTabID = allBankTabIDs[nextRandom(#allBankTabIDs)]
+        -- B367: the bank is one bag over every purchased tab, and
+        -- ITEM_LOCK_CHANGED is handled for any bag and slot (there is no
+        -- bagIDs gate on this event). Pick a random bank tab and slot index.
+        local tabID = allBankTabIDs[nextRandom(#allBankTabIDs)]
         local slotIndex = nextRandom(98) -- bank tabs can have up to 98 slots
         local isLocked = (nextRandom(2) == 1) -- luacheck: ignore
 
-        -- Pick event bagID: sometimes matches active tab, sometimes doesn't
+        -- Pick event bagID: sometimes the picked tab, sometimes another one
         local eventBagID
         if nextRandom(3) <= 2 then
-            eventBagID = activeTabID -- 2/3 chance: matching tab
+            eventBagID = tabID -- 2/3 chance: the picked tab
         else
             eventBagID = allBankTabIDs[nextRandom(#allBankTabIDs)] -- 1/3 chance: random tab
         end
 
         -- Set up bank state
-        bank.activeTabID = activeTabID
         bank.time = 0 -- reset throttle
         lastDesaturateCall = nil
 
@@ -90,7 +91,12 @@ local function RunBankLockStateTest()
         -- If no slot exists in the pool for this bagID+slotIndex, the handler
         -- should gracefully do nothing (slot == nil guard).
 
-        bank:OnEvent("ITEM_LOCK_CHANGED", eventBagID, slotIndex)
+        local ok, err = pcall(bank.OnEvent, bank, "ITEM_LOCK_CHANGED", eventBagID, slotIndex)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r iteration %d: OnEvent raised an error: %s"):format(i, tostring(err)))
+            break
+        end
 
         -- The handler should only call SetItemButtonDesaturated if a slot was found
         -- in the pool. Since we're testing with potentially empty pools, we verify:
@@ -114,15 +120,13 @@ local function RunBankLockStateTest()
 
     -- Now test the nil-guard paths explicitly
     lastDesaturateCall = nil
-    bank:OnEvent("ITEM_LOCK_CHANGED", nil, nil)
-    if lastDesaturateCall ~= nil then
+    if not pcall(bank.OnEvent, bank, "ITEM_LOCK_CHANGED", nil, nil) or lastDesaturateCall ~= nil then
         failures = failures + 1
         _G.print("|cffff0000[FAIL]|r nil bagID+slotIndex should not trigger SetItemButtonDesaturated")
     end
 
     lastDesaturateCall = nil
-    bank:OnEvent("ITEM_LOCK_CHANGED", allBankTabIDs[1], nil)
-    if lastDesaturateCall ~= nil then
+    if not pcall(bank.OnEvent, bank, "ITEM_LOCK_CHANGED", allBankTabIDs[1], nil) or lastDesaturateCall ~= nil then
         failures = failures + 1
         _G.print("|cffff0000[FAIL]|r nil slotIndex should not trigger SetItemButtonDesaturated")
     end

@@ -60,23 +60,11 @@ local function RunMoneyEventTest()
     _G.C_Bank.DoesBankTypeSupportMoneyTransfer = function() return true end
     _G.MoneyFrame_SetType = function() end
 
-    local originalSetActiveTab = bank.SetActiveTab
-    bank.SetActiveTab = function(self, tabID)
-        self.activeTabID = tabID
-        _G.wipe(self.bagIDs)
-        if tabID then
-            _G.tinsert(self.bagIDs, tabID)
-        end
-    end
-
-    local originalTabSidebarRefresh
-    if bank.tabSidebar then
-        originalTabSidebarRefresh = bank.tabSidebar.Refresh
-        bank.tabSidebar.Refresh = function(self, bankType)
-            self.selectedTabID = nil
-            bank:SetActiveTab(nil)
-        end
-    end
+    -- Stub RefreshTabs: SetBankType ends with RefreshTabs(true), which would
+    -- redraw the tab sidebar and run the full Update cascade
+    local originalBankType = bank:GetActiveBankType()
+    local originalRefreshTabs = bank.RefreshTabs
+    bank.RefreshTabs = function() end
 
     local failures = 0
 
@@ -85,7 +73,12 @@ local function RunMoneyEventTest()
         local event = moneyEvents[nextRandom(#moneyEvents)]
 
         -- Set the active bank type
-        bank:SetBankType(bankType)
+        local ok, err = pcall(bank.SetBankType, bank, bankType)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r iteration %d: SetBankType raised an error: %s"):format(i, tostring(err)))
+            break
+        end
 
         -- Track whether MoneyFrame_UpdateMoney is called during OnEvent
         local moneyUpdated = false
@@ -94,7 +87,12 @@ local function RunMoneyEventTest()
         end
 
         -- Fire the event through OnEvent
-        bank:OnEvent(event)
+        ok, err = pcall(bank.OnEvent, bank, event)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r iteration %d: OnEvent raised an error: %s"):format(i, tostring(err)))
+            break
+        end
 
         -- Determine expected behavior
         local shouldRefresh = false
@@ -120,9 +118,14 @@ local function RunMoneyEventTest()
     _G.C_Bank.DoesBankTypeSupportMoneyTransfer = originalDoesBankTypeSupportMoneyTransfer
     _G.MoneyFrame_SetType = originalMoneyFrameSetType
     _G.MoneyFrame_UpdateMoney = originalMoneyFrameUpdateMoney
-    bank.SetActiveTab = originalSetActiveTab
-    if bank.tabSidebar and originalTabSidebarRefresh then
-        bank.tabSidebar.Refresh = originalTabSidebarRefresh
+    bank.RefreshTabs = originalRefreshTabs
+    -- SetBankType released the bank's slots: show the original bank type again
+    if originalBankType then
+        local ok, err = pcall(bank.SetBankType, bank, originalBankType)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r restoring the bank type raised an error: %s"):format(tostring(err)))
+        end
     end
 
     if failures == 0 then

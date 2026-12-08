@@ -1,20 +1,25 @@
 local ADDON_NAME, ns = ... -- luacheck: ignore
 
--- Property Test: Tab selection displays correct items
--- Feature: inventory-bank-rewrite, Property 7: Tab selection displays correct items
+-- Property Test: The bank is one bag over every purchased tab
+-- Feature: inventory-bank-rewrite, Property 7: The bank shows every purchased tab
 -- Validates: Requirements 3.2
 --
--- For any tab selection, the bank frame should iterate only the selected tab's
--- container ID and display items from that container. Specifically:
--- 1. After SetActiveTab(tabID), bagIDs contains exactly {tabID}
--- 2. Update() is called, which iterates only that container ID
--- 3. Setting tabID to nil results in an empty bagIDs and no iteration
+-- B367: there is no tab selection. For any bank type and any set of purchased
+-- tab data returned by C_Bank.FetchPurchasedBankTabData(), the bank frame
+-- iterates every purchased tab. Specifically:
+-- 1. After UpdateTabs(), bagIDs holds the ID of every purchased tab of the
+--    active bank type, in the order the API returns them
+-- 2. UpdateTabs() returns true only when that list really changed (count,
+--    IDs or order); reading the same tabs again returns false
+-- 3. No purchased tabs (or no active bank type) gives an empty bagIDs
+-- 4. RefreshTabs(force) calls Update() iff the list changed or force is set,
+--    and Update() then iterates exactly the purchased tabs
 
 local RealUI = _G.RealUI
 
 local NUM_ITERATIONS = 100
 
-local bankTypes = { -- luacheck: ignore
+local bankTypes = {
     _G.Enum.BankType.Character,
     _G.Enum.BankType.Account,
 }
@@ -38,14 +43,6 @@ local tabRanges = {
     },
 }
 
--- All bank tab IDs in a flat list
-local allBankTabIDs = {}
-for _, range in next, tabRanges do
-    for _, id in ipairs(range) do
-        allBankTabIDs[#allBankTabIDs + 1] = id
-    end
-end
-
 -- Simple RNG (xorshift32), same pattern as other tests
 local rngState = 709
 local function nextRandom(max)
@@ -56,6 +53,54 @@ local function nextRandom(max)
     return (rngState % max) + 1
 end
 
+--- Purchased tab data for the first `count` tabs of a bank type.
+local function makeTabs(bankType, count)
+    local range = tabRanges[bankType]
+    local tabs = {}
+    for i = 1, count do
+        tabs[i] = { ID = range[i], name = ("Tab %d"):format(i), icon = 134400 }
+    end
+    return tabs
+end
+
+--- Same tab data in a different order (reversed).
+local function reverseTabs(tabs)
+    local reversed = {}
+    for i = #tabs, 1, -1 do
+        reversed[#reversed + 1] = tabs[i]
+    end
+    return reversed
+end
+
+--- Tab data with one tab more (when one is left to buy) or one less.
+local function changeCount(bankType, tabs)
+    local max = #tabRanges[bankType]
+    if #tabs < max and (#tabs == 0 or nextRandom(2) == 1) then
+        return makeTabs(bankType, #tabs + 1)
+    end
+    return makeTabs(bankType, #tabs - 1)
+end
+
+local function idsMatch(list, tabs)
+    if #list ~= #tabs then return false end
+    for i, tabData in ipairs(tabs) do
+        if list[i] ~= tabData.ID then return false end
+    end
+    return true
+end
+
+local function listToString(list)
+    return "{" .. _G.table.concat(list, ",") .. "}"
+end
+
+local function tabsToString(tabs)
+    local ids = {}
+    for i, tabData in ipairs(tabs) do
+        ids[i] = tabData.ID
+    end
+    return listToString(ids)
+end
+
 local function RunTabSelectionTest()
     local Inventory = RealUI:GetModule("Inventory")
     if not Inventory or not Inventory.bank then
@@ -63,20 +108,41 @@ local function RunTabSelectionTest()
         return false
     end
 
-    _G.print("|cff00ccff[PBT]|r Tab selection displays correct items — running", NUM_ITERATIONS, "iterations")
+    _G.print("|cff00ccff[PBT]|r The bank shows every purchased tab — running", NUM_ITERATIONS, "iterations")
 
     local bank = Inventory.bank
 
     -- Save originals
     local originalUpdate = bank.Update
+    local originalFetchPurchased = _G.C_Bank.FetchPurchasedBankTabData
+    local originalBankType = bank.activeBankType
+    local originalBagIDs = {}
+    for k, id in ipairs(bank.bagIDs) do
+        originalBagIDs[k] = id
+    end
+    local originalSidebarRefresh
+    if bank.tabSidebar then
+        -- Stub the sidebar so RefreshTabs draws no tab buttons from mock data
+        originalSidebarRefresh = bank.tabSidebar.Refresh
+        bank.tabSidebar.Refresh = function() end
+    end
+
+    -- Mock FetchPurchasedBankTabData and record which bank type it was asked for
+    local mockTabs = {}
+    local fetchedType
+    _G.C_Bank.FetchPurchasedBankTabData = function(bankType)
+        fetchedType = bankType
+        return mockTabs
+    end
 
     -- Track which bagIDs were iterated during Update
     local iteratedBagIDs = {}
-    local updateCalled
+    local updateCalls = 0
 
     bank.Update = function(self)
-        updateCalled = true
+        updateCalls = updateCalls + 1
         -- Capture the bagIDs that would be iterated (same as MainBagMixin:Update does)
+        _G.wipe(iteratedBagIDs)
         for _, bagID in self:IterateBagIDs() do
             iteratedBagIDs[#iteratedBagIDs + 1] = bagID
         end
@@ -84,118 +150,113 @@ local function RunTabSelectionTest()
     end
 
     local failures = 0
+    local function fail(i, text)
+        failures = failures + 1
+        _G.print(("|cffff0000[FAIL]|r iteration %d: %s"):format(i, text))
+    end
+
+    -- Calls bank:UpdateTabs() and checks the result against mockTabs
+    local function checkUpdateTabs(i, step, expectChanged)
+        local ok, changed = pcall(bank.UpdateTabs, bank)
+        if not ok then
+            fail(i, ("%s: UpdateTabs raised an error: %s"):format(step, tostring(changed)))
+            return false
+        end
+        if not idsMatch(bank.bagIDs, mockTabs) then
+            fail(i, ("%s: bagIDs expected %s, got %s"):format(step, tabsToString(mockTabs), listToString(bank.bagIDs)))
+        end
+        if (changed and true or false) ~= expectChanged then
+            fail(i, ("%s: UpdateTabs returned %s, expected %s"):format(step, tostring(changed), tostring(expectChanged)))
+        end
+        return true
+    end
 
     for i = 1, NUM_ITERATIONS do
-        -- Decide test scenario: ~80% select a real tab, ~20% select nil (no tabs purchased)
-        local selectNil = (nextRandom(5) == 1)
-        local tabID
+        local bankType = bankTypes[nextRandom(#bankTypes)]
+        bank.activeBankType = bankType
+        _G.wipe(bank.bagIDs)
 
-        if selectNil then
-            tabID = nil
-        else
-            tabID = allBankTabIDs[nextRandom(#allBankTabIDs)]
+        -- 0 to all tabs purchased (~1 in 7 has none)
+        mockTabs = makeTabs(bankType, nextRandom(#tabRanges[bankType] + 1) - 1)
+
+        -- Check 1: the first read fills bagIDs with every purchased tab; it is
+        -- a change unless no tab is purchased (empty to empty)
+        fetchedType = nil
+        if not checkUpdateTabs(i, "first read", #mockTabs > 0) then break end
+
+        -- Check 2: the tabs were read for the active bank type
+        if fetchedType ~= bankType then
+            fail(i, ("FetchPurchasedBankTabData asked for bankType %s, expected %s"):format(
+                tostring(fetchedType), tostring(bankType)))
         end
 
-        -- Reset tracking
-        updateCalled = false -- luacheck: ignore
+        -- Check 3: reading the same tabs again is not a change
+        if not checkUpdateTabs(i, "same tabs", false) then break end
+
+        -- Check 4: a real change (other order, or a tab more or less) is a change
+        if #mockTabs >= 2 and nextRandom(2) == 1 then
+            mockTabs = reverseTabs(mockTabs)
+            if not checkUpdateTabs(i, "reordered", true) then break end
+        else
+            mockTabs = changeCount(bankType, mockTabs)
+            if not checkUpdateTabs(i, "count change", true) then break end
+        end
+
+        -- Check 5: RefreshTabs(force) updates iff the list changed or force is set
+        local willChange = (nextRandom(2) == 1)
+        if willChange then
+            mockTabs = changeCount(bankType, mockTabs)
+        end
+        local force = (nextRandom(2) == 1)
+        updateCalls = 0
         _G.wipe(iteratedBagIDs)
 
-        -- Call SetActiveTab
-        bank:SetActiveTab(tabID)
-
-        -- Check 1: activeTabID should match what we set
-        if bank.activeTabID ~= tabID then
-            failures = failures + 1
-            _G.print(
-                ("|cffff0000[FAIL]|r iteration %d: activeTabID expected %s, got %s"):format(
-                    i, tostring(tabID), tostring(bank.activeTabID)
-                )
-            )
+        local ok, err = pcall(bank.RefreshTabs, bank, force)
+        if not ok then
+            fail(i, ("RefreshTabs(%s) raised an error: %s"):format(tostring(force), tostring(err)))
+            break
         end
 
-        -- Check 2: bagIDs should contain exactly {tabID} or be empty if nil
-        local expectedCount = tabID and 1 or 0
-        if #bank.bagIDs ~= expectedCount then
-            failures = failures + 1
-            _G.print(
-                ("|cffff0000[FAIL]|r iteration %d: bagIDs length expected %d, got %d"):format(
-                    i, expectedCount, #bank.bagIDs
-                )
-            )
-        elseif tabID and bank.bagIDs[1] ~= tabID then
-            failures = failures + 1
-            _G.print(
-                ("|cffff0000[FAIL]|r iteration %d: bagIDs[1] expected %s, got %s"):format(
-                    i, tostring(tabID), tostring(bank.bagIDs[1])
-                )
-            )
-        end
-
-        -- Check 3: Update should have been called
-        if not updateCalled then
-            failures = failures + 1
-            _G.print(
-                ("|cffff0000[FAIL]|r iteration %d: Update was not called after SetActiveTab(%s)"):format(
-                    i, tostring(tabID)
-                )
-            )
-        end
-
-        -- Check 4: IterateBagIDs should yield exactly the selected tab (or nothing)
-        if #iteratedBagIDs ~= expectedCount then
-            failures = failures + 1
-            _G.print(
-                ("|cffff0000[FAIL]|r iteration %d: IterateBagIDs yielded %d IDs, expected %d"):format(
-                    i, #iteratedBagIDs, expectedCount
-                )
-            )
-        elseif tabID and iteratedBagIDs[1] ~= tabID then
-            failures = failures + 1
-            _G.print(
-                ("|cffff0000[FAIL]|r iteration %d: IterateBagIDs yielded %s, expected %s"):format(
-                    i, tostring(iteratedBagIDs[1]), tostring(tabID)
-                )
-            )
-        end
-
-        -- Check 5: Switching tabs should replace, not accumulate bagIDs.
-        -- Pick a second different tab and verify bagIDs is replaced.
-        if tabID and #allBankTabIDs > 1 then
-            local secondTabID
-            repeat
-                secondTabID = allBankTabIDs[nextRandom(#allBankTabIDs)]
-            until secondTabID ~= tabID
-
-            _G.wipe(iteratedBagIDs)
-            updateCalled = false -- luacheck: ignore
-
-            bank:SetActiveTab(secondTabID)
-
-            if #bank.bagIDs ~= 1 then
-                failures = failures + 1
-                _G.print(
-                    ("|cffff0000[FAIL]|r iteration %d: after tab switch, bagIDs length expected 1, got %d"):format(
-                        i, #bank.bagIDs
-                    )
-                )
-            elseif bank.bagIDs[1] ~= secondTabID then
-                failures = failures + 1
-                _G.print(
-                    ("|cffff0000[FAIL]|r iteration %d: after tab switch, bagIDs[1] expected %s, got %s"):format(
-                        i, tostring(secondTabID), tostring(bank.bagIDs[1])
-                    )
-                )
-            end
+        local expectedCalls = (willChange or force) and 1 or 0
+        if updateCalls ~= expectedCalls then
+            fail(i, ("RefreshTabs(%s) with changed=%s called Update %d times, expected %d"):format(
+                tostring(force), tostring(willChange), updateCalls, expectedCalls))
+        elseif updateCalls == 1 and not idsMatch(iteratedBagIDs, mockTabs) then
+            -- Check 6: Update iterates exactly the purchased tabs
+            fail(i, ("Update iterated %s, expected %s"):format(listToString(iteratedBagIDs), tabsToString(mockTabs)))
         end
     end
 
-    -- Restore original Update
+    -- Check 7: no active bank type gives an empty bagIDs without asking the API
+    do
+        mockTabs = makeTabs(bankTypes[1], 2)
+        bank.activeBankType = nil
+        fetchedType = nil
+        local ok, err = pcall(bank.UpdateTabs, bank)
+        if not ok then
+            fail(0, ("no bank type: UpdateTabs raised an error: %s"):format(tostring(err)))
+        elseif #bank.bagIDs ~= 0 or fetchedType ~= nil then
+            fail(0, ("no bank type: bagIDs expected {}, got %s (API asked for %s)"):format(
+                listToString(bank.bagIDs), tostring(fetchedType)))
+        end
+    end
+
+    -- Restore originals
     bank.Update = originalUpdate
+    _G.C_Bank.FetchPurchasedBankTabData = originalFetchPurchased
+    if bank.tabSidebar and originalSidebarRefresh then
+        bank.tabSidebar.Refresh = originalSidebarRefresh
+    end
+    bank.activeBankType = originalBankType
+    _G.wipe(bank.bagIDs)
+    for k, id in ipairs(originalBagIDs) do
+        bank.bagIDs[k] = id
+    end
 
     if failures == 0 then
-        _G.print(("|cff00ff00[PASS]|r Property 7: Tab selection displays correct items — %d/%d iterations passed"):format(NUM_ITERATIONS, NUM_ITERATIONS))
+        _G.print(("|cff00ff00[PASS]|r Property 7: The bank shows every purchased tab — %d/%d iterations passed"):format(NUM_ITERATIONS, NUM_ITERATIONS))
     else
-        _G.print(("|cffff0000[FAIL]|r Property 7: Tab selection displays correct items — %d/%d failures"):format(failures, NUM_ITERATIONS))
+        _G.print(("|cffff0000[FAIL]|r Property 7: The bank shows every purchased tab — %d/%d failures"):format(failures, NUM_ITERATIONS))
     end
 
     return failures == 0

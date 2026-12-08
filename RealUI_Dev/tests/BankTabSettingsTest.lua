@@ -81,20 +81,11 @@ local function RunBankTabSettingsTest()
     -- Save originals
     local originalFetchPurchased = _G.C_Bank.FetchPurchasedBankTabData
     local originalHasMaxTabs = _G.C_Bank.HasMaxBankTabs
-    local originalSetActiveTab = bank.SetActiveTab
+    local originalBankType = bank.activeBankType
 
     -- Mock HasMaxBankTabs to always return true (hide purchase button)
     _G.C_Bank.HasMaxBankTabs = function()
         return true
-    end
-
-    -- Stub SetActiveTab to prevent full item refresh
-    bank.SetActiveTab = function(self, tabID)
-        self.activeTabID = tabID
-        _G.wipe(self.bagIDs)
-        if tabID then
-            _G.tinsert(self.bagIDs, tabID)
-        end
     end
 
     local mockPurchasedTabs = {}
@@ -112,9 +103,13 @@ local function RunBankTabSettingsTest()
 
         -- Generate initial tab data and set up sidebar
         mockPurchasedTabs = generatePurchasedTabs(activeBankType, "before")
-        sidebar.selectedTabID = nil
         bank.activeBankType = activeBankType
-        sidebar:Refresh(activeBankType)
+        local ok, err = pcall(sidebar.Refresh, sidebar, activeBankType)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r iteration %d: Refresh raised an error: %s"):format(i, tostring(err)))
+            break
+        end
 
         -- Capture tab names before the event
         local namesBefore = {}
@@ -144,7 +139,12 @@ local function RunBankTabSettingsTest()
         mockPurchasedTabs = updatedTabs
 
         -- Fire BANK_TAB_SETTINGS_UPDATED event
-        bank:OnEvent("BANK_TAB_SETTINGS_UPDATED", eventBankType)
+        ok, err = pcall(bank.OnEvent, bank, "BANK_TAB_SETTINGS_UPDATED", eventBankType)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r iteration %d: OnEvent raised an error: %s"):format(i, tostring(err)))
+            break
+        end
 
         local shouldRefresh = (eventBankType == activeBankType)
 
@@ -194,7 +194,7 @@ local function RunBankTabSettingsTest()
     -- Restore originals
     _G.C_Bank.FetchPurchasedBankTabData = originalFetchPurchased
     _G.C_Bank.HasMaxBankTabs = originalHasMaxTabs
-    bank.SetActiveTab = originalSetActiveTab
+    bank.activeBankType = originalBankType
 
     if failures == 0 then
         _G.print(("|cff00ff00[PASS]|r Property 22: Tab settings refresh on BANK_TAB_SETTINGS_UPDATED — %d/%d iterations passed"):format(NUM_ITERATIONS, NUM_ITERATIONS))

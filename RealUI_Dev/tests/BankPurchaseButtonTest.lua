@@ -80,7 +80,6 @@ local function RunPurchaseButtonTest()
     -- Save originals
     local originalFetchPurchased = _G.C_Bank.FetchPurchasedBankTabData
     local originalHasMaxTabs = _G.C_Bank.HasMaxBankTabs
-    local originalSetActiveTab = bank.SetActiveTab
 
     local mockPurchasedTabs = {}
     local mockHasMax = false
@@ -92,9 +91,6 @@ local function RunPurchaseButtonTest()
     _G.C_Bank.HasMaxBankTabs = function()
         return mockHasMax
     end
-
-    -- Stub SetActiveTab to prevent full item refresh pipeline
-    bank.SetActiveTab = function() end
 
     local failures = 0
 
@@ -115,8 +111,12 @@ local function RunPurchaseButtonTest()
             mockHasMax = nextRandom(2) == 1
         end
 
-        sidebar.selectedTabID = nil
-        sidebar:Refresh(bankType)
+        local ok, err = pcall(sidebar.Refresh, sidebar, bankType)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r iteration %d: Refresh raised an error: %s"):format(i, tostring(err)))
+            break
+        end
 
         local purchaseBtnVisible = sidebar.purchaseButton:IsShown()
 
@@ -147,7 +147,6 @@ local function RunPurchaseButtonTest()
     -- Restore original functions
     _G.C_Bank.FetchPurchasedBankTabData = originalFetchPurchased
     _G.C_Bank.HasMaxBankTabs = originalHasMaxTabs
-    bank.SetActiveTab = originalSetActiveTab
 
     if failures == 0 then
         _G.print(("|cff00ff00[PASS]|r Property 8: Purchase button visibility — %d/%d iterations passed"):format(NUM_ITERATIONS, NUM_ITERATIONS))

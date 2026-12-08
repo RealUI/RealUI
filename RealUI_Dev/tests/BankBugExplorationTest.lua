@@ -53,22 +53,14 @@ local function RunBankBugExplorationTest()
 
     ---------------------------------------------------------------------------
     -- Test 2 — Tab Overlay (Bug 2)
-    -- SetActiveTab -> Update wipes Lua slot tables but never releases pooled
-    -- bank slot frames. We detect this by checking whether visible slot-like
-    -- children survive a tab switch, or (when no slots are loaded) by verifying
-    -- that the release helper private.ReleaseAllBankSlots exists.
+    -- Update wipes Lua slot tables but never releases pooled bank slot frames.
+    -- B367: the bank shows every tab at once, so the switch that must release
+    -- them is SetBankType (it calls private.ReleaseAllBankSlots before the
+    -- tabs are read again). We detect the bug by checking whether visible
+    -- slot-like children survive a bank type switch.
     ---------------------------------------------------------------------------
     do
-        local originalUpdate = bank.Update
-
-        -- Stub Update to replicate the buggy path (wipe without pool release)
-        bank.Update = function(self)
-            _G.wipe(self.slots)
-            for _, bag in _G.next, self.bags do
-                bag:Hide()
-                _G.wipe(bag.slots)
-            end
-        end
+        local originalRefreshTabs = bank.RefreshTabs
 
         -- Count visible slot children (frames with GetBagAndSlot method)
         local function CountVisibleSlots(frame)
@@ -82,20 +74,31 @@ local function RunBankBugExplorationTest()
             return n
         end
 
+        -- Stub RefreshTabs so SetBankType releases the slots but reads no tabs
+        -- and runs no Update (which would draw the items again)
+        bank.RefreshTabs = function() end
+
+        local origBankType = bank:GetActiveBankType()
         local before = CountVisibleSlots(bank)
-        bank.activeTabID = 999
-        bank:SetActiveTab(nil)
+        local ok, err = pcall(bank.SetBankType, bank, origBankType or _G.Enum.BankType.Character)
         local after = CountVisibleSlots(bank)
 
-        bank.Update = originalUpdate
+        bank.RefreshTabs = originalRefreshTabs
+        -- Put the bank's items back
+        if origBankType and not pcall(bank.SetBankType, bank, origBankType) then
+            _G.print("|cffff0000[ERROR]|r Test 2 — could not restore the bank type")
+        end
 
-        if before > 0 and after > 0 then
-            _G.print(("|cffff0000[FAIL]|r Test 2 — Tab Overlay: %d slot frames still visible after tab switch (expected 0)")
+        if not ok then
+            _G.print(("|cffff0000[FAIL]|r Test 2 — Tab Overlay: SetBankType raised an error: %s"):format(tostring(err)))
+            failures = failures + 1
+        elseif before > 0 and after > 0 then
+            _G.print(("|cffff0000[FAIL]|r Test 2 — Tab Overlay: %d slot frames still visible after bank type switch (expected 0)")
                 :format(after))
             failures = failures + 1
         elseif before == 0 then
             -- No slots loaded — fall back to structural check
-            _G.print("|cffff0000[FAIL]|r Test 2 — Tab Overlay: no pool release mechanism in tab switch path (wipe without ReleaseAll)")
+            _G.print("|cffff0000[FAIL]|r Test 2 — Tab Overlay: no bank slots loaded, release in the bank type switch not observable")
             failures = failures + 1
         else
             _G.print("|cff00ff00[PASS]|r Test 2 — Tab Overlay: slot frames properly released")
@@ -167,25 +170,24 @@ local function RunBankBugExplorationTest()
             local origFetch = _G.C_Bank.FetchPurchasedBankTabData
             _G.C_Bank.FetchPurchasedBankTabData = function() return {} end
 
-            -- Stub tabSidebar:Refresh to prevent cascade
-            local origSidebarRefresh
-            if bank.tabSidebar then
-                origSidebarRefresh = bank.tabSidebar.Refresh
-                bank.tabSidebar.Refresh = function(self)
-                    self.selectedTabID = nil
-                    bank:SetActiveTab(nil)
-                end
-            end
+            -- Stub RefreshTabs to prevent the sidebar redraw and Update cascade
+            local origBankType = bank:GetActiveBankType()
+            local origRefreshTabs = bank.RefreshTabs
+            bank.RefreshTabs = function() end
 
-            bank:SetBankType(_G.Enum.BankType.Account)
+            local ok, err = pcall(bank.SetBankType, bank, _G.Enum.BankType.Account)
             local isShown = bank.deposit:IsShown()
 
             _G.C_Bank.FetchPurchasedBankTabData = origFetch
-            if bank.tabSidebar and origSidebarRefresh then
-                bank.tabSidebar.Refresh = origSidebarRefresh
+            bank.RefreshTabs = origRefreshTabs
+            if origBankType and not pcall(bank.SetBankType, bank, origBankType) then
+                _G.print("|cffff0000[ERROR]|r Test 4 — could not restore the bank type")
             end
 
-            if not isShown then
+            if not ok then
+                _G.print(("|cffff0000[FAIL]|r Test 4 — Deposit Button: SetBankType raised an error: %s"):format(tostring(err)))
+                failures = failures + 1
+            elseif not isShown then
                 _G.print("|cffff0000[FAIL]|r Test 4 — Deposit Button: not visible after SetBankType(Account)")
                 failures = failures + 1
             else
@@ -208,7 +210,6 @@ local function RunBankBugExplorationTest()
             -- Mock FetchPurchasedBankTabData to return tabs with custom names
             local origFetch = _G.C_Bank.FetchPurchasedBankTabData
             local origHasMax = _G.C_Bank.HasMaxBankTabs
-            local origSetActiveTab = bank.SetActiveTab
 
             local customName = "MyCustomGems"
             local customIcon = 133345 -- a real icon ID
@@ -219,9 +220,9 @@ local function RunBankBugExplorationTest()
                 }
             end
             _G.C_Bank.HasMaxBankTabs = function() return true end
-            bank.SetActiveTab = function() end
 
-            bank.tabSidebar:Refresh(_G.Enum.BankType.Character)
+            -- Refresh only draws the tab buttons (B367: it no longer selects a tab)
+            local refreshOK, refreshErr = pcall(bank.tabSidebar.Refresh, bank.tabSidebar, _G.Enum.BankType.Character)
 
             -- Check the first tab button's tabData
             local btn = bank.tabSidebar.tabButtons[1]
@@ -243,14 +244,16 @@ local function RunBankBugExplorationTest()
 
             _G.C_Bank.FetchPurchasedBankTabData = origFetch
             _G.C_Bank.HasMaxBankTabs = origHasMax
-            bank.SetActiveTab = origSetActiveTab
 
             -- This test verifies the data flow. On unfixed code, the real issue
             -- is that FetchPurchasedBankTabData returns stale data from the server.
             -- In our mock, the data is correct, so this test will PASS in mock.
             -- The real bug manifests only with live server data.
             -- We note this as a limitation and mark it as a structural check.
-            if nameOK and iconOK then
+            if not refreshOK then
+                _G.print(("|cffff0000[FAIL]|r Test 5 — Tab Names: Refresh raised an error: %s"):format(tostring(refreshErr)))
+                failures = failures + 1
+            elseif nameOK and iconOK then
                 _G.print("|cff00ff00[PASS]|r Test 5 — Tab Names: mock data flows correctly to buttons")
                 _G.print("  |cffff9900[NOTE]|r Real bug requires live server — stale C_Bank data not testable in mock")
             else

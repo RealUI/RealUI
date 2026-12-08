@@ -1,12 +1,12 @@
 local ADDON_NAME, ns = ... -- luacheck: ignore
 
--- Property Test: BAG_UPDATE triggers refresh for active tab only
--- Feature: inventory-bank-rewrite, Property 15: BAG_UPDATE triggers refresh for active tab only
+-- Property Test: BAG_UPDATE triggers refresh for the bank's tabs only
+-- Feature: inventory-bank-rewrite, Property 15: BAG_UPDATE triggers refresh for the bank's tabs only
 -- Validates: Requirements 5.6
 --
--- For any BAG_UPDATE event, the bank frame should refresh its item display
--- if and only if the event's container ID matches the active bank tab's
--- container ID.
+-- B367: the bank is one bag. Its bagIDs hold every purchased tab of the bank
+-- type on show. For any BAG_UPDATE event, the bank frame should refresh its
+-- item display if and only if the event's container ID is one of bagIDs.
 
 local RealUI = _G.RealUI
 
@@ -78,49 +78,89 @@ local function RunBankBagUpdateTest()
         -- Don't call original — avoid side effects from actual item iteration
     end
 
+    -- bagIDs is live state: change it in place and put it back afterwards
+    local originalBagIDs = {}
+    for k, id in ipairs(bank.bagIDs) do
+        originalBagIDs[k] = id
+    end
+
     local failures = 0
 
-    for i = 1, NUM_ITERATIONS do
-        -- Pick a random active tab ID from bank tabs
-        local activeTabID = allBankTabIDs[nextRandom(#allBankTabIDs)]
-        -- Pick a random container ID from the full pool (may or may not match)
-        local eventContainerID = allContainerIDs[nextRandom(#allContainerIDs)]
-
-        -- Set up bank state
-        bank.activeTabID = activeTabID
+    -- Fires BAG_UPDATE and checks the refresh against the bank's bagIDs.
+    -- Returns false when the handler raised an error.
+    local function check(label, eventContainerID, shouldRefresh)
         -- Reset throttle so MainBagMixin.OnEvent will call Update
         bank.time = 0
         updateCalled = false
 
         -- Fire BAG_UPDATE event directly on the bank frame's OnEvent
-        bank:OnEvent("BAG_UPDATE", eventContainerID)
+        local ok, err = pcall(bank.OnEvent, bank, "BAG_UPDATE", eventContainerID)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r %s: OnEvent raised an error: %s"):format(label, tostring(err)))
+            return false
+        end
 
-        local shouldRefresh = (eventContainerID == activeTabID)
-
+        local bagList = _G.table.concat(bank.bagIDs, ",")
         if shouldRefresh and not updateCalled then
             failures = failures + 1
             _G.print(
-                ("|cffff0000[FAIL]|r iteration %d: activeTab=%d event=%d — expected refresh but Update was NOT called"):format(
-                    i, activeTabID, eventContainerID
+                ("|cffff0000[FAIL]|r %s: bagIDs={%s} event=%d — expected refresh but Update was NOT called"):format(
+                    label, bagList, eventContainerID
                 )
             )
         elseif not shouldRefresh and updateCalled then
             failures = failures + 1
             _G.print(
-                ("|cffff0000[FAIL]|r iteration %d: activeTab=%d event=%d — expected NO refresh but Update WAS called"):format(
-                    i, activeTabID, eventContainerID
+                ("|cffff0000[FAIL]|r %s: bagIDs={%s} event=%d — expected NO refresh but Update WAS called"):format(
+                    label, bagList, eventContainerID
                 )
             )
         end
+        return true
     end
 
-    -- Restore original Update
+    for i = 1, NUM_ITERATIONS do
+        -- Set up bank state: a random set of bank tabs as the bank's bagIDs
+        _G.wipe(bank.bagIDs)
+        local inBag = {}
+        for _, id in ipairs(allBankTabIDs) do
+            if nextRandom(2) == 1 then
+                _G.tinsert(bank.bagIDs, id)
+                inBag[id] = true
+            end
+        end
+
+        -- Pick the event container: half the time any member of bagIDs (not
+        -- only the first), otherwise any container (bank tab or player bag)
+        local eventContainerID
+        if #bank.bagIDs > 0 and nextRandom(2) == 1 then
+            eventContainerID = bank.bagIDs[nextRandom(#bank.bagIDs)]
+        else
+            eventContainerID = allContainerIDs[nextRandom(#allContainerIDs)]
+        end
+
+        local shouldRefresh = inBag[eventContainerID] == true
+        if not check(("iteration %d"):format(i), eventContainerID, shouldRefresh) then
+            break
+        end
+    end
+
+    -- An empty bagIDs (no tab purchased) never refreshes
+    _G.wipe(bank.bagIDs)
+    check("empty bagIDs", allBankTabIDs[nextRandom(#allBankTabIDs)], false)
+
+    -- Restore original Update and the bank's bagIDs
     bank.Update = originalUpdate
+    _G.wipe(bank.bagIDs)
+    for k, id in ipairs(originalBagIDs) do
+        bank.bagIDs[k] = id
+    end
 
     if failures == 0 then
-        _G.print(("|cff00ff00[PASS]|r Property 15: BAG_UPDATE triggers refresh for active tab only — %d/%d iterations passed"):format(NUM_ITERATIONS, NUM_ITERATIONS))
+        _G.print(("|cff00ff00[PASS]|r Property 15: BAG_UPDATE triggers refresh for the bank's tabs only — %d/%d iterations passed"):format(NUM_ITERATIONS, NUM_ITERATIONS))
     else
-        _G.print(("|cffff0000[FAIL]|r Property 15: BAG_UPDATE triggers refresh for active tab only — %d/%d failures"):format(failures, NUM_ITERATIONS))
+        _G.print(("|cffff0000[FAIL]|r Property 15: BAG_UPDATE triggers refresh for the bank's tabs only — %d/%d failures"):format(failures, NUM_ITERATIONS))
     end
 
     return failures == 0

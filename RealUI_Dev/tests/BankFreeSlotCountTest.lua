@@ -4,9 +4,10 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 -- Feature: inventory-bank-rewrite, Property 12: Free slot count accuracy
 -- Validates: Requirements 4.6
 --
--- For any active bank tab, the drop target's displayed count should equal
--- the number of free (empty) slots in that tab's container as reported by
--- C_Container.GetContainerNumFreeSlots().
+-- B367: the bank is one bag over every purchased tab. The drop target's
+-- displayed count should equal the sum of C_Container.GetContainerNumFreeSlots()
+-- over the bank's bagIDs, counting only general bags (bag family 0, or no
+-- family reported). An empty bagIDs counts 0.
 
 local RealUI = _G.RealUI
 
@@ -51,60 +52,84 @@ local function RunBankFreeSlotCountTest()
     -- Save original C_Container.GetContainerNumFreeSlots so we can mock it
     local originalGetContainerNumFreeSlots = _G.C_Container.GetContainerNumFreeSlots
 
+    -- bagIDs is live state: change it in place and put it back afterwards
+    local originalBagIDs = {}
+    for k, id in ipairs(bank.bagIDs) do
+        originalBagIDs[k] = id
+    end
+
+    -- Per-container mock data. The mock is a pure lookup by container ID:
+    -- the bank asks a bag's family and its free slots in separate calls.
+    local mockFree, mockFamily = {}, {}
+    _G.C_Container.GetContainerNumFreeSlots = function(containerID)
+        local free = mockFree[containerID]
+        if free then
+            return free, mockFamily[containerID]
+        end
+        return 0, 0
+    end
+
     local failures = 0
 
     for i = 1, NUM_ITERATIONS do
-        -- Generate random inputs
-        local tabID = allBankTabIDs[nextRandom(#allBankTabIDs)]
-        -- Random free slot count: 0 to 98 (bank tabs have up to 98 slots)
-        local expectedFreeSlots = nextRandom(99) - 1  -- 0..98
+        _G.wipe(mockFree)
+        _G.wipe(mockFamily)
+        _G.wipe(bank.bagIDs)
 
-        -- Also test nil activeTabID ~20% of the time
-        local useNilTab = (nextRandom(5) == 1)
+        -- Also test an empty bagIDs (no tab purchased) ~20% of the time
+        local useEmpty = (nextRandom(5) == 1)
 
-        -- Mock C_Container.GetContainerNumFreeSlots to return our controlled value
-        _G.C_Container.GetContainerNumFreeSlots = function(containerID)
-            if containerID == tabID then
-                return expectedFreeSlots, 0  -- freeSlots, bagFamily
+        local expectedFreeSlots = 0
+        local details = {}
+        if not useEmpty then
+            for _, tabID in ipairs(allBankTabIDs) do
+                if nextRandom(2) == 1 then
+                    _G.tinsert(bank.bagIDs, tabID)
+                    -- Random free slot count: 0 to 98 (bank tabs have up to 98 slots)
+                    local free = nextRandom(99) - 1  -- 0..98
+                    -- Bag family: 0 (general), nil (none reported, general) or a
+                    -- special family (not counted)
+                    local roll = nextRandom(3)
+                    local family
+                    if roll == 1 then
+                        family = 0
+                    elseif roll == 3 then
+                        family = _G.bit.lshift(1, nextRandom(10) - 1)  -- 1..512
+                    end
+                    mockFree[tabID] = free
+                    mockFamily[tabID] = family
+                    if not family or family == 0 then
+                        expectedFreeSlots = expectedFreeSlots + free
+                    end
+                    details[#details + 1] = ("%d:%d/%s"):format(tabID, free, tostring(family))
+                end
             end
-            return 0, 0
-        end
-
-        -- Set up bank state
-        if useNilTab then
-            bank.activeTabID = nil
-        else
-            bank.activeTabID = tabID
         end
 
         -- Call GetNumFreeSlots and verify
-        local result = bank:GetNumFreeSlots()
+        local ok, result = pcall(bank.GetNumFreeSlots, bank)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r iteration %d: GetNumFreeSlots raised an error: %s"):format(i, tostring(result)))
+            break
+        end
 
-        if useNilTab then
-            -- With nil activeTabID, should return 0
-            if result ~= 0 then
-                failures = failures + 1
-                _G.print(
-                    ("|cffff0000[FAIL]|r iteration %d: activeTabID=nil — expected 0, got %s"):format(
-                        i, tostring(result)
-                    )
+        if result ~= expectedFreeSlots then
+            failures = failures + 1
+            _G.print(
+                ("|cffff0000[FAIL]|r iteration %d: bags {%s} (id:free/family) expectedFree=%d got=%s"):format(
+                    i, _G.table.concat(details, " "), expectedFreeSlots, tostring(result)
                 )
-            end
-        else
-            -- With a valid activeTabID, should return the mocked free slot count
-            if result ~= expectedFreeSlots then
-                failures = failures + 1
-                _G.print(
-                    ("|cffff0000[FAIL]|r iteration %d: activeTab=%d expectedFree=%d got=%d"):format(
-                        i, tabID, expectedFreeSlots, result
-                    )
-                )
-            end
+            )
         end
     end
 
-    -- Restore original function
+    -- Restore original function and the bank's bagIDs
     _G.C_Container.GetContainerNumFreeSlots = originalGetContainerNumFreeSlots
+    _G.wipe(bank.bagIDs)
+    for k, id in ipairs(originalBagIDs) do
+        bank.bagIDs[k] = id
+    end
 
     if failures == 0 then
         _G.print(("|cff00ff00[PASS]|r Property 12: Free slot count accuracy — %d/%d iterations passed"):format(NUM_ITERATIONS, NUM_ITERATIONS))

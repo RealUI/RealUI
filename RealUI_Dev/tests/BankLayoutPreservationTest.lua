@@ -57,30 +57,26 @@ local function RunBankLayoutPreservationTest()
         -- Save current state
         local origBankType = bank:GetActiveBankType()
 
-        -- Stub out methods that would cause side effects
-        local origSetActiveTab = bank.SetActiveTab
-        bank.SetActiveTab = function() end
-        local origTabSidebarRefresh
-        if bank.tabSidebar then
-            origTabSidebarRefresh = bank.tabSidebar.Refresh
-            bank.tabSidebar.Refresh = function() end
-        end
+        -- Stub out methods that would cause side effects: SetBankType ends with
+        -- RefreshTabs(true), the sidebar redraw and the Update cascade
+        local origRefreshTabs = bank.RefreshTabs
+        bank.RefreshTabs = function() end
 
         -- Set to Account bank type
-        bank:SetBankType(_G.Enum.BankType.Account)
+        local ok, err = pcall(bank.SetBankType, bank, _G.Enum.BankType.Account)
 
         local depositShown = bank.deposit and bank.deposit:IsShown()
 
         -- Restore
-        bank.SetActiveTab = origSetActiveTab
-        if bank.tabSidebar and origTabSidebarRefresh then
-            bank.tabSidebar.Refresh = origTabSidebarRefresh
-        end
-        if origBankType then
-            bank:SetBankType(origBankType)
+        bank.RefreshTabs = origRefreshTabs
+        if origBankType and not pcall(bank.SetBankType, bank, origBankType) then
+            _G.print("|cffff0000[ERROR]|r Test 2 — could not restore the bank type")
         end
 
-        if depositShown then
+        if not ok then
+            _G.print(("|cffff0000[FAIL]|r Test 2 — Warband Deposit: SetBankType raised an error: %s"):format(tostring(err)))
+            failures = failures + 1
+        elseif depositShown then
             _G.print("|cff00ff00[PASS]|r Test 2 — Warband Deposit: deposit button shown for Account bank type")
         else
             _G.print("|cffff0000[FAIL]|r Test 2 — Warband Deposit: deposit button NOT shown for Account bank type")
@@ -90,17 +86,19 @@ local function RunBankLayoutPreservationTest()
 
     ---------------------------------------------------------------------------
     -- Test 3 — Tab Sidebar Preservation (Req 3.3)
-    -- Verify bank tab sidebar buttons exist and SetActiveTab method is callable.
+    -- Verify the bank tab sidebar exists and the tab methods are callable
+    -- (B367: UpdateTabs reads every purchased tab, RefreshTabs redraws them).
     ---------------------------------------------------------------------------
     do
         local hasTabSidebar = (bank.tabSidebar ~= nil)
-        local hasSetActiveTab = (type(bank.SetActiveTab) == "function")
+        local hasUpdateTabs = (type(bank.UpdateTabs) == "function")
+        local hasRefreshTabs = (type(bank.RefreshTabs) == "function")
 
-        if hasTabSidebar and hasSetActiveTab then
-            _G.print("|cff00ff00[PASS]|r Test 3 — Tab Sidebar: tabSidebar exists and SetActiveTab is callable")
+        if hasTabSidebar and hasUpdateTabs and hasRefreshTabs then
+            _G.print("|cff00ff00[PASS]|r Test 3 — Tab Sidebar: tabSidebar exists and UpdateTabs/RefreshTabs are callable")
         else
-            _G.print(("|cffff0000[FAIL]|r Test 3 — Tab Sidebar: tabSidebar=%s SetActiveTab=%s")
-                :format(tostring(hasTabSidebar), tostring(hasSetActiveTab)))
+            _G.print(("|cffff0000[FAIL]|r Test 3 — Tab Sidebar: tabSidebar=%s UpdateTabs=%s RefreshTabs=%s")
+                :format(tostring(hasTabSidebar), tostring(hasUpdateTabs), tostring(hasRefreshTabs)))
             failures = failures + 1
         end
     end

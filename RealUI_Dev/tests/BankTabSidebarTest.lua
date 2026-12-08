@@ -1,13 +1,15 @@
 local ADDON_NAME, ns = ... -- luacheck: ignore
 
--- Property Test: Tab sidebar reflects purchased tabs with selection highlight
--- Feature: inventory-bank-rewrite, Property 6: Tab sidebar reflects purchased tabs with selection highlight
+-- Property Test: Tab sidebar reflects purchased tabs
+-- Feature: inventory-bank-rewrite, Property 6: Tab sidebar reflects purchased tabs
 -- Validates: Requirements 3.1, 3.4
 --
 -- For any bank type and any set of purchased tab data returned by
 -- C_Bank.FetchPurchasedBankTabData(), the Tab_Sidebar should display exactly
--- one button per purchased tab, and only the currently selected tab button
--- should be visually highlighted.
+-- one button per purchased tab, each carrying that tab's data.
+-- B367: the bank is one bag, so there is no tab selection: a left-click on a
+-- tab button (with no item on the cursor) leaves the bank's bagIDs alone and
+-- does not update the bank.
 
 local RealUI = _G.RealUI
 
@@ -83,7 +85,8 @@ local function RunTabSidebarTest()
     -- Save originals
     local originalFetchPurchased = _G.C_Bank.FetchPurchasedBankTabData
     local originalHasMaxTabs = _G.C_Bank.HasMaxBankTabs
-    local originalSetActiveTab = bank.SetActiveTab
+    local originalUpdate = bank.Update
+    local originalCursorHasItem = _G.CursorHasItem
 
     -- Mock FetchPurchasedBankTabData to return our generated data
     local mockPurchasedTabs = {}
@@ -96,13 +99,16 @@ local function RunTabSidebarTest()
         return true
     end
 
-    -- Stub SetActiveTab to prevent full item refresh pipeline
-    bank.SetActiveTab = function() end
+    -- Count bank updates (a tab click must not cause one) without running the
+    -- full item refresh pipeline
+    local updateCalls = 0
+    bank.Update = function()
+        updateCalls = updateCalls + 1
+    end
 
-    -- Capture highlight border color for comparison
-    -- The implementation uses Color.highlight for active and Color.frame for inactive
-    local function getBorderColor(btn)
-        return btn:GetBackdropBorderColor()
+    -- No item on the cursor, so a left-click cannot pick up or drop a bag
+    _G.CursorHasItem = function()
+        return false
     end
 
     local failures = 0
@@ -115,11 +121,13 @@ local function RunTabSidebarTest()
         mockPurchasedTabs = generatePurchasedTabs(bankType)
         local tabCount = #mockPurchasedTabs
 
-        -- Reset selected tab so Refresh auto-selects
-        sidebar.selectedTabID = nil
-
         -- Call Refresh which populates tab buttons
-        sidebar:Refresh(bankType)
+        local ok, err = pcall(sidebar.Refresh, sidebar, bankType)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r iteration %d: Refresh raised an error: %s"):format(i, tostring(err)))
+            break
+        end
 
         -- Check 1: Exactly one visible button per purchased tab
         local visibleCount = 0
@@ -155,83 +163,41 @@ local function RunTabSidebarTest()
             end
         end
 
-        -- Check 3: Selection highlight — only the selected tab should be highlighted
+        -- Check 3: Empty-state label is hidden while tabs are purchased
+        if tabCount > 0 and sidebar.emptyLabel and sidebar.emptyLabel:IsShown() then
+            failures = failures + 1
+            _G.print(
+                ("|cffff0000[FAIL]|r iteration %d: empty-state label shown despite %d purchased tabs"):format(i, tabCount)
+            )
+        end
+
+        -- Check 4: No tab selection — a left-click on a tab button leaves the
+        -- bank's bagIDs alone and does not update the bank. It toggles showing
+        -- only that tab's items (B367), so the test clicks twice: on, then off.
         if tabCount > 0 then
-            local selectedID = sidebar:GetSelectedTabID()
-
-            -- Verify a tab is selected
-            if not selectedID then
-                failures = failures + 1
-                _G.print(
-                    ("|cffff0000[FAIL]|r iteration %d: no tab selected despite %d purchased tabs"):format(i, tabCount)
-                )
-            else
-                -- Now pick a random tab to select and verify highlight
-                local targetIdx = nextRandom(tabCount)
-                local targetID = mockPurchasedTabs[targetIdx].ID
-                sidebar:SelectTab(targetID)
-
-                -- Verify only the selected tab has the highlight border color
-                local highlightR, highlightG, highlightB
-                local frameR, frameG, frameB
-
-                -- Get the colors from the selected and a non-selected button
-                local selectedBtn = nil
-                for j = 1, tabCount do
-                    local btn = sidebar.tabButtons[j]
-                    if btn and btn:IsShown() and btn.tabData then
-                        local r, g, b = getBorderColor(btn)
-                        if btn.tabData.ID == targetID then
-                            selectedBtn = btn
-                            highlightR, highlightG, highlightB = r, g, b
-                        else
-                            frameR, frameG, frameB = r, g, b
-                        end
-                    end
+            local btn = sidebar.tabButtons[nextRandom(tabCount)]
+            local onClick = btn and btn:GetScript("OnClick")
+            if onClick then
+                local before = _G.table.concat(bank.bagIDs, ",")
+                updateCalls = 0
+                ok, err = pcall(onClick, btn, "LeftButton")
+                if ok then
+                    ok, err = pcall(onClick, btn, "LeftButton")
                 end
-
-                if not selectedBtn then
+                if not ok then
+                    failures = failures + 1
+                    _G.print(("|cffff0000[FAIL]|r iteration %d: tab button OnClick raised an error: %s"):format(i, tostring(err)))
+                    break
+                end
+                local after = _G.table.concat(bank.bagIDs, ",")
+                if after ~= before or updateCalls ~= 0 then
                     failures = failures + 1
                     _G.print(
-                        ("|cffff0000[FAIL]|r iteration %d: selected button not found for tabID=%s"):format(
-                            i, tostring(targetID)
+                        ("|cffff0000[FAIL]|r iteration %d: left-click on tab %s changed bagIDs {%s} -> {%s} or updated the bank (%d)"):format(
+                            i, tostring(btn.tabData and btn.tabData.ID), before, after, updateCalls
                         )
                     )
-                elseif tabCount > 1 and highlightR and frameR then
-                    -- The highlight color should differ from the frame (inactive) color
-                    if highlightR == frameR and highlightG == frameG and highlightB == frameB then
-                        failures = failures + 1
-                        _G.print(
-                            ("|cffff0000[FAIL]|r iteration %d: selected tab border color matches inactive tab (no highlight distinction)"):format(i)
-                        )
-                    end
                 end
-
-                -- Verify no non-selected button has the highlight color
-                if highlightR then
-                    for j = 1, tabCount do
-                        local btn = sidebar.tabButtons[j]
-                        if btn and btn:IsShown() and btn.tabData and btn.tabData.ID ~= targetID then
-                            local r, g, b = getBorderColor(btn)
-                            if r == highlightR and g == highlightG and b == highlightB then
-                                failures = failures + 1
-                                _G.print(
-                                    ("|cffff0000[FAIL]|r iteration %d: non-selected tab %d has highlight color"):format(i, j)
-                                )
-                            end
-                        end
-                    end
-                end
-            end
-        else
-            -- No purchased tabs: selectedTabID should be nil
-            if sidebar:GetSelectedTabID() ~= nil then
-                failures = failures + 1
-                _G.print(
-                    ("|cffff0000[FAIL]|r iteration %d: selectedTabID should be nil with 0 purchased tabs, got %s"):format(
-                        i, tostring(sidebar:GetSelectedTabID())
-                    )
-                )
             end
         end
     end
@@ -239,12 +205,13 @@ local function RunTabSidebarTest()
     -- Restore original functions
     _G.C_Bank.FetchPurchasedBankTabData = originalFetchPurchased
     _G.C_Bank.HasMaxBankTabs = originalHasMaxTabs
-    bank.SetActiveTab = originalSetActiveTab
+    bank.Update = originalUpdate
+    _G.CursorHasItem = originalCursorHasItem
 
     if failures == 0 then
-        _G.print(("|cff00ff00[PASS]|r Property 6: Tab sidebar reflects purchased tabs with selection highlight — %d/%d iterations passed"):format(NUM_ITERATIONS, NUM_ITERATIONS))
+        _G.print(("|cff00ff00[PASS]|r Property 6: Tab sidebar reflects purchased tabs — %d/%d iterations passed"):format(NUM_ITERATIONS, NUM_ITERATIONS))
     else
-        _G.print(("|cffff0000[FAIL]|r Property 6: Tab sidebar reflects purchased tabs with selection highlight — %d/%d failures"):format(failures, NUM_ITERATIONS))
+        _G.print(("|cffff0000[FAIL]|r Property 6: Tab sidebar reflects purchased tabs — %d/%d failures"):format(failures, NUM_ITERATIONS))
     end
 
     return failures == 0

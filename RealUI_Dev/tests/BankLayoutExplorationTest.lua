@@ -134,24 +134,24 @@ local function RunBankLayoutExplorationTest()
             local origFetch = _G.C_Bank.FetchPurchasedBankTabData
             _G.C_Bank.FetchPurchasedBankTabData = function() return {} end
 
-            local origSidebarRefresh
-            if bank.tabSidebar then
-                origSidebarRefresh = bank.tabSidebar.Refresh
-                bank.tabSidebar.Refresh = function(self)
-                    self.selectedTabID = nil
-                    bank:SetActiveTab(nil)
-                end
-            end
+            -- Stub RefreshTabs to prevent the sidebar redraw and Update cascade
+            local origBankType = bank:GetActiveBankType()
+            local origRefreshTabs = bank.RefreshTabs
+            bank.RefreshTabs = function() end
 
-            bank:SetBankType(_G.Enum.BankType.Character)
+            local ok, err = pcall(bank.SetBankType, bank, _G.Enum.BankType.Character)
             local isShown = deposit:IsShown()
 
             _G.C_Bank.FetchPurchasedBankTabData = origFetch
-            if bank.tabSidebar and origSidebarRefresh then
-                bank.tabSidebar.Refresh = origSidebarRefresh
+            bank.RefreshTabs = origRefreshTabs
+            if origBankType and not pcall(bank.SetBankType, bank, origBankType) then
+                _G.print("|cffff0000[ERROR]|r Test 4 -- could not restore the bank type")
             end
 
-            if isShown then
+            if not ok then
+                _G.print(("|cffff0000[FAIL]|r Test 4 -- Character Reagent Deposit: SetBankType raised an error: %s"):format(tostring(err)))
+                failures = failures + 1
+            elseif isShown then
                 _G.print("|cff00ff00[PASS]|r Test 4 -- Character Reagent Deposit: deposit visible for Character bank")
             else
                 _G.print("|cffff0000[FAIL]|r Test 4 -- Character Reagent Deposit: deposit hidden for Character bank (supportsAutoDeposit = false)")

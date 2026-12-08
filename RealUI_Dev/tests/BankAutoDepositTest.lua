@@ -45,25 +45,11 @@ local function RunAutoDepositVisibilityTest()
     local originalFetchPurchased = _G.C_Bank.FetchPurchasedBankTabData
     _G.C_Bank.FetchPurchasedBankTabData = function() return {} end
 
-    -- Stub SetActiveTab to prevent full Update cascade
-    local originalSetActiveTab = bank.SetActiveTab
-    bank.SetActiveTab = function(self, tabID)
-        self.activeTabID = tabID
-        _G.wipe(self.bagIDs)
-        if tabID then
-            _G.tinsert(self.bagIDs, tabID)
-        end
-    end
-
-    -- Stub tabSidebar:Refresh to prevent UI side effects
-    local originalTabSidebarRefresh
-    if bank.tabSidebar then
-        originalTabSidebarRefresh = bank.tabSidebar.Refresh
-        bank.tabSidebar.Refresh = function(self, bankType)
-            self.selectedTabID = nil
-            bank:SetActiveTab(nil)
-        end
-    end
+    -- Stub RefreshTabs: SetBankType ends with RefreshTabs(true), which would
+    -- redraw the tab sidebar and run the full Update cascade
+    local originalBankType = bank:GetActiveBankType()
+    local originalRefreshTabs = bank.RefreshTabs
+    bank.RefreshTabs = function() end
 
     local failures = 0
 
@@ -72,7 +58,12 @@ local function RunAutoDepositVisibilityTest()
         local bankType = bankTypes[nextRandom(#bankTypes)]
 
         -- Call SetBankType which should toggle deposit button visibility
-        bank:SetBankType(bankType)
+        local ok, err = pcall(bank.SetBankType, bank, bankType)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r iteration %d: SetBankType raised an error: %s"):format(i, tostring(err)))
+            break
+        end
 
         local isShown = bank.deposit:IsShown()
         local expectedVisible = (bankType == _G.Enum.BankType.Account)
@@ -89,9 +80,14 @@ local function RunAutoDepositVisibilityTest()
 
     -- Restore original functions
     _G.C_Bank.FetchPurchasedBankTabData = originalFetchPurchased
-    bank.SetActiveTab = originalSetActiveTab
-    if bank.tabSidebar and originalTabSidebarRefresh then
-        bank.tabSidebar.Refresh = originalTabSidebarRefresh
+    bank.RefreshTabs = originalRefreshTabs
+    -- SetBankType released the bank's slots: show the original bank type again
+    if originalBankType then
+        local ok, err = pcall(bank.SetBankType, bank, originalBankType)
+        if not ok then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r restoring the bank type raised an error: %s"):format(tostring(err)))
+        end
     end
 
     if failures == 0 then
