@@ -339,6 +339,11 @@ function private.UpdateSlots(bagID)
             end
         elseif slot then
             slot.idRetries = nil
+            -- A wait from an earlier update still pending would add the slot
+            -- to its bag a second time.
+            if slot.cancel then
+                slot.cancel()
+            end
             slot.cancel = slot.item:ContinueWithCancelOnItemLoad(function()
                 private.AddSlotToBag(slot, bagID)
                 slot:Update()

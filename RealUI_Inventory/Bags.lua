@@ -178,6 +178,11 @@ local BagMixin do
     end
     function BagMixin:UpdateSize(columnHeight, columnBase, prevBag)
         Inventory:debug("BagMixin:UpdateSize", self.bagType or self.filter.tag)
+        -- A repeat layout (LayOutLateSlot) finds the drop target from the last
+        -- one in the list; it has no item to sort by.
+        if self.isPrimary then
+            _G.tDeleteItem(self.slots, self.dropTarget)
+        end
         sort(self.slots, SortSlots)
 
         if self.isPrimary then
@@ -310,6 +315,8 @@ function MainBagMixin:Init()
 end
 function MainBagMixin:Update()
     if self:AreAnyLoadsOutstanding() then return end
+    -- Until this update's layout runs, an item joining a bag is not late.
+    self.laidOut = false
 
     wipe(self.slots)
     for tag, bag in next, self.bags do
@@ -345,7 +352,22 @@ function MainBagMixin:Update()
 
     self.dropTarget.count:SetText(self:GetNumFreeSlots())
     self:ContinueOnLoad(function()
+        self.laidOut = true
         self:UpdateSlots()
+    end)
+end
+-- An item that was not cached when the frame updated joins the wait only once
+-- it loads, so it can arrive after the layout ran: shown, in its bag's list,
+-- but placed nowhere (the off-grid icons in the owner's bank screenshot,
+-- 2026-12-09). Lay the frame out again on the next frame, once for a batch.
+function MainBagMixin:LayOutLateSlot()
+    if not self.laidOut or self.relayoutPending then return end
+    self.relayoutPending = true
+    _G.C_Timer.After(0, function()
+        self.relayoutPending = false
+        if self.laidOut and self:IsShown() then
+            self:UpdateSlots()
+        end
     end)
 end
 function MainBagMixin:UpdateSlots()
@@ -1502,6 +1524,7 @@ function private.AddSlotToBag(slot, bagID)
     slot:SetParent(bagSlotParent)
 
     main:AddContinuable(slot.item)
+    main:LayOutLateSlot()
 end
 
 function private.CreateFilterBag(main, filter)
