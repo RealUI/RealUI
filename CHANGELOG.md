@@ -1,3 +1,52 @@
+## [4.3.1] - 2026-12-09 ##
+### Summary ###
+**Action bars 7 and 8 are added**, off by default, on pages 14 and 15, with the same options as bar 6. Numpad keys on every bar now show as N1, N+ and so on.
+
+**The bank now opens as one bag.** Every purchased tab of the character or warband bank shows in one frame and is sorted through your filters, the same way as your bags. The sort button runs Blizzard's bank sort. A left-click on a tab icon shows only that tab's items, and hovering one dims the rest.
+
+Each cast bar gets a **Width** setting and a **Center horizontally** button, and junk marks on items you cannot equip now apply to every character.
+
+On WoW Forever, Feed Pet: Forever's and Horizon Suite's minimap buttons go into the button box, and Enhancement shamans see their Maelstrom Weapon stacks as a class resource.
+
+Aurora stays at 12.1.7.1.
+
+### Modified AddOns ###
+
+  * RealUI
+  * RealUI_ActionBars
+  * RealUI_Bugs
+  * RealUI_Config
+  * RealUI_Dev
+  * RealUI_Inventory
+
+### Added ###
+
+  * add: **action bars 7 and 8**, off by default, on pages 14 and 15, with the same options as bar 6, Free placement and **Reset position**. Their key bindings are Blizzard's bar 7 and 8 bindings
+  * add: **the bank is one bag.** Every purchased tab of the bank type you have open (character or warband) shows in one frame, sorted through your filters like the bags. A bag that would run off the screen gets wider rows. The free slot count and the drop target use general bags first, so items do not land in a profession bag. Right-clicking an item into the bank no longer fights over which tab it goes to
+  * add: bank tab icons: hover dims the other tabs' items; a left-click shows only that tab's items until you click it again; a right-click opens the tab settings, which can now be dragged. The tab icon picker offers every macro icon in a scrolling grid
+  * add: the bank's sort button runs Blizzard's bank sort, with its confirmation, for both bank types
+  * add: a **Width** input for each cast bar beside Scale, 50 to 600; the default keeps today's width (230, focus 126)
+  * add: a **Center horizontally** button for each cast bar: anchored to the screen at X 0, its height kept
+  * add: WoW Forever: Maelstrom Weapon stacks as the Enhancement shaman's class resource (up to 5). On retail the shaman page says Maelstrom Weapon is tracked for Enhancement only and Elemental's Maelstrom is on the power bar
+  * add: the filter bag menu (Ctrl+Alt+Right-click an item) is named in the bag settings tooltip and in the new filter bag description
+  * add: `/realui newdefaults` shows the release each item changed in, newest first
+
+### Fixed ###
+
+  * fix: inventory filter positions stay 1 to N: an item dropped in a filter's position box no longer saves an empty position, and a delete renumbers the rest. Saved positions broken before are repaired at load
+  * fix: aura timers round to the nearest minute, hour or day instead of cutting down, so a fresh 1h 59m buff no longer reads "1h"
+  * fix: the Infobar bag block counts only general bags, not soul, ammo, reagent or other special bags
+  * fix: bags lay out again when an item loads after the layout, so no item icons stand off the grid
+  * fix: WoW Forever: the minimap button box collects Feed Pet: Forever's button, and Horizon Suite's, which is made after the box first looks; the box looks again 2 seconds after each loading screen
+
+### Changed ###
+
+  * chg: **junk marks on items you cannot equip are permanent and account-wide**, kept by item ID; gear keeps the per-slot mark, so marking one copy never sells a better one. Existing marks move over when their slot is next seen
+  * chg: numpad hotkeys show as N1, N+ and so on, on every bar
+  * chg: the inventory's column height defaults to 70% of the screen height, was 50%. A height you set yourself is kept
+  * chg: BugGrabber 12.1.3 to 12.1.4
+
+
 ## [4.3.0] - 2026-12-05 ##
 ### Summary ###
 A layout and aura release, built from kubalibre's layout blueprint. **Raid and party frames sit between your action bars** and follow them: the block grows to both sides as the raid grows, moves when the bars move and keeps clear of a stance bar. "Left side" is the other choice. **Boss and arena frames stand next to your target**, party frames default to a row, and the space between the top and bottom bars is the same on both layouts, as is the spot of each Blizzard frame in the two Edit Mode layouts. The Cooldown Manager's icon rows stand in one stack below the screen centre.
@@ -990,7 +1039,8 @@ Aurora updates to 12.1.0.7.
 
 
 ## Detailed Changes ##
-[Unreleased]: https://github.com/RealUI/RealUI/compare/4.3.0...develop
+[Unreleased]: https://github.com/RealUI/RealUI/compare/4.3.1...develop
+[4.3.1]: https://github.com/RealUI/RealUI/compare/4.3.0...4.3.1
 [4.3.0]: https://github.com/RealUI/RealUI/compare/4.2.9...4.3.0
 [4.2.9]: https://github.com/RealUI/RealUI/compare/4.2.8...4.2.9
 [4.2.8]: https://github.com/RealUI/RealUI/compare/4.2.7...4.2.8
