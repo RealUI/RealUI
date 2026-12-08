@@ -99,6 +99,20 @@ do
     RegisterSpellName(755, 6 / 1, false)      -- Health Funnel
 end
 
+-- B362: the bar's width before Scale. Unset keeps the built-in one (230, or
+-- 126 for focus); Config stores nil when the default is entered.
+CastBars.MIN_WIDTH, CastBars.MAX_WIDTH = 50, 600
+function CastBars:GetWidth(unit)
+    local width = db[unit].width
+    if _G.type(width) ~= "number" then
+        width = castbarSizes[unit].x
+    end
+    return width
+end
+function CastBars:GetDefaultWidth(unit)
+    return castbarSizes[unit].x
+end
+
 function CastBars:SetBarTicks(tickInfo)
     CastBars:debug("SetBarTicks", tickInfo)
     if not tickInfo then return end
@@ -116,7 +130,7 @@ function CastBars:SetBarTicks(tickInfo)
         if i == 1 and tickInfo.isInstant then
             xOfs = 0
         else
-            xOfs = _G.floor((size.x * db.player.scale) * ((i - 1) / numTicks))
+            xOfs = _G.floor((CastBars:GetWidth("player") * db.player.scale) * ((i - 1) / numTicks))
         end
         local tick = self.tickPool:Acquire()
         tick:SetSize(2, size.y * db.player.scale)
@@ -139,7 +153,7 @@ function CastBars:UpdateSettings(unit)
     local size = castbarSizes[unit]
 
     castbar:SetReverseFill(unitDB.reverse)
-    castbar:SetSize(size.x * unitDB.scale, size.y * unitDB.scale)
+    castbar:SetSize(self:GetWidth(unit) * unitDB.scale, size.y * unitDB.scale)
     castbar.Icon:SetSize(size.icon * unitDB.scale, size.icon * unitDB.scale)
 
     local anchor = castbar.textOverlay or castbar

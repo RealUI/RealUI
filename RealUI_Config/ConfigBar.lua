@@ -1994,6 +1994,32 @@ do -- CastBars
                         CastBars:UpdateSettings(unit)
                     end,
                 },
+                width = {
+                    -- B362: the width before Scale; the default stores nil.
+                    name = L["HuD_Width"],
+                    desc = L["CastBars_WidthDesc"]:format(CastBars:GetDefaultWidth(unit)),
+                    type = "input",
+                    dialogControl = "NumberEditBox",
+                    order = 0.6,
+                    get = function()
+                        return _G.tostring(CastBars:GetWidth(unit))
+                    end,
+                    validate = function(info, value)
+                        local width = _G.tonumber(value)
+                        if not width or width < CastBars.MIN_WIDTH or width > CastBars.MAX_WIDTH then
+                            return L["CastBars_BadWidth"]:format(CastBars.MIN_WIDTH, CastBars.MAX_WIDTH)
+                        end
+                        return true
+                    end,
+                    set = function(info, value)
+                        local width = _G.floor(_G.tonumber(value) + 0.5)
+                        if width == CastBars:GetDefaultWidth(unit) then
+                            width = nil
+                        end
+                        CastBars.db.profile[unit].width = width
+                        CastBars:UpdateSettings(unit)
+                    end,
+                },
                 reverse = {
                     name = L["HuD_ReverseBars"],
                     type = "toggle",
