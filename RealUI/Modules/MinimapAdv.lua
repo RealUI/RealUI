@@ -540,9 +540,12 @@ do -- ButtonCollectFrame
         GameTimeFrame = true,
         TimeManagerClockButton = true,
     }
+    -- Named buttons the Minimap child scan cannot find. B349: Feed Pet:
+    -- Forever parents its button to the Minimap's parent, not the Minimap.
     local OddList = {
         BagSync_MinimapButton = true,
         OutfitterMinimapButton = true,
+        FeedPetForeverMinimapButton = true,
     }
 
     local buttonFrame = _G.CreateFrame("Frame", "ButtonCollectFrame", _G.UIParent)
@@ -1701,6 +1704,11 @@ function MinimapAdv:PLAYER_ENTERING_WORLD(event, ...)
     self:UpdateShownState() -- Will also call MinimapAdv:Update
     self:UpdateMinimapPosition()
     self:UpdateButtonCollection()
+    -- B349: some addons make their button after this event (Horizon Suite
+    -- half a second later), so the box looks once more.
+    _G.C_Timer.After(2, function()
+        self:UpdateButtonCollection()
+    end)
 end
 
 -- Hide default Clock Button
