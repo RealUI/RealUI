@@ -1,6 +1,6 @@
 ## Interface: 11508, 11509, 16001, 20505, 20506, 30405, 38002, 40402, 50503, 50504, 120200, 120105, 120107
 ## Title: BugGrabber
-## Version: v12.1.3
+## Version: v12.1.4
 ## Notes: Grabs bugs for the bug sack.
 ## Notes-deDE: Sammelt Fehler für den Fehlersack.
 ## Notes-ruRU: Собирает ошибки для мешка с ошибками.

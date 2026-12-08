@@ -1,8 +1,9 @@
 ------------------------------------------------------------------------
-r406 | funkehdude | 2026-12-04 14:48:04 +0000 (Fri, 04 Dec 2026) | 1 line
+r408 | funkehdude | 2026-12-08 22:46:08 +0000 (Tue, 08 Dec 2026) | 1 line
 Changed paths:
+   M /trunk/.luacheckrc
    M /trunk/BugGrabber.lua
 
-Fix pre-12.2 errors
+Cleanup 12.2 code for latest PTR that exposes `ScriptErrorsEventFrame`
 ------------------------------------------------------------------------
 

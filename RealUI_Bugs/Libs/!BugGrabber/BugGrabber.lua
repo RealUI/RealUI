@@ -514,20 +514,8 @@ if C_ScriptErrors then
 		EventRegistry:TriggerEvent("BugGrabber.BugGrabbed", tableID)
 	end
 
-	if ScriptErrorsEventFrame then
-		ScriptErrorsEventFrame:UnregisterAllEvents()
-		ScriptErrorsFrame:Hide()
-	else
-		local frames = { GetFramesRegisteredForEvent("SCRIPT_ERROR") }
-		for i = 1, #frames do
-			local f = frames[i]
-			if not f:IsForbidden() and not f:GetName() and f:IsEventRegistered("PLAYER_REGEN_DISABLED") and f:IsEventRegistered("PLAYER_REGEN_ENABLED") then
-				f:UnregisterAllEvents()
-				ScriptErrorsFrame:Hide()
-				break
-			end
-		end
-	end
+	ScriptErrorsEventFrame:UnregisterAllEvents() -- Mute Blizz error handler
+	ScriptErrorsFrame:Hide()
 
 	local events = {}
 	do
