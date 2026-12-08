@@ -708,65 +708,118 @@ local depositFilterFlags = {
     { flag = _G.Enum.BagSlotFlags.ClassReagents, label = _G.BAG_FILTER_REAGENTS },
 }
 
--- Common bank tab icons for the icon picker
-local BANK_TAB_ICONS = {
-    134400,  -- INV_Misc_QuestionMark (default)
-    133784,  -- INV_Misc_Bag_07
-    133639,  -- INV_Chest_Cloth_17
-    132761,  -- INV_Misc_Coin_01
-    135725,  -- INV_Misc_Gem_01
-    132594,  -- INV_Misc_Food_01
-    136243,  -- Trade_Engineering
-    134939,  -- Spell_Holy_MagicalSentry
-    132997,  -- INV_Misc_Herb_01
-    136192,  -- Trade_Alchemy
-    132281,  -- Ability_Repair
-    133743,  -- INV_Misc_Ammo_Arrow_01
-    237274,  -- Garrison_Building_Storehouse
-    134532,  -- INV_Misc_Rune_01
-    132764,  -- INV_Misc_Coin_17
-}
+-- B367: the icon picker offers every icon the macro and bank tab pickers do
+-- (the same four lists Blizzard's IconDataProvider reads), in a grid that
+-- scrolls by mouse wheel or its bar. The list is built when the picker opens,
+-- in RealUI's own table, and dropped when it closes.
+local QUESTION_MARK_ICON = 134400
+local function GetIconTexture(icon)
+    if _G.type(icon) == "string" and not _G.tonumber(icon) then
+        return [[Interface\Icons\]] .. icon
+    end
+    return _G.tonumber(icon) or icon
+end
+local function BuildIconList()
+    local icons = { QUESTION_MARK_ICON }
+    _G.GetLooseMacroIcons(icons)
+    _G.GetLooseMacroItemIcons(icons)
+    _G.GetMacroIcons(icons)
+    _G.GetMacroItemIcons(icons)
+    return icons
+end
 
+local ICON_COLS, ICON_ROWS = 8, 6
+local ICON_SIZE, ICON_PADDING, ICON_BAR = 32, 4, 12
 local function CreateIconPickerPopup(menu)
     local popup = _G.CreateFrame("Frame", "$parentIconPicker", menu, "BackdropTemplate")
-    local cols = 5
-    local rows = 3
-    local btnSize = 32
-    local padding = 4
-    local popupW = cols * (btnSize + padding) + padding
-    local popupH = rows * (btnSize + padding) + padding
-    popup:SetSize(popupW, popupH)
+    local gridW = ICON_COLS * (ICON_SIZE + ICON_PADDING) + ICON_PADDING
+    local gridH = ICON_ROWS * (ICON_SIZE + ICON_PADDING) + ICON_PADDING
+    popup:SetSize(gridW + ICON_BAR + ICON_PADDING, gridH)
     popup:SetPoint("TOP", menu, "BOTTOM", 0, -4)
     popup:SetFrameStrata("DIALOG")
     popup:SetToplevel(true)
     popup:EnableMouse(true)
+    popup:EnableMouseWheel(true)
     Skin.FrameTypeFrame(popup)  -- same opacity as the bags
 
+    local bar = _G.CreateFrame("Slider", nil, popup)
+    bar:SetOrientation("VERTICAL")
+    bar:SetPoint("TOPRIGHT", -ICON_PADDING, -ICON_PADDING)
+    bar:SetPoint("BOTTOMRIGHT", -ICON_PADDING, ICON_PADDING)
+    bar:SetWidth(ICON_BAR)
+    bar:SetValueStep(1)
+    bar:SetObeyStepOnDrag(true)
+    local track = bar:CreateTexture(nil, "BACKGROUND")
+    track:SetAllPoints()
+    track:SetColorTexture(0, 0, 0, 0.5)
+    local thumb = bar:CreateTexture(nil, "OVERLAY")
+    thumb:SetSize(ICON_BAR, 24)
+    thumb:SetColorTexture(Color.highlight:GetRGB())
+    bar:SetThumbTexture(thumb)
+    popup.bar = bar
+
     popup.buttons = {}
-    for i, iconID in ipairs(BANK_TAB_ICONS) do
-        local row = math.floor((i - 1) / cols)
-        local col = (i - 1) % cols
+    for i = 1, ICON_COLS * ICON_ROWS do
+        local row = _G.floor((i - 1) / ICON_COLS)
+        local col = (i - 1) % ICON_COLS
         local btn = _G.CreateFrame("Button", nil, popup)
-        btn:SetSize(btnSize, btnSize)
-        btn:SetPoint("TOPLEFT", padding + col * (btnSize + padding), -(padding + row * (btnSize + padding)))
+        btn:SetSize(ICON_SIZE, ICON_SIZE)
+        btn:SetPoint("TOPLEFT", ICON_PADDING + col * (ICON_SIZE + ICON_PADDING), -(ICON_PADDING + row * (ICON_SIZE + ICON_PADDING)))
 
         local tex = btn:CreateTexture(nil, "ARTWORK")
         tex:SetAllPoints()
-        tex:SetTexture(iconID)
         btn.icon = tex
+
+        -- The current icon: a highlight frame behind it.
+        local selected = btn:CreateTexture(nil, "BACKGROUND")
+        selected:SetPoint("TOPLEFT", -2, 2)
+        selected:SetPoint("BOTTOMRIGHT", 2, -2)
+        selected:SetColorTexture(Color.highlight:GetRGB())
+        btn.selected = selected
 
         local highlight = btn:CreateTexture(nil, "HIGHLIGHT")
         highlight:SetAllPoints()
         highlight:SetColorTexture(1, 1, 1, 0.3)
 
-        btn:SetScript("OnClick", function()
-            menu.selectedIcon = iconID
-            menu.iconDisplay:SetTexture(iconID)
+        btn:SetScript("OnClick", function(b)
+            menu.selectedIcon = b.iconValue
+            menu.iconDisplay:SetTexture(GetIconTexture(b.iconValue))
             popup:Hide()
         end)
 
         popup.buttons[i] = btn
     end
+
+    function popup:ShowRow(firstRow)
+        local icons = self.icons or {}
+        for i, btn in ipairs(self.buttons) do
+            local icon = icons[firstRow * ICON_COLS + i]
+            if icon then
+                btn.iconValue = icon
+                btn.icon:SetTexture(GetIconTexture(icon))
+                btn.selected:SetShown(GetIconTexture(icon) == GetIconTexture(menu.selectedIcon))
+                btn:Show()
+            else
+                btn:Hide()
+            end
+        end
+    end
+    bar:SetScript("OnValueChanged", function(_, value)
+        popup:ShowRow(_G.floor(value + 0.5))
+    end)
+    popup:SetScript("OnMouseWheel", function(_, delta)
+        bar:SetValue(bar:GetValue() - delta)
+    end)
+    popup:SetScript("OnShow", function(self)
+        self.icons = BuildIconList()
+        local numRows = _G.ceil(#self.icons / ICON_COLS)
+        bar:SetMinMaxValues(0, _G.max(0, numRows - ICON_ROWS))
+        bar:SetValue(0)
+        self:ShowRow(0)
+    end)
+    popup:SetScript("OnHide", function(self)
+        self.icons = nil
+    end)
 
     popup:Hide()
     return popup
@@ -779,6 +832,7 @@ local function CreateTabSettingsMenu(bankFrame)
     menu:SetFrameStrata("DIALOG")
     menu:SetToplevel(true)
     menu:EnableMouse(true)
+    RealUI.MakeFrameDraggable(menu) -- B367: the settings can be moved
     Skin.FrameTypeFrame(menu)  -- same opacity as the bags; Base.SetBackdrop alone was near see-through
 
     -- Title
@@ -794,7 +848,7 @@ local function CreateTabSettingsMenu(bankFrame)
 
     local iconDisplay = iconBtn:CreateTexture(nil, "ARTWORK")
     iconDisplay:SetAllPoints()
-    iconDisplay:SetTexture(134400)
+    iconDisplay:SetTexture(QUESTION_MARK_ICON)
     menu.iconDisplay = iconDisplay
 
     local iconHighlight = iconBtn:CreateTexture(nil, "HIGHLIGHT")
@@ -880,7 +934,7 @@ local function CreateTabSettingsMenu(bankFrame)
         local bankType = tabData.bankType or bankFrame:GetActiveBankType()
         local tabID = tabData.ID
         local tabName = menu.nameBox:GetText() or ""
-        local tabIcon = menu.selectedIcon or tabData.icon or 134400
+        local tabIcon = menu.selectedIcon or tabData.icon or QUESTION_MARK_ICON
 
         -- Collect deposit flags from checkboxes
         local depositFlags = 0
@@ -939,9 +993,9 @@ function BankBagMixin:OnTabSettingsRequested(tabID)
     menu.nameBox:HighlightText()
 
     -- Populate icon picker with current tab icon
-    local currentIcon = tabData.icon or 134400
+    local currentIcon = tabData.icon or QUESTION_MARK_ICON
     menu.selectedIcon = currentIcon
-    menu.iconDisplay:SetTexture(currentIcon)
+    menu.iconDisplay:SetTexture(GetIconTexture(currentIcon))
 
     -- Populate deposit filter checkboxes from tabData.depositFlags
     local currentFlags = tabData.depositFlags or 0
