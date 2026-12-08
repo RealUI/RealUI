@@ -110,7 +110,29 @@ local BagMixin do
         end
     end
 
+    -- The height a bag may reach before the next one starts a new column.
+    local function GetMaxHeight()
+        local _, screenHeight, _, scaledHeight = RealUI.GetInterfaceSize()
+        return (scaledHeight or screenHeight) * Inventory.db.global.maxHeight
+    end
+
     BagMixin = {}
+    -- B367: the bank shows every tab at once, so one of its bags can hold
+    -- hundreds of items. A bank bag that would be taller than the column
+    -- height adds slots per row instead; the bags keep six.
+    function BagMixin:GetSlotsPerRow(numSlots)
+        local bagType = self.bagType or (self.parent and self.parent.bagType)
+        if bagType ~= "bank" or numSlots <= 0 then
+            return SLOTS_PER_ROW
+        end
+        local slotSize = self.dropTarget and self.dropTarget:GetWidth() or 37
+        local room = GetMaxHeight() - self.marginTop - self.marginBottom + SLOT_SPACING
+        local maxRows = _G.floor(room / (slotSize + SLOT_SPACING))
+        if maxRows < 1 then
+            return SLOTS_PER_ROW
+        end
+        return _G.max(SLOTS_PER_ROW, _G.ceil(numSlots / maxRows))
+    end
     function BagMixin:Init()
         Skin.FrameTypeFrame(self)
         self:EnableMouse(true)
@@ -122,6 +144,7 @@ local BagMixin do
     end
     function BagMixin:ArrangeSlots()
         Inventory:debug("BagMixin:ArrangeSlots", self.bagType or self.filter.tag)
+        local perRow = self.slotsPerRow or SLOTS_PER_ROW
         local numSlots, numRows = 0, 0
         local previousButton, cornerButton
         local slotSize = 0
@@ -136,7 +159,7 @@ local BagMixin do
                 slotSize = slot:GetWidth()
                 numRows = numRows + 1
             else
-                if numSlots % SLOTS_PER_ROW == 1 then -- new row
+                if numSlots % perRow == 1 or perRow == 1 then -- new row
                     slot:SetPoint("TOPLEFT", cornerButton, "BOTTOMLEFT", 0, -SLOT_SPACING)
                     cornerButton = slot
 
@@ -149,9 +172,9 @@ local BagMixin do
             end
         end
 
-        local gapOffsetH = SLOT_SPACING * (SLOTS_PER_ROW - 1)
+        local gapOffsetH = SLOT_SPACING * (perRow - 1)
         local gapOffsetV = SLOT_SPACING * (numRows - 1)
-        return (slotSize * SLOTS_PER_ROW) + gapOffsetH, (slotSize * numRows) + gapOffsetV
+        return (slotSize * perRow) + gapOffsetH, (slotSize * numRows) + gapOffsetV
     end
     function BagMixin:UpdateSize(columnHeight, columnBase, prevBag)
         Inventory:debug("BagMixin:UpdateSize", self.bagType or self.filter.tag)
@@ -167,6 +190,11 @@ local BagMixin do
             end
         end
 
+        -- The bank's own bag counts its drop target, which takes the next spot.
+        local extra = (self.isPrimary and self.bagType == "bank") and 1 or 0
+        self.slotsPerRow = self:GetSlotsPerRow(#self.slots + extra)
+        local perRow = self.slotsPerRow
+
         local slotWidth, slotHeight = self:ArrangeSlots()
 
         -- Bank: anchor the free-slot counter below the last row of slots so it
@@ -177,10 +205,10 @@ local BagMixin do
             if numSlots > 0 then
                 local lastSlot = self.slots[numSlots]
                 -- Place it right after the last slot in the grid row
-                if numSlots % SLOTS_PER_ROW == 0 then
+                if numSlots % perRow == 0 then
                     -- Last row is full — start a new row
                     -- Find the first slot of the last row to use as corner
-                    local cornerSlot = self.slots[numSlots - SLOTS_PER_ROW + 1]
+                    local cornerSlot = self.slots[numSlots - perRow + 1]
                     self.dropTarget:SetPoint("TOPLEFT", cornerSlot, "BOTTOMLEFT", 0, -SLOT_SPACING)
                 else
                     self.dropTarget:SetPoint("TOPLEFT", lastSlot, "TOPRIGHT", SLOT_SPACING, 0)
@@ -192,25 +220,23 @@ local BagMixin do
             self.dropTarget:Show()
 
             -- Recalculate frame height to account for the dropTarget row
-            local dropRow = math.ceil((numSlots + 1) / SLOTS_PER_ROW)
+            local dropRow = math.ceil((numSlots + 1) / perRow)
             local totalRows = math.max(dropRow, 1)
             local slotSize = self.dropTarget:GetWidth()
-            local gapOffsetH = SLOT_SPACING * (SLOTS_PER_ROW - 1)
+            local gapOffsetH = SLOT_SPACING * (perRow - 1)
             local gapOffsetV = SLOT_SPACING * (totalRows - 1)
-            slotWidth = (slotSize * SLOTS_PER_ROW) + gapOffsetH
+            slotWidth = (slotSize * perRow) + gapOffsetH
             slotHeight = (slotSize * totalRows) + gapOffsetV
         end
         self:SetSize(slotWidth + (self.marginSide * 2), slotHeight + (self.marginTop + self.marginBottom))
 
-        local _, screenHeight, _, scaledHieght = RealUI.GetInterfaceSize()
-        local maxHeight = (scaledHieght or screenHeight) * Inventory.db.global.maxHeight
+        local maxHeight = GetMaxHeight()
         local height = self:GetHeight()
 
         local newColumnHeight = columnHeight + height + 5
 
         if self.isPrimary then
             if self.debugTexture and self.bagType == "main" then
-                --print("screenHeight", screenHeight, scaledHieght, maxHeight)
                 self.debugTexture:SetPoint("BOTTOMRIGHT", 50, maxHeight)
             end
 
@@ -341,25 +367,43 @@ function MainBagMixin:UpdateSlots()
         end
     end
 end
+-- A bag that takes any item: bag family 0 (B367: or none reported).
+local function IsGeneralBag(bagID)
+    local _, bagFamily = _G.C_Container.GetContainerNumFreeSlots(bagID)
+    return not bagFamily or bagFamily == 0
+end
 function MainBagMixin:GetNumFreeSlots()
-    local totalFree, freeSlots, bagFamily = 0
+    local totalFree = 0
     for k, bagID in self:IterateBagIDs() do
-        freeSlots, bagFamily = _G.C_Container.GetContainerNumFreeSlots(bagID)
-        if bagFamily == 0 then
-            totalFree = totalFree + freeSlots
+        if IsGeneralBag(bagID) then
+            totalFree = totalFree + (_G.C_Container.GetContainerNumFreeSlots(bagID) or 0)
         end
     end
 
     return totalFree
 end
+-- B367: general bags first, so the drop target does not aim an item at a
+-- profession or other special bag it may not fit; special bags after.
 function MainBagMixin:GetFirstFreeSlot()
-    for k, bagID in self:IterateBagIDs() do
-        local slotIndex = private.GetFirstFreeSlot(bagID)
-        if slotIndex then
-            return bagID, slotIndex
+    for pass = 1, 2 do
+        for k, bagID in self:IterateBagIDs() do
+            if IsGeneralBag(bagID) == (pass == 1) then
+                local slotIndex = private.GetFirstFreeSlot(bagID)
+                if slotIndex then
+                    return bagID, slotIndex
+                end
+            end
         end
     end
 
+    return false
+end
+function MainBagMixin:HasBagID(bagID)
+    for k, id in self:IterateBagIDs() do
+        if id == bagID then
+            return true
+        end
+    end
     return false
 end
 function MainBagMixin:IterateBagIDs()
@@ -480,10 +524,9 @@ function BankBagMixin:OnShow()
     if self.tabSidebar and self.activeBankType then
         _G.C_Timer.After(0.5, function()
             if self:IsShown() and self.activeBankType then
-                self.tabSidebar:Refresh(self.activeBankType)
                 -- Force item display in case the initial Update() ran before
-                -- the tab selection chain or ContinuableContainer resolved.
-                self:Update()
+                -- the tab data or ContinuableContainer resolved.
+                self:RefreshTabs(true)
 
                 -- Re-apply deposit button visibility for the active bank type
                 -- in case the initial SetBankType ran before the UI was fully
@@ -541,43 +584,47 @@ function BankBagMixin:SetBankType(bankType)
         _G.MoneyFrame_UpdateMoney(self.moneyFrame)
     end
 
-    -- Refresh tab sidebar — this will fetch purchased tabs, select the first one,
-    -- and call SetActiveTab, which triggers Update.
-    if self.tabSidebar then
-        self.tabSidebar:Refresh(bankType)
-    else
-        -- Fallback if sidebar not yet created: select first purchased tab directly
-        local purchasedTabs = _G.C_Bank.FetchPurchasedBankTabData(bankType)
-        if purchasedTabs and #purchasedTabs > 0 then
-            self:SetActiveTab(purchasedTabs[1].ID)
-        else
-            self:SetActiveTab(nil)
-        end
-    end
-end
-function BankBagMixin:SetActiveTab(tabID)
-    Inventory:debug("BankBagMixin:SetActiveTab", tabID)
-    self.activeTabID = tabID
-    -- Release all pooled bank slot frames so old tab content is hidden
+    -- B367: the other bank type's items leave the frame; then every purchased
+    -- tab of this one is read. A tab toggled on belonged to the other type.
+    private.SetBankSoloTab(nil)
     private.ReleaseAllBankSlots()
     wipe(self.bagIDs)
-    if tabID then
-        tinsert(self.bagIDs, tabID)
+    self:RefreshTabs(true)
+end
+-- B367: the bank is one bag. bagIDs holds every purchased tab of the bank type
+-- on show, and the items sort through the filters as the bags' do. Returns
+-- whether the tab list changed.
+function BankBagMixin:UpdateTabs()
+    local tabs = self.activeBankType and _G.C_Bank.FetchPurchasedBankTabData(self.activeBankType) or {}
+    local changed = #tabs ~= #self.bagIDs
+    if not changed then
+        for i, tabData in ipairs(tabs) do
+            if self.bagIDs[i] ~= tabData.ID then
+                changed = true
+                break
+            end
+        end
     end
-    self:Update()
+    if changed then
+        wipe(self.bagIDs)
+        for _, tabData in ipairs(tabs) do
+            tinsert(self.bagIDs, tabData.ID)
+        end
+    end
+    return changed
+end
+-- Redraws the tab buttons and reads the tabs again; `force` updates the items
+-- even when the tab list is the same.
+function BankBagMixin:RefreshTabs(force)
+    if self.tabSidebar then
+        self.tabSidebar:Refresh(self.activeBankType)
+    end
+    if self:UpdateTabs() or force then
+        self:Update()
+    end
 end
 function BankBagMixin:GetActiveBankType()
     return self.activeBankType
-end
-function BankBagMixin:GetActiveTabID()
-    return self.activeTabID
-end
-function BankBagMixin:GetNumFreeSlots()
-    if not self.activeTabID then
-        return 0
-    end
-    local freeSlots = _G.C_Container.GetContainerNumFreeSlots(self.activeTabID)
-    return freeSlots or 0
 end
 function BankBagMixin:UpdateMoneyButtonLockState()
     if not self.withdrawButton or not self.depositButton then return end
@@ -608,12 +655,12 @@ end
 function BankBagMixin:OnEvent(event, ...)
     if event == "BAG_UPDATE" then
         local containerID = ...
-        if containerID ~= self.activeTabID then
+        if not self:HasBagID(containerID) then
             return
         end
     elseif event == "BANK_TABS_CHANGED" then
-        if self.tabSidebar and self.activeBankType then
-            self.tabSidebar:Refresh(self.activeBankType)
+        if self.activeBankType then
+            self:RefreshTabs()
         end
         return
     elseif event == "BANK_TAB_SETTINGS_UPDATED" then
@@ -642,7 +689,9 @@ function BankBagMixin:OnEvent(event, ...)
     elseif (event == "PLAYERBANKSLOTS_CHANGED" or event == "BAG_CONTAINER_UPDATE")
         and RealUI.isForever and self.tabSidebar and self.activeBankType then
         -- A bank bag moved in or out of a Forever bag tab: redraw its icon.
+        -- The update below reads its slots.
         self.tabSidebar:Refresh(self.activeBankType)
+        self:UpdateTabs()
     end
 
     -- Delegate to parent for all other events and for matching BAG_UPDATE
@@ -905,6 +954,18 @@ function BankBagMixin:OnTabSettingsRequested(tabID)
     menu:Show()
 end
 
+-- B367: Blizzard's bank sorts with SortBank(bankType) on retail and Forever;
+-- the older per-type calls stay as the fallback.
+function private.SortBank(bankType)
+    if _G.C_Container.SortBank then
+        _G.C_Container.SortBank(bankType)
+    elseif bankType == _G.Enum.BankType.Account then
+        _G.C_Container.SortAccountBankBags()
+    else
+        _G.C_Container.SortBankBags()
+    end
+end
+
 private.bankTypeConfig = {
     [_G.Enum.BankType.Character] = {
         tabRange = {
@@ -918,7 +979,7 @@ private.bankTypeConfig = {
             _G.Enum.BagIndex.CharacterBankTab_8,
             _G.Enum.BagIndex.CharacterBankTab_9,
         },
-        sortFunc = function() _G.C_Container.SortBankBags() end,
+        sortFunc = function() private.SortBank(_G.Enum.BankType.Character) end,
         supportsAutoDeposit = true,
     },
     [_G.Enum.BankType.Account] = {
@@ -933,7 +994,7 @@ private.bankTypeConfig = {
             _G.Enum.BagIndex.AccountBankTab_8,
             _G.Enum.BagIndex.AccountBankTab_9,
         },
-        sortFunc = function() _G.C_Container.SortAccountBankBags() end,
+        sortFunc = function() private.SortBank(_G.Enum.BankType.Account) end,
         supportsAutoDeposit = true,
     },
 }
@@ -1008,7 +1069,6 @@ local TabSidebarMixin = {}
 function TabSidebarMixin:Init(bankFrame)
     self.bankFrame = bankFrame
     self.tabButtons = {}
-    self.selectedTabID = nil
 
     -- Purchase button — uses Blizzard's BankPanelPurchaseButtonScriptTemplate
     -- so the OnClick calls StaticPopup_Show("CONFIRM_BUY_BANK_TAB") from
@@ -1102,20 +1162,29 @@ function TabSidebarMixin:Refresh(bankType)
                     if self.bankFrame.OnTabSettingsRequested then
                         self.bankFrame:OnTabSettingsRequested(b.tabData.ID)
                     end
-                else
-                    self:SelectTab(b.tabData.ID)
+                elseif b.tabData then
+                    -- B367: left-click shows only this tab's items; again, all.
+                    local tabID = b.tabData.ID
+                    private.SetBankSoloTab(private.GetBankSoloTab() ~= tabID and tabID or nil)
+                    self:UpdateSoloBorders()
                 end
             end)
             btn:SetScript("OnEnter", function(b)
                 if not b.tabData then return end
+                -- B367: every tab is on show; hovering one dims the others' items.
+                private.HighlightBankTab(b.tabData.ID)
                 _G.GameTooltip:SetOwner(b, "ANCHOR_LEFT")
                 local container, slot = GetBankBagSlot(b.bankType, b.tabData.ID)
                 if not (container and _G.GameTooltip:SetBagItem(container, slot)) then
                     _G.GameTooltip_SetTitle(_G.GameTooltip, container and _G.BANK_BAG or b.tabData.name, nil, true)
                 end
+                _G.GameTooltip_AddNormalLine(_G.GameTooltip, L.Inventory_BankTabHint, true)
                 _G.GameTooltip:Show()
             end)
-            btn:SetScript("OnLeave", _G.GameTooltip_Hide)
+            btn:SetScript("OnLeave", function()
+                _G.GameTooltip_Hide()
+                private.HighlightBankTab(nil)
+            end)
 
             self.tabButtons[i] = btn
         end
@@ -1138,31 +1207,29 @@ function TabSidebarMixin:Refresh(bankType)
     -- Purchase button
     self:AddPurchaseButton(bankType, lastButton)
 
-    -- Auto-select first purchased tab if current selection is invalid
+    -- A tab toggled on that is gone (another bank type, or no longer bought)
+    -- stops narrowing the items.
+    local soloTab = private.GetBankSoloTab()
+    if soloTab then
+        local found = false
+        for _, tabData in ipairs(purchasedTabs) do
+            if tabData.ID == soloTab then
+                found = true
+                break
+            end
+        end
+        if not found then
+            private.SetBankSoloTab(nil)
+        end
+    end
+    self:UpdateSoloBorders()
+
     if #purchasedTabs > 0 then
         -- Hide empty-state label if it was shown
         if self.emptyLabel then
             self.emptyLabel:Hide()
         end
-
-        local currentValid = false
-        if self.selectedTabID then
-            for _, td in ipairs(purchasedTabs) do
-                if td.ID == self.selectedTabID then
-                    currentValid = true
-                    break
-                end
-            end
-        end
-        if not currentValid then
-            self:SelectTab(purchasedTabs[1].ID)
-        else
-            self:UpdateHighlight()
-        end
     else
-        self.selectedTabID = nil
-        self.bankFrame:SetActiveTab(nil)
-
         -- No tabs purchased: show a hint inside the bank frame
         if not self.emptyLabel then
             local label = self.bankFrame:CreateFontString(nil, "ARTWORK", "GameFontNormal")
@@ -1174,6 +1241,17 @@ function TabSidebarMixin:Refresh(bankType)
         if not _G.C_Bank.HasMaxBankTabs(bankType) then
             self.emptyLabel:SetText(_G.BANKSLOTPURCHASE_LABEL or "Purchase Bank Tab")
             self.emptyLabel:Show()
+        end
+    end
+end
+-- The tab toggled on has the highlight border.
+function TabSidebarMixin:UpdateSoloBorders()
+    local soloTab = private.GetBankSoloTab()
+    for _, btn in ipairs(self.tabButtons) do
+        if btn.tabData and btn.tabData.ID == soloTab then
+            btn:SetBackdropBorderColor(Color.highlight:GetRGB())
+        else
+            btn:SetBackdropBorderColor(Color.frame:GetRGB())
         end
     end
 end
@@ -1189,26 +1267,6 @@ function TabSidebarMixin:AddPurchaseButton(bankType, lastButton)
         self.purchaseButton:SetPoint("TOP", lastButton, "BOTTOM", 0, -TAB_BUTTON_SPACING)
     end
     self.purchaseButton:Show()
-end
-function TabSidebarMixin:SelectTab(tabID)
-    if self.selectedTabID == tabID then return end
-    self.selectedTabID = tabID
-    self:UpdateHighlight()
-    self.bankFrame:SetActiveTab(tabID)
-end
-function TabSidebarMixin:GetSelectedTabID()
-    return self.selectedTabID
-end
-function TabSidebarMixin:UpdateHighlight()
-    for _, btn in ipairs(self.tabButtons) do
-        if btn:IsShown() and btn.tabData then
-            if btn.tabData.ID == self.selectedTabID then
-                btn:SetBackdropBorderColor(Color.highlight:GetRGB())
-            else
-                btn:SetBackdropBorderColor(Color.frame:GetRGB())
-            end
-        end
-    end
 end
 
 local function CreateFeatureButton(bag, text, atlas, onClick, onEnter)
@@ -1465,7 +1523,7 @@ local bagInfo = {
     bank = {
         name = "RealUIBank",
         mixin = BankBagMixin,
-        bagIDs = {}, -- Dynamic: set when a tab is selected via BankBagMixin:SetActiveTab()
+        bagIDs = {}, -- Dynamic: every purchased tab of the bank type, BankBagMixin:UpdateTabs()
     },
 }
 
@@ -1683,8 +1741,9 @@ local function CreateBag(bagType)
             local config = bankType and private.bankTypeConfig[bankType]
             if not config then return end
 
-            -- Warband Bank: check bankConfirmTabCleanUp CVar before sorting
-            if bankType == _G.Enum.BankType.Account and _G.GetCVarBool("bankConfirmTabCleanUp") then
+            -- Blizzard asks first for both bank types while bankConfirmTabCleanUp
+            -- is on (B367: the character bank sorts every tab now).
+            if _G.GetCVarBool("bankConfirmTabCleanUp") then
                 _G.StaticPopup_Show("REALUI_BANK_SORT_CONFIRM", nil, nil, { bankType = bankType })
                 return
             end

@@ -204,6 +204,14 @@ inventorySlots.mixin = InventorySlotMixin
 inventorySlots.byLocation = {} -- [bagID][slotIndex] = active slot, see GetSlot
 
 
+-- B367: the bank tab the items are narrowed to (a click on its tab button)
+-- and the one hovered; the hovered tab wins while the cursor is on it.
+local bankSoloTab, bankHoverTab
+local function MatchesBankTab(slot)
+    local tabID = bankHoverTab or bankSoloTab
+    return not tabID or (slot:GetBagAndSlot()) == tabID
+end
+
 local BankSlotMixin = _G.CreateFromMixins(ItemSlotMixin)
 function BankSlotMixin:OnLoad()
     ItemSlotMixin.OnLoad(self)
@@ -268,7 +276,7 @@ function BankSlotMixin:UpdateItemContext()
     -- non-matching items which is unwanted in the bank frame.
     local info = _G.C_Container.GetContainerItemInfo(self:GetBagAndSlot())
     local isFiltered = info and info.isFiltered
-    self:SetMatchesSearch(not isFiltered)
+    self:SetMatchesSearch(not isFiltered and MatchesBankTab(self))
 end
 local bankSlots = _G.CreateUnsecuredObjectPool(SlotFactory, SlotReset)
 bankSlots.frameTemplate = "ContainerFrameItemButtonTemplate"
@@ -278,6 +286,25 @@ bankSlots.byLocation = {}
 
 private.ReleaseAllBankSlots = function()
     bankSlots:ReleaseAll()
+end
+-- B367: the other tabs' items are dimmed while a tab button is hovered
+-- (HighlightBankTab) and while one is toggled on (SetBankSoloTab); nil ends
+-- either. The search still dims what it does not match.
+local function UpdateBankMatches()
+    for slot in bankSlots:EnumerateActive() do
+        slot:UpdateItemContext()
+    end
+end
+function private.HighlightBankTab(tabID)
+    bankHoverTab = tabID
+    UpdateBankMatches()
+end
+function private.SetBankSoloTab(tabID)
+    bankSoloTab = tabID
+    UpdateBankMatches()
+end
+function private.GetBankSoloTab()
+    return bankSoloTab
 end
 
 
