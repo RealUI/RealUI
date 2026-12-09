@@ -29,6 +29,21 @@ local function GetCoreProfileValues()
     return values
 end
 
+--- Core profile names the Delete Profile dropdown offers: those the
+--- coordinator would delete (not built-in, not active in any scope).
+local function GetDeletableProfileValues()
+    local values = {}
+    local profiles = RealUI.db:GetProfiles()
+    if profiles then
+        for _, name in ipairs(profiles) do
+            if ProfileCoordinator:CanDeleteProfile(name) then
+                values[name] = name
+            end
+        end
+    end
+    return values
+end
+
 --- Return the current spec index (1-based) or nil.
 local function GetCurrentSpecIndex()
     local specInfo = RealUI.charInfo.specs.current
@@ -146,49 +161,29 @@ do
                 },
                 deleteProfile = {
                     name = "Delete Profile",
-                    desc = "Select a profile to delete. Built-in RealUI and RealUI-Healing profiles cannot be deleted, nor can the active profile.",
+                    desc = "Select a profile to delete. It is deleted in every scope that holds it (Core, Action Bars and Skins). "
+                        .. "Built-in RealUI and RealUI-Healing profiles cannot be deleted, nor can a profile that is active in any scope.",
                     type = "select",
                     width = 1.2,
                     get = false,
                     hidden = function()
-                        local current = RealUI.db:GetCurrentProfile()
-                        local profiles = RealUI.db:GetProfiles()
-                        if profiles then
-                            for _, name in ipairs(profiles) do
-                                if name ~= current and name ~= "RealUI" and name ~= "RealUI-Healing" then
-                                    return false
-                                end
-                            end
-                        end
-                        return true
+                        return next(GetDeletableProfileValues()) == nil
                     end,
                     set = function(_, value)
-                        if value == "RealUI" or value == "RealUI-Healing" then
-                            _G.print("|cffff4444RealUI Profiles:|r Cannot delete built-in profile '" .. value .. "'.")
+                        local ok, result = ProfileCoordinator:DeleteProfile(value)
+                        if not ok then
+                            _G.print("|cffff4444RealUI Profiles:|r " .. tostring(result))
                             return
                         end
-                        if value == RealUI.db:GetCurrentProfile() then
-                            _G.print("|cffff4444RealUI Profiles:|r Cannot delete the currently active profile.")
-                            return
+                        if selectedProfile == value then
+                            selectedProfile = nil
                         end
-                        RealUI.db:DeleteProfile(value)
-                        _G.print("|cff00ff00RealUI Profiles:|r Deleted profile '" .. value .. "'.")
+                        local scopes = #result > 0 and (" (" .. _G.table.concat(result, ", ") .. ")") or ""
+                        _G.print("|cff00ff00RealUI Profiles:|r Deleted profile '" .. value .. "'" .. scopes .. ".")
                     end,
-                    values = function()
-                        local values = {}
-                        local current = RealUI.db:GetCurrentProfile()
-                        local profiles = RealUI.db:GetProfiles()
-                        if profiles then
-                            for _, name in ipairs(profiles) do
-                                if name ~= current and name ~= "RealUI" and name ~= "RealUI-Healing" then
-                                    values[name] = name
-                                end
-                            end
-                        end
-                        return values
-                    end,
+                    values = GetDeletableProfileValues,
                     confirm = true,
-                    confirmText = "Are you sure you want to delete this profile?",
+                    confirmText = "Are you sure you want to delete this profile in every scope?",
                     order = 6,
                 },
             },

@@ -443,6 +443,91 @@ function ProfileCoordinator:CoordinatedSwitch(profileName, forceCreate)
 end
 
 ------------------------------------------------------------
+-- Profile Deletion (B284)
+--
+-- A name made by "Create New Profile" lives in Core, the action bars and
+-- (when linked at the time) the skins database, so deleting it deletes it
+-- in every loaded one. The skins copy goes whatever the link says now:
+-- skins profile names only come from the coordinator (or an import), and the
+-- link may have been on when the name was made. A database whose addon is not
+-- loaded is skipped; its saved variables are never edited by hand.
+------------------------------------------------------------
+
+local BUILTIN_PROFILES = { ["RealUI"] = true, ["RealUI-Healing"] = true }
+
+--- The loaded databases a coordinated profile name can live in.
+--- @return table[] list of { label = string, db = AceDBObject }
+local function GetProfileDatabases()
+    local dbs = {}
+    if RealUI.db then
+        dbs[#dbs + 1] = { label = "Core", db = RealUI.db }
+    end
+    local rab = GetRABAddon()
+    if rab then
+        dbs[#dbs + 1] = { label = "Action Bars", db = rab.db }
+    end
+    local skinsDB = GetSkinsDB()
+    if skinsDB then
+        dbs[#dbs + 1] = { label = "Skins", db = skinsDB }
+    end
+    return dbs
+end
+
+--- Whether profileName may be deleted. Refuses the built-ins, a name that is
+--- the active profile of ANY loaded database (an unlinked scope can sit on
+--- it), and combat or a running switch: deleting a name LibDualSpec maps to
+--- the current spec makes it switch Core's profile.
+--- @param profileName string
+--- @return boolean, string|nil  ok, reason when refused
+function ProfileCoordinator:CanDeleteProfile(profileName)
+    if type(profileName) ~= "string" or profileName == "" then
+        return false, "No profile selected."
+    end
+    if BUILTIN_PROFILES[profileName] then
+        return false, "Cannot delete built-in profile '" .. profileName .. "'."
+    end
+    if switchInProgress then
+        return false, "A profile switch is in progress."
+    end
+    if _G.InCombatLockdown() then
+        return false, "Cannot delete a profile in combat."
+    end
+    for _, entry in ipairs(GetProfileDatabases()) do
+        if entry.db:GetCurrentProfile() == profileName then
+            return false, "'" .. profileName .. "' is the active " .. entry.label
+                .. " profile. Switch that scope to another profile first."
+        end
+    end
+    return true
+end
+
+--- Delete profileName in every loaded database. All or nothing: every
+--- database is checked by CanDeleteProfile before any is touched.
+--- @param profileName string
+--- @return boolean, string|string[]  false + reason, or true + labels of the databases that held it
+function ProfileCoordinator:DeleteProfile(profileName)
+    local ok, reason = self:CanDeleteProfile(profileName)
+    if not ok then
+        debug("DeleteProfile refused:", reason)
+        return false, reason
+    end
+
+    local deletedFrom = {}
+    -- Core first, so DualSpecSystem's OnProfileDeleted fallback runs before
+    -- the other databases change.
+    for _, entry in ipairs(GetProfileDatabases()) do
+        if ProfileExistsInDB(entry.db, profileName) then
+            deletedFrom[#deletedFrom + 1] = entry.label
+        end
+        -- silent: also clears other characters' profileKeys and namespace
+        -- copies when this character's list does not show the name.
+        entry.db:DeleteProfile(profileName, true)
+    end
+    debug("DeleteProfile:", profileName, "from", table.concat(deletedFrom, ", "))
+    return true, deletedFrom
+end
+
+------------------------------------------------------------
 -- OnProfileChanged Hook
 -- Catches ANY Core profile switch (LibDualSpec, manual, etc.)
 -- and coordinates linked scopes to follow.
