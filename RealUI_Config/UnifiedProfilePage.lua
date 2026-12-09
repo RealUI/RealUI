@@ -166,7 +166,7 @@ do
                     type = "select",
                     width = 1.2,
                     get = false,
-                    hidden = function()
+                    disabled = function()
                         return next(GetDeletableProfileValues()) == nil
                     end,
                     set = function(_, value)
