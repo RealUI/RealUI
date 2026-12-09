@@ -68,6 +68,12 @@ function private.RefreshBar(id)
         if AB.bars[id] then
             AB.bars[id]:ApplyConfig()
         end
+        -- B350: a right stance column hangs from a centre bar, so a change to
+        -- bars 1-3 (a Free drop or X/Y edit, Reset, size, buttons, scale) can
+        -- move it; bar 6 re-steps past it (Integration.lua).
+        if id <= 3 and private.StepNagaPastStance then
+            private.StepNagaPastStance()
+        end
     end)
 end
 

@@ -171,6 +171,22 @@ function private.GetLeftStanceColumn()
     return stanceBar
 end
 
+--- B350: the stance bar while it stands as the right column beside a centre
+--- bar (on its dock spot, with forms to show); nil otherwise. Bar 6 on its
+--- automatic spot steps past it (Integration.lua StepNagaPastStance).
+function private.GetRightStanceColumn()
+    if not stanceBar then return nil end
+    local db = AB.dbStanceBar.profile
+    if not db.enabled or (_G.GetNumShapeshiftForms() or 0) == 0 then return nil end
+    if private.GetStanceDock(db) ~= "right" or not GetColumnAnchor(db) then return nil end
+    return stanceBar
+end
+
+-- B350: bar 6 follows the column after every rebuild (Integration.lua).
+local function StepNaga()
+    if private.StepNagaPastStance then private.StepNagaPastStance() end
+end
+
 function AB:GetStanceDock() return private.GetStanceDock() end
 function AB:SetStanceDock(dock) return private.SetStanceDock(dock) end
 
@@ -183,6 +199,7 @@ function private.BuildStanceBar()
         end
         RefreshMovers()
         private.ApplyExtraButtons()
+        StepNaga()
         return
     end
 
@@ -207,6 +224,7 @@ function private.BuildStanceBar()
     RefreshMovers()
     -- B313: the column's size or dock may have changed (forms, options).
     private.ApplyExtraButtons()
+    StepNaga()
 end
 
 function private.BuildPetBar()

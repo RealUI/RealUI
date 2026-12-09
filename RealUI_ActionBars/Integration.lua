@@ -103,6 +103,9 @@ end
 -- the centre bars. Any edit in the options sets `auto = false` and hands
 -- the position back to the user. Kept out of ApplyRealUILayout for the
 -- luacheck complexity limit.
+-- B350: the spot this pass computed (UIParent units, before any step past a
+-- stance column), so StepNagaPastStance can put bar 6 back on it.
+local nagaBase
 local function PlaceNagaBar(barSizes, bottomBase, border)
     local naga = AB.dbActionBars.profile.actionbars[6]
     local pos = naga and naga.position
@@ -123,6 +126,70 @@ local function PlaceNagaBar(barSizes, bottomBase, border)
     -- 26 = the shipped gap between the centre bars and the Naga bar.
     pos.x = (centreWidth / 2 + 26) / scale
     pos.y = (bottomBase + gap * scale + height) / scale
+    -- `pos` ties the spot to the record this pass computed it for: after a
+    -- profile switch, a stance rebuild that runs before the next layout pass
+    -- finds another profile's record and leaves bar 6 alone. AceDB hands back
+    -- the same table when switching back to a profile it already holds; the
+    -- check still holds because every pass replaces `nagaBase`.
+    nagaBase = { pos = pos, x = pos.x * scale, top = pos.y * scale, height = height }
+end
+
+--[[ B350: bar 6 on its automatic spot steps past the stance bar while that
+     stands as the right column (on its dock spot, enabled, with forms):
+     bar 6's left edge goes to the column's right edge plus 26, the same gap
+     it keeps from the centre bars. Only when the column would otherwise
+     overlap bar 6 or come closer than 26 (so a column beside a higher or
+     narrower bar, or in Free, moves nothing it does not have to). The
+     column is read from its frame, so it holds in Free too, where it hangs
+     from a bar the player placed. A hand-placed bar 6 (`auto = false`) is
+     never touched, nor bars 7 and 8 (no automatic spot, B369).
+
+     Runs after the stance bar is placed: in the layout pass, and after
+     every stance rebuild (forms learned or lost, dock, size, enable, drag,
+     Reset), and after a refresh of bars 1-3 (ActionBars.lua RefreshBar:
+     Free drops and X/Y edits, Reset, size, buttons, scale), so a hidden or
+     moved column gives bar 6 its spot back. The callers run queued
+     (QueueSecure), or inside a layout pass that UpdateLayoutBand re-queues
+     in combat (`/rab layout` and OnEnable call the pass directly); the
+     combat guard below is a second line.
+     Only the bar 6 record is written, and bar 6 is re-applied only when its
+     x changed. Kept out of ApplyRealUILayout for the complexity limit. ]]--
+local NAGA_GAP = 26
+local function StanceColumnRect()
+    local column = private.GetRightStanceColumn and private.GetRightStanceColumn()
+    if not column then return nil end
+    local left, right = column:GetLeft(), column:GetRight()
+    local top, bottom = column:GetTop(), column:GetBottom()
+    if not (left and right and top and bottom) then return nil end
+    local k = column:GetEffectiveScale() / _G.UIParent:GetEffectiveScale()
+    local centre = _G.UIParent:GetWidth() / 2
+    return left * k - centre, right * k - centre, top * k, bottom * k
+end
+
+function private.StepNagaPastStance()
+    if not nagaBase or _G.InCombatLockdown() then return end
+    local naga = AB.dbActionBars.profile.actionbars[6]
+    local pos = naga and naga.position
+    if not (pos and pos.auto == true and pos == nagaBase.pos) then return end
+    local scale = naga.scale or 1
+    local x = nagaBase.x
+    local colLeft, colRight, colTop, colBottom = StanceColumnRect()
+    if colLeft then
+        local size = naga.buttonSize or BUTTON_SIZE
+        local gap = (naga.padding or BUTTON_GAP) + (private.BUTTON_BORDER or 1) * 2
+        local shown = naga.buttons or 12
+        local rows = _G.math.max(1, _G.math.min(naga.rows or 4, shown))
+        local width = (_G.math.ceil(shown / rows) * (size + gap) - gap) * scale
+        local top, bottom = nagaBase.top, nagaBase.top - nagaBase.height
+        local overlapsY = colBottom < top and colTop > bottom
+        local tooClose = colLeft < x + width and colRight + NAGA_GAP > x
+        if overlapsY and tooClose then
+            x = colRight + NAGA_GAP
+        end
+    end
+    if _G.math.abs(pos.x * scale - x) < 0.01 then return end
+    pos.x = x / scale
+    if AB.bars[6] then AB.bars[6]:ApplyConfig() end
 end
 
 --[[ The layout band (spec actionbars-free-placement, phase 2; X1, B143).
@@ -610,6 +677,8 @@ function private.ApplyRealUILayout()
     if private.PlaceStanceBar then
         private.PlaceStanceBar()
     end
+    -- B350: bar 6 steps past a right stance column (after it is placed).
+    private.StepNagaPastStance()
 
     -- After the bars are applied, still inside this (queued) call.
     AnnounceLayoutBand(bandInfo)
