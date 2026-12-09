@@ -1005,6 +1005,7 @@ Templates.BLIZZARD_BAR_CLUSTER = {
     SYSTEM_MAIN_BAR_END_CAP, -- no template entry, but the map has one
 }
 Templates.SYSTEM_ACTION_BAR = SYSTEM_ACTION_BAR
+Templates.SYSTEM_MAIN_BAR_END_CAP = SYSTEM_MAIN_BAR_END_CAP -- B318: the end cap goes with bar 1
 Templates.SYSTEM_ENCOUNTER_EVENTS = SYSTEM_ENCOUNTER_EVENTS
 -- The one shared change (layout-blueprint 7.2, hud-tooltip 5.1, 2026-11-24):
 -- the systems the 4.3.0 new-defaults items write through

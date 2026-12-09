@@ -475,21 +475,6 @@ function EditModeManager:BuildLayout(role, displayPresetId)
     -- 1. Deep copy base template
     local layout = Templates.DeepCopy(Templates.base)
 
-    -- 1b. Blizzard's bar cluster stays Blizzard's unless RealUI replaces it.
-    -- Written out as Blizzard's Modern defaults, not merely omitted: EditMode
-    -- leaves an omitted system exactly as the previous layout had it. The
-    -- whole cluster (bars, micro menu, bags, status bars, end caps) goes
-    -- together because Blizzard anchors those systems to one another.
-    if not RealUIActionBarsActive() then
-        debug("RealUI_ActionBars not active; bar cluster takes Blizzard's Modern defaults")
-        for _, system in ipairs(Templates.BLIZZARD_BAR_CLUSTER) do
-            Templates.StripSystem(layout, system)
-            if not Templates.AppendBlizzardDefaults(layout, system) then
-                debug("WARNING: no Modern preset entry for system", system, "- left unmanaged")
-            end
-        end
-    end
-
     -- 1c. B217: Forever's default already puts the queue eye at the minimap,
     -- and the owner kept that, so the GroupFinder entry is retail-only.
     if RealUI.isForever then
@@ -512,6 +497,24 @@ function EditModeManager:BuildLayout(role, displayPresetId)
     local displayAdj = Templates.displayAdjustments and Templates.displayAdjustments[displayPresetId]
     if displayAdj then
         Templates.ApplyDisplayAdjustments(layout, displayAdj)
+    end
+
+    -- 3b. (was 1b) Blizzard's bar cluster stays Blizzard's unless RealUI replaces it.
+    -- Written out as Blizzard's Modern defaults, not merely omitted: EditMode
+    -- leaves an omitted system exactly as the previous layout had it. The
+    -- whole cluster (bars, micro menu, bags, status bars, end caps) goes
+    -- together because Blizzard anchors those systems to one another.
+    -- After the display deltas (B318 review F2): they carry 13_nil and 14_nil
+    -- on some presets and must land on RealUI's entries, never on Blizzard's
+    -- Modern ones. Steps 2 and 2b touch other systems only (4, 6_3, 8, 20).
+    if not RealUIActionBarsActive() then
+        debug("RealUI_ActionBars not active; bar cluster takes Blizzard's Modern defaults")
+        for _, system in ipairs(Templates.BLIZZARD_BAR_CLUSTER) do
+            Templates.StripSystem(layout, system)
+            if not Templates.AppendBlizzardDefaults(layout, system) then
+                debug("WARNING: no Modern preset entry for system", system, "- left unmanaged")
+            end
+        end
     end
 
     -- 4. Determine layout type
@@ -1628,6 +1631,223 @@ end
 function EditModeManager:IsInitialized()
     return state.initialized
 end
+
+---------------------------------------------------------------------------
+-- B318: Blizzard's bars back at Blizzard's spots when RealUI_ActionBars is off
+--
+-- The RealUI layouts are built while RealUI_ActionBars runs, so they park
+-- Blizzard's action bars off-screen (Templates.base: BOTTOM, y = -5000). They
+-- live server-side, and BuildLayout's step 3b only runs when a layout is
+-- rebuilt, so switching RealUI_ActionBars off later leaves Blizzard's bars on
+-- the parked entries (setting 5, VisibleSetting, is 0 = Always there, so they
+-- show, clamped to the screen). An automatic SaveLayouts would taint Edit
+-- Mode (the write gate above), so the fix is offered: one popup, and on
+-- Accept the cluster is rewritten from BuildLayout (Blizzard's Modern preset
+-- while RealUI_ActionBars is not active) inside a user-write scope, then a
+-- reload.
+--
+-- Only RealUI's own entries are rewritten: an entry counts as RealUI's while
+-- its saved anchor is still the one Templates.base gives it, with or without
+-- a display preset's delta (the parked spot for a bar, RealUI's spot for the
+-- micro menu, bags and status bars). Anything
+-- the player placed in Edit Mode is kept. The prompt asks only while the
+-- main bar (action bar 1) of the active RealUI layout is still parked: bars a
+-- player never turns on (4-8, stance, pet, possess) stay parked for good and
+-- must not keep the prompt alive. A Yes always rewrites a parked main bar, so
+-- after a Yes, or once the player has placed the main bar, it never asks again.
+-- On WoW Forever (Camelot) Blizzard's main bar and bags hang off the micro
+-- menu, so the three go back together while they are RealUI's; one the player
+-- moved stays, and Blizzard's entries anchored to it follow it.
+--
+-- Off direction only, and only with no other bar addon: with RealUI_ActionBars
+-- on, HideBlizzardBars parks every frame of the cluster under a hidden parent;
+-- with Bartender4 (RealUI_ActionBars' own stand-down check), Dominos, ElvUI or
+-- Tukui loaded (CompatibilityManager's bar and UI addons), that addon owns the
+-- bars. A Decline is remembered per character
+-- until RealUI_ActionBars runs again.
+---------------------------------------------------------------------------
+local BAR_CLUSTER_POPUP = "REALUI_EDITMODE_BLIZZARD_BARS"
+local OTHER_BAR_ADDONS = { "Bartender4", "Dominos", "ElvUI", "Tukui" }
+
+local function OtherBarAddonLoaded()
+    for _, name in ipairs(OTHER_BAR_ADDONS) do
+        if _G.C_AddOns.IsAddOnLoaded(name) then return name end
+    end
+end
+
+-- RealUI's own entry for (system, systemIndex) in Templates.base, or nil.
+local function BaseEntry(system, systemIndex)
+    local Templates = RealUI.EditModeTemplates
+    return Templates and Templates.base
+        and EditModeManager:FindSystemInfo({ systems = Templates.base }, system, systemIndex)
+end
+
+-- Whether a saved entry still sits where RealUI's template put it: the base
+-- anchor, or the base plus any display preset's delta for that system (B318
+-- review F1: a layout carries the delta of the preset it was built under,
+-- which need not be today's; 13_nil and 14_nil have deltas on some presets).
+local function IsRealUIEntry(sysInfo)
+    local base = sysInfo and BaseEntry(sysInfo.system, sysInfo.systemIndex)
+    if base == nil then return false end
+    local anchor = base.anchorInfo
+    if AnchorsMatch(sysInfo.anchorInfo, anchor) then return true end
+    if not anchor then return false end
+    local key = sysInfo.system .. "_" .. _G.tostring(sysInfo.systemIndex or "nil")
+    for _, adjustments in pairs(RealUI.EditModeTemplates.displayAdjustments or {}) do
+        local adj = adjustments[key]
+        if adj and AnchorsMatch(sysInfo.anchorInfo, {
+            point = anchor.point, relativePoint = anchor.relativePoint,
+            offsetX = (anchor.offsetX or 0) + (adj.offsetX or 0),
+            offsetY = (anchor.offsetY or 0) + (adj.offsetY or 0),
+        }) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Whether `layout` still parks the main bar where RealUI's template put it.
+local function IsMainBarParked(layout)
+    local Templates = RealUI.EditModeTemplates
+    return IsRealUIEntry(EditModeManager:FindSystemInfo(layout, Templates.SYSTEM_ACTION_BAR, 1))
+end
+
+--- Rewrite RealUI's own bar cluster entries in both RealUI layouts as
+--- BuildLayout has them now (Blizzard's preset while RealUI_ActionBars is not
+--- active). Entries the player placed are left alone; the main bar's end cap
+--- goes with bar 1. Settings are written for the action bars and the end
+--- cap only; the micro menu, bags and status bars keep theirs (review F6).
+--- User-initiated only (the popup's Accept); ends in a reload, never a
+--- refusable dialog (review F3: a refused reload would leave Edit Mode tainted
+--- with Blizzard's protected bars live). Returns false in combat.
+function EditModeManager:RestoreBlizzardBarCluster()
+    if _G.InCombatLockdown() then
+        _G.print(RealUI.L["EditMode_BlizzardBarsCombat"])
+        return false
+    end
+    if RealUIActionBarsActive() then return false end
+    local ok, data = pcall(_G.C_EditMode.GetLayouts)
+    if not ok or not data then return false end
+
+    local Templates = RealUI.EditModeTemplates
+    local endCap = Templates.SYSTEM_MAIN_BAR_END_CAP
+    local withSettings = { [Templates.SYSTEM_ACTION_BAR] = true, [endCap] = true }
+    local targetType = self:GetCurrentLayoutType()
+    local presetId = TemplatePresetId()
+    local changed = 0
+
+    for role, layoutName in pairs(LAYOUT_NAMES) do
+        local index = FindLayoutIndex(data, layoutName, targetType)
+        local built = index and self:BuildLayout(role, presetId)
+        if built then
+            local saved = data.layouts[index]
+            local mainBar = self:FindSystemInfo(saved, Templates.SYSTEM_ACTION_BAR, 1)
+            local mainBarOurs = mainBar == nil or IsRealUIEntry(mainBar)
+            for _, system in ipairs(Templates.BLIZZARD_BAR_CLUSTER) do
+                for _, entry in ipairs(TemplateEntries(built, system)) do
+                    local sysInfo = self:FindSystemInfo(saved, system, entry.systemIndex)
+                    local take
+                    if system == endCap then
+                        take = mainBarOurs
+                    else
+                        take = sysInfo == nil or IsRealUIEntry(sysInfo)
+                    end
+                    if take then
+                        if sysInfo then
+                            sysInfo.anchorInfo = Templates.DeepCopy(entry.anchorInfo)
+                            if withSettings[system] then
+                                sysInfo.settings = Templates.DeepCopy(entry.settings)
+                            end
+                            sysInfo.isInDefaultPosition = entry.isInDefaultPosition
+                        else
+                            table.insert(saved.systems, Templates.DeepCopy(entry))
+                        end
+                        changed = changed + 1
+                    end
+                end
+            end
+        end
+    end
+
+    debug("B318 bar cluster restore:", changed, "entries")
+    local saved = false
+    if changed > 0 then
+        self:BeginUserWrite()
+        saved = SaveLayouts(data, "RestoreBlizzardBarCluster")
+        self:EndUserWrite()
+    end
+    if not saved then
+        _G.print(RealUI.L["EditMode_BlizzardBarsFailed"])
+        return false
+    end
+    _G.ReloadUI()
+    return true
+end
+
+_G.StaticPopupDialogs[BAR_CLUSTER_POPUP] = {
+    text = RealUI.L["EditMode_BlizzardBars"],
+    button1 = _G.YES,
+    button2 = _G.NO,
+    -- Returning true keeps the dialog open: in combat the restore prints why
+    -- and the player can press Yes again once combat ends (review F4).
+    OnAccept = function()
+        if _G.InCombatLockdown() then
+            _G.print(RealUI.L["EditMode_BlizzardBarsCombat"])
+            return true
+        end
+        EditModeManager:RestoreBlizzardBarCluster()
+    end,
+    OnCancel = function(_, _, reason)
+        if reason == "clicked" and RealUI.db and RealUI.db.char then
+            RealUI.db.char.blizzardBarsDeclined = true
+            _G.print(RealUI.L["EditMode_BlizzardBarsDeclined"])
+        end
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = false,
+}
+
+--- At login, after RealUI_ActionBars has enabled or stood down: offer the
+--- restore when no bar addon owns Blizzard's bars and the active RealUI
+--- layout still parks the main bar. Reads only; never writes.
+local function CheckBarCluster()
+    local dbc = RealUI.db and RealUI.db.char
+    if not (dbc and dbc.init and dbc.init.installStage == -1) then return end
+    if RealUIActionBarsActive() then
+        dbc.blizzardBarsDeclined = nil -- a later switch-off asks again
+        return
+    end
+    if dbc.blizzardBarsDeclined or OtherBarAddonLoaded() then return end
+    if not RealUI.EditModeTemplates then return end
+
+    local ok, data = pcall(_G.C_EditMode.GetLayouts)
+    if not ok or not data then return end
+    local layoutIdx = EditModeManager:GetActiveRealUILayoutIndex(data)
+    if not (layoutIdx and IsMainBarParked(data.layouts[layoutIdx])) then return end
+
+    debug("B318: no bar addon and the main bar is still parked; offering the restore")
+    _G.StaticPopup_Show(BAR_CLUSTER_POPUP)
+end
+
+local barClusterFrame = _G.CreateFrame("Frame")
+barClusterFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+barClusterFrame:SetScript("OnEvent", function(self, event)
+    self:UnregisterEvent(event)
+    if event == "PLAYER_ENTERING_WORLD" then
+        -- A few seconds in: RealUI_ActionBars has enabled or stood down by
+        -- then, and the layouts have been read.
+        _G.C_Timer.After(5, function()
+            if _G.InCombatLockdown() then
+                self:RegisterEvent("PLAYER_REGEN_ENABLED")
+            else
+                CheckBarCluster()
+            end
+        end)
+    else
+        CheckBarCluster()
+    end
+end)
 
 ---------------------------------------------------------------------------
 -- Event Frame
