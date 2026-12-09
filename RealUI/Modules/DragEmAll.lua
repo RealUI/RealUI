@@ -114,6 +114,12 @@ local addonFrames = {
     },
     --Blizzard_CompactRaidFrames = {},
     --Blizzard_Contribution = {},
+    -- B286: the Cooldown Settings window (/cdm). A pushable left panel; the
+    -- ShowUIPanel / UpdateUIPanelPositions hooks below put it back where it
+    -- was dropped after the panel manager places it.
+    Blizzard_CooldownViewer = {
+        CooldownViewerSettings = {}
+    },
     Blizzard_CovenantPreviewUI = {
         CovenantPreviewFrame = {}
     },
