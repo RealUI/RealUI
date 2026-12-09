@@ -1186,9 +1186,36 @@ function RealUI:OnInitialize()
     local profileDefaults = self.ProfileSystem and self.ProfileSystem:GetDatabaseDefaults() or defaults
     self.db = _G.LibStub("AceDB-3.0"):New("RealUIDB", profileDefaults, private.layoutToProfile[1])
 
+    -- B301: the profile this character last used. AceDB:New has already
+    -- resolved it (the default "RealUI" when there was no entry, so never nil);
+    -- read before the SetProfile calls below overwrite it. The installStage
+    -- gate below, not this value, tells a new character from an established one.
+    local savedPick = self.db:GetCurrentProfile()
+
     -- Create healing profile (must exist before DualSpecSystem sets up LDS)
     self.db:SetProfile(private.layoutToProfile[2]) -- create healing profile
-    self.db:SetProfile(private.layoutToProfile[1]) -- switch back to default
+
+    -- B301: an established character (setup done, last on a built-in profile)
+    -- starts on its spec's built-in profile, before any callback is registered
+    -- and before any module is built, so a Healing spec is not built from
+    -- "RealUI" and switched a second later. Spec unknown at load (cold login,
+    -- starter spec): the saved pick. First load, a new character, resetchar
+    -- and resetall keep the default below; the wizard places them.
+    local startProfile = private.layoutToProfile[1]
+    if self.db.char.init.installStage == -1 and private.profileToLayout[savedPick] then
+        startProfile = savedPick
+        local DualSpec = self.DualSpecSystem
+        local spec = DualSpec and DualSpec:GetCurrentSpecialization()
+        local mapped = spec and DualSpec:GetDefaultProfileForSpec(spec.index)
+        if mapped and private.profileToLayout[mapped] then
+            startProfile = mapped
+        end
+        debug("B301 login landing: saved", savedPick, "spec", spec and spec.index, "->", startProfile)
+        -- No OnProfileUpdate runs for this switch (callbacks come later):
+        -- keep the layout record in step, so cLayout and LayoutManager read it.
+        self.db.char.layout.current = private.profileToLayout[startProfile]
+    end
+    self.db:SetProfile(startProfile)
 
     -- LB-D24 (layout-blueprint 14): once per account, an existing account's
     -- layout stores with no bar height keep the 4.2.x default. Here, before
