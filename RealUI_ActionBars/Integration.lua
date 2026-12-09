@@ -42,13 +42,29 @@ end
 
      The raw `16` last resort is deliberately last: it is the UNSCALED
      constant and is known to put bars ~29px under the Infobar on HiDPI (see
-     the ActionBarsBotY section of the spec-swap steering doc). ]]
+     the ActionBarsBotY section of the spec-swap steering doc).
+
+     B333: a third candidate, the Infobar's height once the STORED scale
+     settings are in effect (RealUI_Skins' GetSettledModdedHeight, B295). At
+     login the Infobar is sized before Aurora's deferred UpdateUIScale sets the
+     real uiMod, so both live candidates read low (16.2 instead of 20.16 at
+     4K with a mod scale above 1). Out of combat the resize re-queues the pass
+     at once; after a /reload in combat that pass waited for the fight to end
+     and the bars and the linked raid block stood about 4 low until then. The
+     settled height is right from the first pass. Once the deferred scale
+     pass has run, it equals the live height when no scale change is pending; with a change stored but
+     not yet reloaded it can be higher, and the bottom row sits that much
+     high until the reload. ]]
 local function GetBottomBase()
     local RealUI = _G.RealUI
     local scaled = 16
     if RealUI and RealUI.Scale and RealUI.Scale.Value then
         scaled = RealUI.Scale.Value(16) or 16
     end
+    -- UIParent units, or nil before the Skins database exists (standalone has
+    -- no RealUI at all).
+    local settled = RealUI and RealUI.GetSettledModdedHeight
+        and RealUI.GetSettledModdedHeight(16)
 
     -- The Infobar is a modded frame with its own scale (ResetScale), so its
     -- GetHeight is in ITS units, not UIParent's. Convert both candidates,
@@ -60,10 +76,11 @@ local function GetBottomBase()
         local height = infobar:GetHeight()
         if height then
             height = height * infobarScale
-            if height > scaled then return height end
+            if height > scaled then scaled = height end
         end
     end
 
+    if settled and settled > scaled then return settled end
     return scaled
 end
 
