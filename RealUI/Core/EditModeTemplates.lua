@@ -55,8 +55,14 @@ local SYSTEM_RAID_WARNING       = 24
 local SYSTEM_MAIN_BAR_END_CAP   = 26
 local SYSTEM_GROUP_FINDER       = 27
 
--- Action bar visibility setting: 3 = Always Hidden
-local VISIBILITY_ALWAYS_HIDDEN = 3
+-- Action bar settings (Enum.EditModeActionBarSetting / ActionBarVisibleSetting,
+-- the same on retail and Forever). B377: setting 0 is Orientation, not
+-- visibility; only bars 2 to 8 have a VisibleSetting (5) at all. The main bar,
+-- stance, pet and possess bars have none, so they stay parked off-screen only.
+local SETTING_ORIENTATION = 0
+local ORIENTATION_HORIZONTAL = 0
+local SETTING_VISIBLE = 5
+local VISIBILITY_HIDDEN = 3
 
 -- Off-screen offset for replaced frames
 local OFF_SCREEN_Y = -5000
@@ -137,12 +143,13 @@ end
 Templates.base = {
     -- =====================================================================
     -- System 0: Action Bars (indices 1-8 = bars, 11 = stance, 12 = pet, 13 = possess)
-    -- All hidden — RealUI_ActionBars replaces them
+    -- All parked off-screen; bars 2-8 also hidden (B377) — RealUI_ActionBars
+    -- replaces them
     -- =====================================================================
     Entry(SYSTEM_ACTION_BAR, 1,
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 2, value = 12 },
             { setting = 3, value = 5 },
@@ -154,84 +161,84 @@ Templates.base = {
     Entry(SYSTEM_ACTION_BAR, 2,
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 2, value = 12 },
             { setting = 3, value = 5 },
             { setting = 4, value = 2 },
-            { setting = 5, value = 0 },
+            { setting = SETTING_VISIBLE, value = VISIBILITY_HIDDEN },
             { setting = 9, value = 1 },
         }),
     Entry(SYSTEM_ACTION_BAR, 3,
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 2, value = 12 },
             { setting = 3, value = 5 },
             { setting = 4, value = 2 },
-            { setting = 5, value = 0 },
+            { setting = SETTING_VISIBLE, value = VISIBILITY_HIDDEN },
             { setting = 9, value = 1 },
         }),
     Entry(SYSTEM_ACTION_BAR, 4,
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 2, value = 12 },
             { setting = 3, value = 5 },
             { setting = 4, value = 2 },
-            { setting = 5, value = 0 },
+            { setting = SETTING_VISIBLE, value = VISIBILITY_HIDDEN },
             { setting = 9, value = 1 },
         }),
     Entry(SYSTEM_ACTION_BAR, 5,
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 2, value = 12 },
             { setting = 3, value = 5 },
             { setting = 4, value = 2 },
-            { setting = 5, value = 0 },
+            { setting = SETTING_VISIBLE, value = VISIBILITY_HIDDEN },
             { setting = 9, value = 1 },
         }),
     Entry(SYSTEM_ACTION_BAR, 6,
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 2, value = 12 },
             { setting = 3, value = 5 },
             { setting = 4, value = 2 },
-            { setting = 5, value = 0 },
+            { setting = SETTING_VISIBLE, value = VISIBILITY_HIDDEN },
             { setting = 9, value = 1 },
         }),
     Entry(SYSTEM_ACTION_BAR, 7,
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 2, value = 12 },
             { setting = 3, value = 5 },
             { setting = 4, value = 2 },
-            { setting = 5, value = 0 },
+            { setting = SETTING_VISIBLE, value = VISIBILITY_HIDDEN },
             { setting = 9, value = 1 },
         }),
     Entry(SYSTEM_ACTION_BAR, 8,
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 2, value = 12 },
             { setting = 3, value = 5 },
             { setting = 4, value = 2 },
-            { setting = 5, value = 0 },
+            { setting = SETTING_VISIBLE, value = VISIBILITY_HIDDEN },
             { setting = 9, value = 1 },
         }),
     Entry(SYSTEM_ACTION_BAR, 11, -- Stance bar (WoW systemIndex = 11)
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 3, value = 5 },
             { setting = 4, value = 2 },
@@ -239,7 +246,7 @@ Templates.base = {
     Entry(SYSTEM_ACTION_BAR, 12, -- Pet bar (WoW systemIndex = 12)
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 3, value = 5 },
             { setting = 4, value = 2 },
@@ -248,7 +255,7 @@ Templates.base = {
     Entry(SYSTEM_ACTION_BAR, 13, -- Possess bar (WoW systemIndex = 13)
         Anchor("BOTTOM", "UIParent", "BOTTOM", 0, OFF_SCREEN_Y),
         {
-            { setting = 0, value = VISIBILITY_ALWAYS_HIDDEN },
+            { setting = SETTING_ORIENTATION, value = ORIENTATION_HORIZONTAL },
             { setting = 1, value = 1 },
             { setting = 3, value = 5 },
             { setting = 4, value = 2 },
