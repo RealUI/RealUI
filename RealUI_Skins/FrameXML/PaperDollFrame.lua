@@ -10,6 +10,12 @@ local Hook, Skin = Aurora.Hook, Aurora.Skin
 
 local RealUI = _G.RealUI
 
+-- B269: the item level, upgrade, durability, enchant and gem regions of each
+-- character slot button, keyed by the button. Kept here and not as fields on
+-- the button, which is Blizzard's (rule 1 of objective-tracker-taint.md).
+-- Weak keys, like Aurora's button store.
+local slotRegions = _G.setmetatable({}, {__mode = "k"})
+
 do --[[ FrameXML\PaperDollFrame.lua ]]
     local ShouldHaveEnchant do
         -- true: enchantable on every client; an expansion level: only there.
@@ -37,18 +43,19 @@ do --[[ FrameXML\PaperDollFrame.lua ]]
         end
     end
 
-    local function HideInfo(self)
-        self.ilvl:Hide()
-        for i, tex in next, self.upgrades do
+    local function HideInfo(regions)
+        regions.ilvl:Hide()
+        for i, tex in next, regions.upgrades do
             tex:Hide()
         end
-        self.dura:Hide()
-        self.enchant:Hide()
-        self.gems:Hide()
+        regions.dura:Hide()
+        regions.enchant:Hide()
+        regions.gems:Hide()
     end
 
     function Hook.PaperDollItemSlotButton_Update(self)
-        if not self.ilvl then return end
+        local regions = slotRegions[self]
+        if not regions then return end
 
         local slotID = self:GetID()
         local itemLink = _G.GetInventoryItemLink("player", slotID)
@@ -60,15 +67,15 @@ do --[[ FrameXML\PaperDollFrame.lua ]]
                 if quality then
                     color = _G.ITEM_QUALITY_COLORS[quality]
                     if color then
-                        self.ilvl:SetTextColor(color.r, color.g, color.b)
+                        regions.ilvl:SetTextColor(color.r, color.g, color.b)
                     else
-                        self.ilvl:SetTextColor(1, 1, 1) -- Default to white
+                        regions.ilvl:SetTextColor(1, 1, 1) -- Default to white
                     end
                 else
-                    self.ilvl:SetTextColor(1, 1, 1) -- Default to white if quality is nil
+                    regions.ilvl:SetTextColor(1, 1, 1) -- Default to white if quality is nil
                 end
-                self.ilvl:SetText(itemLevel)
-                self.ilvl:Show()
+                regions.ilvl:SetText(itemLevel)
+                regions.ilvl:Show()
 
                 -- Native upgrade track (12.x and Forever); replaced
                 -- LibItemUpgradeInfo, whose static bonus-ID table went stale and
@@ -78,7 +85,7 @@ do --[[ FrameXML\PaperDollFrame.lua ]]
                 if upgrade and upgrade.maxLevel and upgrade.maxLevel > 0 then
                     cur, max = upgrade.currentLevel, upgrade.maxLevel
                 end
-                for i, tex in next, self.upgrades do
+                for i, tex in next, regions.upgrades do
                     if cur then
                         if i == "bg" then
                             tex:Show()
@@ -97,25 +104,25 @@ do --[[ FrameXML\PaperDollFrame.lua ]]
 
                 local curDurability, maxDurability = _G.GetInventoryItemDurability(slotID)
                 if maxDurability then
-                    self.dura:SetValue(RealUI.GetSafeVals(curDurability, maxDurability))
-                    self.dura:SetStatusBarColor(RealUI.GetDurabilityColor(curDurability, maxDurability):GetRGB())
-                    self.dura:Show()
+                    regions.dura:SetValue(RealUI.GetSafeVals(curDurability, maxDurability))
+                    regions.dura:SetStatusBarColor(RealUI.GetDurabilityColor(curDurability, maxDurability):GetRGB())
+                    regions.dura:Show()
                 else
-                    self.dura:Hide()
+                    regions.dura:Hide()
                 end
 
                 if _G.GameRulesUtil.IsPlayerAtEffectiveMaxLevel() then
                     local itemString = itemLink:match("item[%-?%d:]+") or ""
                     local _, _, enchantID, gem1, gem2, gem3, gem4 = _G.strsplit(":", itemString)
                     if tonumber(enchantID) then
-                        self.enchant:SetTexture([[Interface\Icons\INV_Misc_EnchantedScroll]])
-                        self.enchant:Show()
+                        regions.enchant:SetTexture([[Interface\Icons\INV_Misc_EnchantedScroll]])
+                        regions.enchant:Show()
                     else
                         if ShouldHaveEnchant(slotID, quality) then
-                            self.enchant:SetTexture([[Interface\Buttons\UI-GroupLoot-Pass-Up]])
-                            self.enchant:Show()
+                            regions.enchant:SetTexture([[Interface\Buttons\UI-GroupLoot-Pass-Up]])
+                            regions.enchant:Show()
                         else
-                            self.enchant:Hide()
+                            regions.enchant:Hide()
                         end
                     end
 
@@ -130,26 +137,26 @@ do --[[ FrameXML\PaperDollFrame.lua ]]
                         local gemID = tonumber(gemIDs[i])
                         if gemID then
                             socketIdx = socketIdx + 1
-                            self.gems[socketIdx]:SetTexture(_G.C_Item.GetItemIconByID(gemID))
-                            self.gems[socketIdx]:Show()
+                            regions.gems[socketIdx]:SetTexture(_G.C_Item.GetItemIconByID(gemID))
+                            regions.gems[socketIdx]:Show()
                         end
                     end
                     local numSockets = _G.C_Item.GetItemNumSockets(itemLink) or 0
                     for i = socketIdx + 1, min(numSockets, 4) do
-                        self.gems[i]:SetTexture([[Interface\ItemSocketingFrame\UI-EmptySocket-Prismatic]])
-                        self.gems[i]:Show()
+                        regions.gems[i]:SetTexture([[Interface\ItemSocketingFrame\UI-EmptySocket-Prismatic]])
+                        regions.gems[i]:Show()
                         socketIdx = i
                     end
-                    self.gems:Hide(socketIdx + 1)
+                    regions.gems:Hide(socketIdx + 1)
                 else
-                    self.enchant:Hide()
-                    self.gems:Hide()
+                    regions.enchant:Hide()
+                    regions.gems:Hide()
                 end
             else
-                HideInfo(self)
+                HideInfo(regions)
             end
         else
-            HideInfo(self)
+            HideInfo(regions)
         end
     end
 end
@@ -158,12 +165,14 @@ do --[[ FrameXML\PaperDollFrame.xml ]]
     local MAX_UPGRADES = 6
     local function CreateRegions(Button)
         local name = Button:GetName()
+        local regions = {}
+        slotRegions[Button] = regions
 
         local ilvl = Button:CreateFontString(name.."ItemLevel", "OVERLAY")
         ilvl:SetFontObject(_G.NumberFont_Outline_Med)
         ilvl:SetPoint("BOTTOMRIGHT", 0, 1)
         ilvl:SetPoint("BOTTOMLEFT", 1, 1)
-        Button.ilvl = ilvl
+        regions.ilvl = ilvl
 
         local upgrades = {}
         local upgradeBG = Button:CreateTexture(nil, "OVERLAY", nil, -8)
@@ -180,7 +189,7 @@ do --[[ FrameXML\PaperDollFrame.xml ]]
             end
             upgrades[i] = tex
         end
-        Button.upgrades = upgrades
+        regions.upgrades = upgrades
 
         local dura = _G.CreateFrame("StatusBar", nil, Button)
         dura:SetStatusBarTexture(private.textures.plain)
@@ -192,16 +201,16 @@ do --[[ FrameXML\PaperDollFrame.xml ]]
         duraBG:SetColorTexture(0, 0, 0, 1)
         duraBG:SetPoint("TOPLEFT", -1, 0)
         duraBG:SetPoint("BOTTOMRIGHT", 1, 0)
-        Button.dura = dura
+        regions.dura = dura
 
         local enchant = Button:CreateTexture(name.."Enchant", "OVERLAY")
         enchant:SetTexture([[Interface\Icons\inv_misc_enchantedscroll]])
         enchant:SetSize(10, 10)
         Base.CropIcon(enchant)
-        Button.enchant = enchant
+        regions.enchant = enchant
 
-        Button.gems = {}
-        function Button.gems:Hide(start)
+        local gems = {}
+        function gems:Hide(start)
             for i = (start or 1), 4 do
                 self[i]:Hide()
             end
@@ -210,49 +219,51 @@ do --[[ FrameXML\PaperDollFrame.xml ]]
             local gem = Button:CreateTexture(name.."Gem"..i, "OVERLAY")
             gem:SetSize(10, 10)
             Base.CropIcon(gem)
-            Button.gems[i] = gem
+            gems[i] = gem
         end
+        regions.gems = gems
+        return regions
     end
 
     _G.hooksecurefunc(Skin, "PaperDollItemSlotButtonLeftTemplate", function(Button)
-        CreateRegions(Button)
+        local regions = CreateRegions(Button)
 
-        Button.ilvl:SetJustifyH("RIGHT")
-        Button.ilvl:SetText("Button.ilvl")
+        regions.ilvl:SetJustifyH("RIGHT")
+        regions.ilvl:SetText("Button.ilvl")
 
-        local upgrades = Button.upgrades
+        local upgrades = regions.upgrades
         upgrades.bg:SetPoint("TOPLEFT", -1, 0)
         upgrades.bg:SetPoint("BOTTOMRIGHT", Button, "BOTTOMLEFT")
 
-        Button.dura:SetPoint("TOPLEFT", 1, 0)
-        Button.dura:SetPoint("BOTTOMRIGHT", Button, "BOTTOMLEFT", 2, 0)
+        regions.dura:SetPoint("TOPLEFT", 1, 0)
+        regions.dura:SetPoint("BOTTOMRIGHT", Button, "BOTTOMLEFT", 2, 0)
 
-        Button.enchant:SetPoint("TOPLEFT", Button, "TOPRIGHT", 2, -2)
+        regions.enchant:SetPoint("TOPLEFT", Button, "TOPRIGHT", 2, -2)
 
-        local gems = Button.gems
-        gems[1]:SetPoint("TOPLEFT", Button.enchant, "BOTTOMLEFT", 0, -2)
+        local gems = regions.gems
+        gems[1]:SetPoint("TOPLEFT", regions.enchant, "BOTTOMLEFT", 0, -2)
         gems[2]:SetPoint("TOPLEFT", gems[1], "BOTTOMLEFT", 0, -2)
         gems[3]:SetPoint("TOPLEFT", gems[1], "TOPRIGHT", 2, 0)
         gems[4]:SetPoint("TOPLEFT", gems[3], "BOTTOMLEFT", 0, -2)
     end)
     _G.hooksecurefunc(Skin, "PaperDollItemSlotButtonRightTemplate", function(Button)
-        CreateRegions(Button)
+        local regions = CreateRegions(Button)
 
-        Button.ilvl:SetJustifyH("LEFT")
-        Button.ilvl:SetText("Button.ilvl")
+        regions.ilvl:SetJustifyH("LEFT")
+        regions.ilvl:SetText("Button.ilvl")
 
-        local upgrades = Button.upgrades
+        local upgrades = regions.upgrades
         upgrades.bg:SetPoint("TOPRIGHT", 1, 0)
         upgrades.bg:SetPoint("BOTTOMLEFT", Button, "BOTTOMRIGHT")
 
-        Button.dura:SetPoint("TOPRIGHT", -1, 0)
-        Button.dura:SetPoint("BOTTOMLEFT", Button, "BOTTOMRIGHT", -2, 0)
+        regions.dura:SetPoint("TOPRIGHT", -1, 0)
+        regions.dura:SetPoint("BOTTOMLEFT", Button, "BOTTOMRIGHT", -2, 0)
 
-        Button.enchant:SetPoint("TOPRIGHT", Button, "TOPLEFT", -2, -2)
-        Button.gems[1]:SetPoint("TOPRIGHT", Button.enchant, "BOTTOMRIGHT", 0, -2)
+        regions.enchant:SetPoint("TOPRIGHT", Button, "TOPLEFT", -2, -2)
+        regions.gems[1]:SetPoint("TOPRIGHT", regions.enchant, "BOTTOMRIGHT", 0, -2)
 
-        local gems = Button.gems
-        gems[1]:SetPoint("TOPRIGHT", Button.enchant, "BOTTOMRIGHT", 0, -2)
+        local gems = regions.gems
+        gems[1]:SetPoint("TOPRIGHT", regions.enchant, "BOTTOMRIGHT", 0, -2)
         gems[2]:SetPoint("TOPRIGHT", gems[1], "BOTTOMRIGHT", 0, -2)
         gems[3]:SetPoint("TOPRIGHT", gems[1], "TOPLEFT", -2, 0)
         gems[4]:SetPoint("TOPRIGHT", gems[3], "BOTTOMRIGHT", 0, -2)
