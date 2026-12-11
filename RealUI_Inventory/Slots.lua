@@ -14,7 +14,6 @@ local Inventory = private.Inventory
 -- Hidden frame used to reparent suppressed overlay textures so they never render.
 private.overlayDump = private.overlayDump or _G.CreateFrame("Frame")
 private.overlayDump:Hide()
-private.noop = private.noop or function() end
 
 local function SlotFactory(pool)
     local numActive = pool:GetNumActive()
@@ -38,6 +37,9 @@ local function SlotReset(pool, slot)
     end
     slot.item = nil
     slot.idRetries = nil
+    -- B379: a reused bank button must not keep its last search dim
+    slot.matchesSearch = nil
+    if slot.searchOverlay then slot.searchOverlay:Hide() end
     if not slot.location then
         slot.location = _G.ItemLocation:CreateEmpty()
     end
@@ -232,10 +234,18 @@ function BankSlotMixin:OnLoad()
     end)
     -- Completely disable the Blizzard item-context dark overlay for bank slots.
     -- The overlay is shown by UpdateItemContextOverlay (called from PostOnShow,
-    -- SetMatchesSearch, and OnItemContextChanged). Overriding the method to a
-    -- no-op prevents all code paths from ever showing it. We also reparent the
+    -- SetMatchesSearch, and OnItemContextChanged); BankSlotMixin's own
+    -- UpdateItemContextOverlay below never touches it. We also reparent the
     -- overlay texture to a hidden frame so even C-side SetShown calls are moot.
-    self.UpdateItemContextOverlay = private.noop
+    -- B379: the search dim is drawn on the template's searchOverlay instead
+    -- (unused on retail and Forever), over the icon only; the bags' dim is
+    -- Blizzard's ItemContextOverlay, which covers the whole button.
+    if self.searchOverlay then
+        self.searchOverlay:ClearAllPoints()
+        self.searchOverlay:SetPoint("TOPLEFT", self.icon)
+        self.searchOverlay:SetPoint("BOTTOMRIGHT", self.icon)
+        self.searchOverlay:Hide()
+    end
     self.itemContextMatchResult = _G.ItemButtonUtil.ItemContextMatchResult.DoesNotApply
     if self.ItemContextOverlay then
         self.ItemContextOverlay:Hide()
@@ -263,6 +273,16 @@ function BankSlotMixin:Update()
     -- default in ContainerFrameItemButtonTemplate. Bank items are never
     -- store-purchased, so always hide it.
     self.BattlepayItemTexture:Hide()
+end
+-- B379: was a no-op since the bank's March rework, which hid the vendor and
+-- trade darkening and with it every SetMatchesSearch on a bank slot: the
+-- search, and B367's tab hover and tab click, never dimmed a bank item. Only
+-- the search result (matchesSearch, set by UpdateItemContext) dims here; the
+-- item context stays off.
+function BankSlotMixin:UpdateItemContextOverlay()
+    if self.searchOverlay then
+        self.searchOverlay:SetShown(self.matchesSearch == false)
+    end
 end
 function BankSlotMixin:GetItemContextMatchResult()
     -- Always return DoesNotApply so the Blizzard item-context system

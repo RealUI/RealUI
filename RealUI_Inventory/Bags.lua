@@ -442,12 +442,21 @@ function MainBagMixin:OnEvent(event, ...)
             end
         end
     elseif event == "BAG_UPDATE_COOLDOWN" then
+        -- B379: the unsorted items sit in the frame's own slots, not in a
+        -- filter bag; the bags' drop target is among them, hence the guard.
+        for _, slot in ipairs(self.slots) do
+            if slot.UpdateCooldown then slot:UpdateCooldown() end
+        end
         for tag, bag in next, self.bags do
             for _, slot in ipairs(bag.slots) do
                 slot:UpdateCooldown()
             end
         end
     elseif event == "INVENTORY_SEARCH_UPDATE" then
+        -- B379: the unsorted items too (see BAG_UPDATE_COOLDOWN above).
+        for _, slot in ipairs(self.slots) do
+            if slot.UpdateItemContext then slot:UpdateItemContext() end
+        end
         for tag, bag in next, self.bags do
             for _, slot in ipairs(bag.slots) do
                 slot:UpdateItemContext()
