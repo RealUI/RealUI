@@ -123,6 +123,14 @@ end
 -- B350: the spot this pass computed (UIParent units, before any step past a
 -- stance column), so StepNagaPastStance can put bar 6 back on it.
 local nagaBase
+-- The gap bar 6 keeps from the centre bars and from a right stance column:
+-- 13, as the stance column stands 13 off the centre bars (StancePetBar.lua
+-- STANCE_BAR_GAP); 26 until 4.3.2 (owner, B350 follow-up). A bar 6 still on
+-- its automatic spot (`auto = true`, whatever x it stored) is recomputed
+-- by every layout pass, so saved profiles move with no migration; a dragged
+-- one (`auto = false`) is never touched. The shipped CENTER 210 / -360
+-- below is the default record's mark, not this spot: it stays.
+local NAGA_GAP = 13
 local function PlaceNagaBar(barSizes, bottomBase, border)
     local naga = AB.dbActionBars.profile.actionbars[6]
     local pos = naga and naga.position
@@ -140,8 +148,7 @@ local function PlaceNagaBar(barSizes, bottomBase, border)
     naga.growVertical = "DOWN"
     pos.auto = true
     pos.point = "BOTTOM"
-    -- 26 = the shipped gap between the centre bars and the Naga bar.
-    pos.x = (centreWidth / 2 + 26) / scale
+    pos.x = (centreWidth / 2 + NAGA_GAP) / scale
     pos.y = (bottomBase + gap * scale + height) / scale
     -- `pos` ties the spot to the record this pass computed it for: after a
     -- profile switch, a stance rebuild that runs before the next layout pass
@@ -153,9 +160,9 @@ end
 
 --[[ B350: bar 6 on its automatic spot steps past the stance bar while that
      stands as the right column (on its dock spot, enabled, with forms):
-     bar 6's left edge goes to the column's right edge plus 26, the same gap
-     it keeps from the centre bars. Only when the column would otherwise
-     overlap bar 6 or come closer than 26 (so a column beside a higher or
+     bar 6's left edge goes to the column's right edge plus NAGA_GAP, the
+     same gap it keeps from the centre bars. Only when the column would
+     otherwise overlap bar 6 or come closer than that (so a column beside a higher or
      narrower bar, or in Free, moves nothing it does not have to). The
      column is read from its frame, so it holds in Free too, where it hangs
      from a bar the player placed. A hand-placed bar 6 (`auto = false`) is
@@ -171,7 +178,6 @@ end
      combat guard below is a second line.
      Only the bar 6 record is written, and bar 6 is re-applied only when its
      x changed. Kept out of ApplyRealUILayout for the complexity limit. ]]--
-local NAGA_GAP = 26
 local function StanceColumnRect()
     local column = private.GetRightStanceColumn and private.GetRightStanceColumn()
     if not column then return nil end
