@@ -571,6 +571,10 @@ end
 function RealUI:RegisterSkinnedFrame(frame, color)
     skinnedFrames[frame] = color
 end
+-- B264: the stripe texture of each striped frame and tab, keyed by the frame.
+-- Kept here and not as a field on the frame, which is often Blizzard's
+-- (rule 1 of objective-tracker-taint.md). Weak keys: a released frame goes.
+local frameStripes = _G.setmetatable({}, {__mode = "k"})
 -- Stripe alpha with a fallback, matching `defaults.profile.stripeAlpha`.
 --
 -- `private.skinsDB` is only assigned at the END of `private.OnLoad` (and
@@ -603,9 +607,10 @@ function RealUI:UpdateFrameStyle()
     local skinsDB = private.skinsDB
     local frameAlpha = skinsDB and skinsDB.frameColor and skinsDB.frameColor.a
     for frame, color in next, skinnedFrames do
-        if frame._stripes then
+        local stripes = frameStripes[frame]
+        if stripes then
             Aurora.Base.SetBackdropColor(frame, color, frameAlpha)
-            frame._stripes:SetAlpha(GetStripeAlpha())
+            stripes:SetAlpha(GetStripeAlpha())
         else
             Aurora.Base.SetBackdropColor(frame, color)
         end
@@ -621,7 +626,12 @@ function RealUI:AddFrameStripes(Frame)
     stripes:SetHorizTile(true)
     stripes:SetVertTile(true)
     stripes:SetBlendMode("ADD")
-    Frame._stripes = stripes
+    frameStripes[Frame] = stripes
+    return stripes
+end
+--- The stripe texture `AddFrameStripes` gave a frame, or nil.
+function RealUI:GetFrameStripes(Frame)
+    return frameStripes[Frame]
 end
 
 function private.OnLoad()
@@ -836,7 +846,7 @@ function private.OnLoad()
     _G.hooksecurefunc(Skin, "FrameTypeFrame", function(Frame)
         if not Frame then return end
         if Frame.IsForbidden and Frame:IsForbidden() then return end
-        if Frame._stripes then return end
+        if frameStripes[Frame] then return end
         if IsStripeExempt(Frame) then return end
         RealUI:AddFrameStripes(Frame)
     end)

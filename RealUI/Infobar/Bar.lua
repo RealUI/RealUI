@@ -960,8 +960,9 @@ function Infobar:CreateBar()
     local bgAlpha = db.bgAlpha or 0.5
     Base.SetBackdrop(frame, Aurora.Color.frame, bgAlpha)
     frame:SetBackdropBorderColor(Aurora.Color.frame, bgAlpha)
-    RealUI:AddFrameStripes(frame)
-    frame._stripes:SetAlpha(bgAlpha)
+    -- B264: the stripe texture lives in RealUI_Skins' table, not on the frame
+    local stripes = RealUI:AddFrameStripes(frame)
+    if stripes then stripes:SetAlpha(bgAlpha) end
 
     -- Watch bars
     local watch = {}
@@ -1090,7 +1091,8 @@ function Infobar:SettingsUpdate(setting, block)
     elseif setting == "bgAlpha" then
         self.frame:SetBackdropColor(Aurora.Color.frame, db.bgAlpha)
         self.frame:SetBackdropBorderColor(Aurora.Color.frame, db.bgAlpha)
-        self.frame._stripes:SetAlpha(db.bgAlpha)
+        local stripes = RealUI:GetFrameStripes(self.frame)
+        if stripes then stripes:SetAlpha(db.bgAlpha) end
         self.frame.watch:UpdateColors()
 
         local outline = self:GetFontOutline()
@@ -1108,7 +1110,8 @@ function Infobar:SettingsUpdate(setting, block)
         watch[1]:SetShown(showBars and watch.lineValid)
         self.frame:SetBackdropColor(Aurora.Color.frame, db.bgAlpha)
         self.frame:SetBackdropBorderColor(Aurora.Color.frame, db.bgAlpha)
-        self.frame._stripes:SetAlpha(db.bgAlpha)
+        local stripes = RealUI:GetFrameStripes(self.frame)
+        if stripes then stripes:SetAlpha(db.bgAlpha) end
         watch:UpdateColors()
         -- B124: a profile switch can bring a different font with it, so the
         -- catch-all branch re-resolves rather than only refreshing the outline.
