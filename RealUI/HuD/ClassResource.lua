@@ -389,39 +389,163 @@ function ClassResource:CreateStagger(unitFrame, unit)
     return Stagger
 end
 
---[[ B352 (b): Maelstrom Weapon on WoW Forever.
+--[[ B352 (b), B378: Maelstrom Weapon on WoW Forever.
 
      oUF's ClassPower knows only retail's shaman spells (talent 187880, buff
-     344179), so on Forever it never shows. RealUI drives the same icons
-     itself through the element's two override hooks: the buff is Forever's
-     408505 (read in game 2026-12-05: `applications` a plain number out of
-     combat, max 5 from the talent tooltip). Shown whenever the class
-     resource is on; with "Hide unused" (the default) only stacks show.
-     If the stack count ever arrives secret (in combat), the icons hide for
-     that update instead of erroring: nothing to compare. ]]--
+     344179), so on Forever it never shows. The buff is Forever's 408505,
+     max 5 from the talent tooltip.
+
+     B378: the stacks showed out of combat only. C_UnitAuras.
+     GetPlayerAuraBySpellID is RequiresNonSecretAura and
+     SecretWhenUnitAuraRestricted (UnitAuraDocumentation, origin/forever),
+     so in combat it gives nil or a secret count; which of the two is not
+     measured yet. Blizzard has no Maelstrom Weapon display of its own on
+     Forever. The fill is therefore drawn by Blizzard's aura engine: one
+     CustomAuraContainer with five aura slots, each admitting only 408505
+     (includeSpellIDs is allowed for the player's own buffs,
+     Blizzard_AuraContainerUtil CanApplyIdentityCandidateFilters), each
+     with an application bar over one icon. Bar i spans i-1 to i
+     applications, so it is full from i stacks and empty below; the engine
+     sets the value in its secure code, so a secret count never reaches
+     RealUI. The oUF icons underneath stay as the empty background, shown
+     or hidden by "Hide unused". The slot frames refuse tainted access
+     while auras are secret, so the container is built out of combat only;
+     until it exists (or if the engine refuses it) B352's direct read
+     stays the fallback. ]]--
 local FOREVER_MAELSTROM_WEAPON = 408505
 local FOREVER_MAELSTROM_MAX = 5
 
+-- The slot frames (and the bars inside them) deny tainted access while
+-- auras are secret (CustomAuraContainerConstants.AccessRestrictionFlags).
+local function SlotsWritable()
+    if _G.InCombatLockdown() then return false end
+    local secrets = _G.C_Secrets
+    return not (secrets and secrets.ShouldAurasBeSecret and secrets.ShouldAurasBeSecret())
+end
+
+local function ForeverMaelstromBarColor(element, r, g, b)
+    local bars = element.ruiMaelstromBars
+    if type(bars) ~= "table" or not SlotsWritable() then return end
+    for i = 1, #bars do bars[i]:SetStatusBarColor(r, g, b) end
+end
+
+-- Built once, out of combat. If the engine is missing or refuses,
+-- ruiMaelstromBars stays false, the error is kept in ruiMaelstromError,
+-- and the direct read in ForeverMaelstromUpdate goes on drawing.
+local function BuildForeverMaelstromBars(element)
+    element.ruiMaelstromBars = false
+    if not _G.CustomAuraContainerSlotDefaultOptions then
+        element.ruiMaelstromError = "no CustomAuraContainer"
+        ClassResource:debug("Maelstrom bars", element.ruiMaelstromError)
+        return
+    end
+
+    local bars, built = {}, 0
+    local texture = powerTextures[power.token] or powerTextures.circle
+    local ok, err = _G.pcall(function()
+        local container = _G.CreateFrame("AuraContainer", nil, element.frame, "CustomAuraContainerTemplate")
+        element.ruiMaelstromContainer = container
+        container:SetAllPoints(element.frame)
+        container:SetFrameLevel(element[1]:GetFrameLevel() + 2)
+        container:SetUnit("player")
+        for i = 1, FOREVER_MAELSTROM_MAX do
+            local icon = element[i]
+            container:AddAuraSlot("maelstrom" .. i, "HELPFUL|PLAYER", {
+                candidateFilters = { includeSpellIDs = { [FOREVER_MAELSTROM_WEAPON] = true } },
+                -- The engine's own setup hook, as RealUI_Auras' buttons use.
+                initializeFrame = function(slot)
+                    slot:EnableMouse(false)
+                    slot:ClearAllPoints()
+                    slot:SetAllPoints(icon)
+                    local bar = _G.CreateFrame("StatusBar", nil, slot)
+                    bar:SetAllPoints()
+                    bar:SetStatusBarTexture(texture)
+                    bar:SetStatusBarColor(icon:GetStatusBarColor())
+                    slot:SetApplicationBar(bar, { minApplications = i - 1, maxApplications = i })
+                    bars[i] = bar
+                    built = built + 1
+                end,
+            })
+        end
+        if built ~= FOREVER_MAELSTROM_MAX then
+            _G.error("slot setup ran for " .. built .. " of " .. FOREVER_MAELSTROM_MAX)
+        end
+    end)
+    if not ok then
+        element.ruiMaelstromError = _G.tostring(err)
+        ClassResource:debug("Maelstrom bars", element.ruiMaelstromError)
+        if element.ruiMaelstromContainer then element.ruiMaelstromContainer:Hide() end
+        element.ruiMaelstromContainer = nil
+        return
+    end
+    -- The template turns on an Edit Mode fake aura source. Outside the main
+    -- pcall, so a failure here cannot latch the bars off.
+    local container = element.ruiMaelstromContainer
+    _G.pcall(container.SetEditModePreviewEnabled, container, false)
+    element.ruiMaelstromBars = bars
+end
+
+local ForeverMaelstromVisibility
+
+-- Builds the bars when the slots are writable. Otherwise (a reload in
+-- combat, login inside an instance) waits for the end of combat once, so
+-- the build does not depend on the next UNIT_AURA; that retry stays too.
+local function TryBuildForeverMaelstromBars(unitFrame)
+    local element = unitFrame.ClassPower
+    if element.ruiMaelstromBars ~= nil then return end
+    if SlotsWritable() then
+        BuildForeverMaelstromBars(element)
+        if element.ruiMaelstromWait then
+            element.ruiMaelstromWait = nil
+            unitFrame:UnregisterEvent("PLAYER_REGEN_ENABLED", ForeverMaelstromVisibility)
+        end
+    elseif not element.ruiMaelstromWait then
+        element.ruiMaelstromWait = true
+        unitFrame:RegisterEvent("PLAYER_REGEN_ENABLED", ForeverMaelstromVisibility, true)
+    end
+end
+
 local function ForeverMaelstromUpdate(unitFrame, event, unit)
     local element = unitFrame.ClassPower
+    local container = element.ruiMaelstromContainer
     if event == "ClassPowerDisable" then
         -- oUF's disable has unregistered UNIT_AURA: the next visibility
-        -- pass must enable again.
+        -- pass must enable again. It hides the icons only, so the slot
+        -- bars go with the container.
         element.ruiMaelstromOn = nil
+        if container then container:Hide() end
         return
     end
     if unit and unit ~= "player" then return end
 
-    local aura = _G.C_UnitAuras.GetPlayerAuraBySpellID(FOREVER_MAELSTROM_WEAPON)
-    -- issecretvalue first: a secret value cannot even be truth-tested.
-    local cur = aura and aura.applications
-    if _G.issecretvalue(cur) then
-        for i = 1, #element do element[i]:Hide() end
-        return
+    if element.ruiMaelstromBars == nil then
+        TryBuildForeverMaelstromBars(unitFrame)
+        container = element.ruiMaelstromContainer
     end
-    cur = type(cur) == "number" and cur or 0
 
     local maxPoints = FOREVER_MAELSTROM_MAX
+    local cur = 0
+    if container then
+        -- The fill is the slot bars'. The icons are the empty background;
+        -- PostUpdate with no points shows them for "Hide unused" off (and
+        -- in config mode) and hides them otherwise.
+        if not container:IsShown() then container:Show() end
+    else
+        -- Fallback (B352): read the stacks directly. issecretvalue first: a
+        -- secret value cannot even be truth-tested.
+        local ok, aura = _G.pcall(_G.C_UnitAuras.GetPlayerAuraBySpellID, FOREVER_MAELSTROM_WEAPON)
+        if not ok or _G.issecretvalue(aura) then
+            for i = 1, #element do element[i]:Hide() end
+            return
+        end
+        cur = aura and aura.applications
+        if _G.issecretvalue(cur) then
+            for i = 1, #element do element[i]:Hide() end
+            return
+        end
+        cur = type(cur) == "number" and cur or 0
+    end
+
     for i = 1, #element do
         if i <= maxPoints then
             element[i]:SetValue(i <= cur and 1 or 0)
@@ -447,10 +571,12 @@ local function ForeverMaelstromColor(unitFrame)
         local mu = icon.bg and icon.bg.multiplier
         if mu then icon.bg:SetVertexColor(r * mu, g * mu, b * mu) end
     end
+    ForeverMaelstromBarColor(element, r, g, b)
 end
 
-local function ForeverMaelstromVisibility(unitFrame, event)
+function ForeverMaelstromVisibility(unitFrame, event)
     local element = unitFrame.ClassPower
+    TryBuildForeverMaelstromBars(unitFrame)
     if not element.ruiMaelstromOn and element.ClassPowerEnable then
         element.ruiMaelstromOn = true
         ForeverMaelstromColor(unitFrame)
