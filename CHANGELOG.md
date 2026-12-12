@@ -1,3 +1,47 @@
+## [4.3.2] - 2026-12-12 ##
+### Summary ###
+A fix release. **Turning RealUI ActionBars off now offers to put Blizzard's action bars back** at Blizzard's default spots, with the micro menu, bags and experience bars, where they used to stay parked out of sight. **Delete Profile removes a profile from Core, the action bars and the skins together**, and never one that is active in any of them.
+
+A Healing spec loads straight onto its layout at login, a reload in combat no longer leaves the bottom bars and the raid block low until the fight ends, and bar 6 sits 13 from the centre bars and from a stance column on the right. The bank dims items for a search again. On WoW Forever, the Enhancement shaman's Maelstrom Weapon points fill in combat. The Cooldown Settings window can be dragged.
+
+Aurora goes from 12.1.7.1 to 12.1.7.2: the Cooldown Settings window, the professions Crafting Results window and the Loot Rolls and Report dropdowns are skinned.
+
+### Modified AddOns ###
+
+  * RealUI
+  * RealUI_ActionBars
+  * RealUI_Config
+  * RealUI_Inventory
+  * RealUI_Skins
+  * Aurora
+
+### Added ###
+
+  * add: the Cooldown Settings window (`/cdm`) can be dragged and keeps its spot
+
+### Fixed ###
+
+  * fix: **with RealUI ActionBars off and no other bar addon loaded, RealUI offers to put Blizzard's action bars back** at Blizzard's default spots, and the micro menu, bags and experience bars with them unless you moved them yourself. It reloads the UI. Say No and they stay; `/realui editmode reset` does it later
+  * fix: **Delete Profile removes the name from Core, the action bars and the skins**, and never deletes a profile that is active in any of them. The dropdown shows greyed when there is nothing to delete, instead of hiding
+  * fix: a Healing spec loads straight onto RealUI-Healing at login instead of switching a second later
+  * fix: a reload in combat no longer leaves the bottom action bars and the raid block low until the fight ends: the bar row uses the Infobar's settled height
+  * fix: bar 6 at its automatic spot keeps 13 from the centre bars and steps past a stance column on the right of them
+  * fix: RealUI's Edit Mode layouts hide action bars 2 to 8 with Blizzard's visibility setting and give every action bar a horizontal orientation, so Blizzard's bars come back in shape when RealUI ActionBars is off
+  * fix: bank items dim for the search again, and unsorted items in the bags and bank follow the search and cooldowns
+  * fix: WoW Forever: the Enhancement shaman's Maelstrom Weapon points fill in combat, drawn by Blizzard's aura engine
+  * fix: friends' class colours and the favourite star are set from the friends list's row callback, not inside Blizzard's row update
+  * fix: the skins keep their stripe textures and the character slots their regions in RealUI's own tables, not as fields on Blizzard's frames
+  * fix: Aurora: the Cooldown Settings window is skinned: its tabs, side tabs, search box, gear, layout dropdown, category headers and cooldown items
+  * fix: Aurora: the professions Crafting Results window and its rows are skinned, and keep Aurora's border on retail, where 12.1.7 crops its bottom corners on every resize
+  * fix: Aurora: the Loot Rolls window's encounter dropdown and the Report window's reason dropdown are skinned; the equipment manager's icon picker on retail and the group finder's Back to Group button too
+  * fix: Aurora: WoW Forever's profession unlearn button draws Aurora's own cross
+  * fix: Aurora: the chat edit box no longer errors on a loading screen for the Voice chat window
+
+### Changed ###
+
+  * chg: Aurora 12.1.7.1 to 12.1.7.2
+
+
 ## [4.3.1] - 2026-12-09 ##
 ### Summary ###
 **Action bars 7 and 8 are added**, off by default, on pages 14 and 15, with the same options as bar 6. Numpad keys on every bar now show as N1, N+ and so on.
@@ -1039,7 +1083,8 @@ Aurora updates to 12.1.0.7.
 
 
 ## Detailed Changes ##
-[Unreleased]: https://github.com/RealUI/RealUI/compare/4.3.1...develop
+[Unreleased]: https://github.com/RealUI/RealUI/compare/4.3.2...develop
+[4.3.2]: https://github.com/RealUI/RealUI/compare/4.3.1...4.3.2
 [4.3.1]: https://github.com/RealUI/RealUI/compare/4.3.0...4.3.1
 [4.3.0]: https://github.com/RealUI/RealUI/compare/4.2.9...4.3.0
 [4.2.9]: https://github.com/RealUI/RealUI/compare/4.2.8...4.2.9
