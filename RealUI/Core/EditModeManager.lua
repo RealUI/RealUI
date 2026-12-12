@@ -154,8 +154,8 @@ end
 -- So to convert an index inside data.layouts (saved) into the index
 -- SetActiveLayout expects, add this offset.
 --
--- Read from Blizzard's preset manager, never assumed: retail ships two
--- (Modern, Classic) but WoW Forever ships a third (Gamepad), and with a
+-- Read from Blizzard's preset manager, never assumed: WoW Forever ships a
+-- third preset (Gamepad) and retail does too since 12.1.7, and with a
 -- hard-coded 2 every activation there landed one slot early — on the Gamepad
 -- preset, whose system list has no MainActionBar, so EditMode hid the main
 -- bar as "not supported by the active layout" (found 2026-09-22 with a probe;
