@@ -908,6 +908,31 @@ function UnitFrames:SaveGroupDrag(dragFrame)
     return true
 end
 
+-- B390: the headers' visibility drivers test unit existence, not [group]:
+-- oUF 14.3.2 (#954) found [group] does not update in combat, so a party
+-- turning into a raid, or a player joining, kept the old header until combat
+-- ended. Same rule as oUF's own raid/party aliases. raid1 goes first because
+-- party1 also exists in a raid (your subgroup). Follower-dungeon NPCs are AI
+-- party units (UnitInPartyIsAI), so party1 exists and the header lists them;
+-- a delve companion is unchecked.
+-- A party of one (a Group Finder listing with no members yet, the last one
+-- left) hides the party header by default; the account-wide option
+-- `partyShowAlone` (RealUI.db.global, owner 2026-12-13) shows it there with
+-- your own cell (showPlayer). Its [group:party] clause is reached only with
+-- no raid1 and no party1, so the combat switch above does not depend on it.
+local PARTY_VISIBILITY = "[@raid1,exists] hide; [@party1,exists] show; hide"
+local PARTY_VISIBILITY_ALONE =
+    "[@raid1,exists] hide; [@party1,exists] show; [group:party] show; hide"
+local RAID_VISIBILITY = "[@raid1,exists] show; hide"
+
+local function GetPartyVisibility()
+    local global = RealUI.db and RealUI.db.global
+    if _G.type(global) == "table" and global.partyShowAlone == true then
+        return PARTY_VISIBILITY_ALONE
+    end
+    return PARTY_VISIBILITY
+end
+
 _G.tinsert(UnitFrames.units, function()
     local rdb = GetRaidDB()
     if not rdb or rdb.enabled == false then return end
@@ -966,7 +991,7 @@ _G.tinsert(UnitFrames.units, function()
         "xOffset", pXOff,
         "yOffset", pYOff,
         "oUF-initialConfigFunction", BuildInitialConfig(rdb))
-    _G.RegisterStateDriver(party, "visibility", "[group:raid] hide; [group:party] show; hide")
+    _G.RegisterStateDriver(party, "visibility", GetPartyVisibility())
 
     local raid = oUF:SpawnHeader("RealUIRaid", nil,
         "showRaid", true,
@@ -980,7 +1005,7 @@ _G.tinsert(UnitFrames.units, function()
         "columnAnchorPoint", "LEFT",
         "columnSpacing", spacing,
         "oUF-initialConfigFunction", BuildInitialConfig(rdb))
-    _G.RegisterStateDriver(raid, "visibility", "[group:raid] show; hide")
+    _G.RegisterStateDriver(raid, "visibility", RAID_VISIBILITY)
 
     UnitFrames.partyHeader = party
     UnitFrames.raidHeader = raid
@@ -1253,9 +1278,11 @@ function UnitFrames:RefreshRaid()
             -- SecureGroupHeader_Update from an addon, which is exactly the
             -- secure-frame meddling that caused the delve tracker taint, so the
             -- orientation toggle prompts a reload instead (RealUI_Config).
-            _G.RegisterStateDriver(self.partyHeader, "visibility",
-                "[group:raid] hide; [group:party] show; hide")
-            _G.RegisterStateDriver(self.raidHeader, "visibility", "[group:raid] show; hide")
+            -- B390: also how the partyShowAlone option applies, no reload. The
+            -- driver's own Show and the template's OnShow update are the
+            -- accepted route, not the addon-called update ruled out above.
+            _G.RegisterStateDriver(self.partyHeader, "visibility", GetPartyVisibility())
+            _G.RegisterStateDriver(self.raidHeader, "visibility", RAID_VISIBILITY)
             SuppressBlizzard()
         end
     end)
