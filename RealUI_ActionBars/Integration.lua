@@ -121,7 +121,9 @@ end
 -- the position back to the user. Kept out of ApplyRealUILayout for the
 -- luacheck complexity limit.
 -- B350: the spot this pass computed (UIParent units, before any step past a
--- stance column), so StepNagaPastStance can put bar 6 back on it.
+-- stance column), so StepNagaPastStance can put bar 6 back on it. B386: kept
+-- for every bar 6 record, a dragged one too (`written` false), with the
+-- stepped left edge in `spotX`, for AB:GetNagaSpot.
 local nagaBase
 -- The gap bar 6 keeps from the centre bars and from a right stance column:
 -- 13, as the stance column stands 13 off the centre bars (StancePetBar.lua
@@ -131,11 +133,25 @@ local nagaBase
 -- one (`auto = false`) is never touched. The shipped CENTER 210 / -360
 -- below is the default record's mark, not this spot: it stays.
 local NAGA_GAP = 13
+
+-- Bar 6's width in UIParent units, as Bar.lua lays its buttons out (columns
+-- from the button count and rows).
+local function NagaWidth(naga)
+    local size = naga.buttonSize or BUTTON_SIZE
+    local gap = (naga.padding or BUTTON_GAP) + (private.BUTTON_BORDER or 1) * 2
+    local shown = naga.buttons or 12
+    local rows = _G.math.max(1, _G.math.min(naga.rows or 4, shown))
+    return (_G.math.ceil(shown / rows) * (size + gap) - gap) * (naga.scale or 1)
+end
+
+-- B386: the automatic spot is worked out for every bar 6 record, a dragged
+-- one too, because the damage meter's Edit Mode spot is read from it
+-- (AB:GetNagaSpot); only an automatic record is written.
 local function PlaceNagaBar(barSizes, bottomBase, border)
     local naga = AB.dbActionBars.profile.actionbars[6]
     local pos = naga and naga.position
-    if not (pos and pos.auto ~= false and (pos.auto
-        or (pos.point == "CENTER" and pos.x == 210 and pos.y == -360))) then
+    if not pos then
+        nagaBase = nil
         return
     end
     local size = naga.buttonSize or BUTTON_SIZE
@@ -144,18 +160,44 @@ local function PlaceNagaBar(barSizes, bottomBase, border)
     local rows = naga.rows or 4
     local height = (rows * (size + gap) - gap) * scale
     local centreWidth = _G.math.max(barSizes[1] or 0, barSizes[2] or 0, barSizes[3] or 0)
-    naga.growHorizontal = "RIGHT"
-    naga.growVertical = "DOWN"
-    pos.auto = true
-    pos.point = "BOTTOM"
-    pos.x = (centreWidth / 2 + NAGA_GAP) / scale
-    pos.y = (bottomBase + gap * scale + height) / scale
+    local x = centreWidth / 2 + NAGA_GAP
+    local top = bottomBase + gap * scale + height
     -- `pos` ties the spot to the record this pass computed it for: after a
     -- profile switch, a stance rebuild that runs before the next layout pass
     -- finds another profile's record and leaves bar 6 alone. AceDB hands back
     -- the same table when switching back to a profile it already holds; the
-    -- check still holds because every pass replaces `nagaBase`.
-    nagaBase = { pos = pos, x = pos.x * scale, top = pos.y * scale, height = height }
+    -- check still holds because every pass replaces `nagaBase`. `spotX` is
+    -- the automatic left edge after any step past a stance column; `written`
+    -- says this pass put the record on the spot, which StepNagaPastStance
+    -- requires before it writes (as before B386, when only such a pass made
+    -- a `nagaBase`).
+    nagaBase = { pos = pos, x = x, spotX = x, top = top, height = height, written = false }
+    if not (pos.auto ~= false and (pos.auto
+        or (pos.point == "CENTER" and pos.x == 210 and pos.y == -360))) then
+        return
+    end
+    nagaBase.written = true
+    naga.growHorizontal = "RIGHT"
+    naga.growVertical = "DOWN"
+    pos.auto = true
+    pos.point = "BOTTOM"
+    pos.x = x / scale
+    pos.y = top / scale
+end
+
+--- B386: bar 6's automatic spot, for the damage meter's Edit Mode spot
+--- (RealUI core, EditModeTemplates). Returns `left, right, enabled`: the
+--- left and right edges in UIParent units from the bottom centre of the
+--- screen, of the spot the last layout pass worked out (with any step past a
+--- right stance column), also for a bar 6 the player dragged away. nil
+--- before the first layout pass, after a profile switch until the next pass,
+--- and while the addon is disabled. Reads data only; safe in combat.
+function AB:GetNagaSpot()
+    if not (nagaBase and AB:IsEnabled()) then return nil end
+    local naga = AB.dbActionBars.profile.actionbars[6]
+    if not (naga and naga.position == nagaBase.pos) then return nil end
+    local left = nagaBase.spotX
+    return left, left + NagaWidth(naga), naga.enabled and true or false
 end
 
 --[[ B350: bar 6 on its automatic spot steps past the stance bar while that
@@ -177,7 +219,9 @@ end
      in combat (`/rab layout` and OnEnable call the pass directly); the
      combat guard below is a second line.
      Only the bar 6 record is written, and bar 6 is re-applied only when its
-     x changed. Kept out of ApplyRealUILayout for the complexity limit. ]]--
+     x changed. Kept out of ApplyRealUILayout for the complexity limit.
+     B386: the stepped spot is also kept (`nagaBase.spotX`) for a dragged
+     bar 6, which is not moved, for AB:GetNagaSpot. ]]--
 local function StanceColumnRect()
     local column = private.GetRightStanceColumn and private.GetRightStanceColumn()
     if not column then return nil end
@@ -193,16 +237,12 @@ function private.StepNagaPastStance()
     if not nagaBase or _G.InCombatLockdown() then return end
     local naga = AB.dbActionBars.profile.actionbars[6]
     local pos = naga and naga.position
-    if not (pos and pos.auto == true and pos == nagaBase.pos) then return end
+    if not (pos and pos == nagaBase.pos) then return end
     local scale = naga.scale or 1
     local x = nagaBase.x
     local colLeft, colRight, colTop, colBottom = StanceColumnRect()
     if colLeft then
-        local size = naga.buttonSize or BUTTON_SIZE
-        local gap = (naga.padding or BUTTON_GAP) + (private.BUTTON_BORDER or 1) * 2
-        local shown = naga.buttons or 12
-        local rows = _G.math.max(1, _G.math.min(naga.rows or 4, shown))
-        local width = (_G.math.ceil(shown / rows) * (size + gap) - gap) * scale
+        local width = NagaWidth(naga)
         local top, bottom = nagaBase.top, nagaBase.top - nagaBase.height
         local overlapsY = colBottom < top and colTop > bottom
         local tooClose = colLeft < x + width and colRight + NAGA_GAP > x
@@ -210,6 +250,8 @@ function private.StepNagaPastStance()
             x = colRight + NAGA_GAP
         end
     end
+    nagaBase.spotX = x
+    if not (nagaBase.written and pos.auto == true) then return end
     if _G.math.abs(pos.x * scale - x) < 0.01 then return end
     pos.x = x / scale
     if AB.bars[6] then AB.bars[6]:ApplyConfig() end
