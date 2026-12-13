@@ -1262,10 +1262,16 @@ do -- Inventory
                 desc = L.Inventory_AddFilterDesc,
                 type = "input",
                 set = function(_, value)
+                    -- B393: an empty or blank name made a filter with no
+                    -- label; ignore it, as the position box ignores non-numbers.
+                    value = _G.strtrim(value or "")
+                    if value == "" then return end
                     local tag = value:lower()
                     AddFilter(Inventory:CreateCustomFilter(tag, value, true))
                 end,
                 validate = function(_, value)
+                    value = _G.strtrim(value or "")
+                    if value == "" then return true end -- set ignores it
                     local tag = value:lower()
                     for i, filter in Inventory:IndexedFilters() do
                         if filter.tag == tag or filter.name == value then
