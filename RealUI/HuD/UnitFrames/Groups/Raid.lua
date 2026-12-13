@@ -331,6 +331,9 @@ function UnitFrames:UpdateGroupLink()
         local band = GetBand()
         if band and band == linkSource then return end
         PlaceLink(band)
+        -- B384: a side decision queued ahead of this (in combat, after a
+        -- reload) read the fallback rectangle; decide again on the band.
+        if UnitFrames.UpdateRaidBlockSide then UnitFrames.UpdateRaidBlockSide() end
     end)
 end
 
@@ -606,7 +609,7 @@ end
      751.15, its top at 49 at 4K). Only at Center 4 ("3 Center - 0 Bottom")
      is the block low enough to reach it (bottom 24.16), and only from six
      columns (26 players and up). There the block stops being centred: its
-     left edge stands STANCE_GAP right of the stance bar and it grows to the
+     left edge stands CLEAR_GAP right of the stance bar and it grows to the
      right. Everywhere else the rule below is the centred one, unchanged.
 
      Decided from the frames where they stand, not from the Center setting:
@@ -623,9 +626,29 @@ end
      centre bars (RealUI_ActionBars `dock`), taller than the row, so a column
      reaches the block at every Center. The side is read from the frames too:
      a stance bar whose middle is left of the block's centre keeps the rule
-     above; one right of it puts the block's right edge STANCE_GAP left of
-     the stance bar, the block growing to the left. ]]
-local STANCE_GAP = 4
+     above; one right of it puts the block's right edge CLEAR_GAP left of
+     the stance bar, the block growing to the left.
+
+     B384: bar 6 and Blizzard's damage meter too. Bar 6's automatic spot
+     starts 197 right of the centre (120 high from the Infobar up), and with
+     bar 6 off (shipped) the meter stands there (B386, 300 x 140, placed by
+     Edit Mode when the layout is built, never moved from here: taint). A
+     centred block of six groups (half 215) meets them at every Center. The
+     block steps aside, as for the stance bar: every obstacle it meets on
+     one side, its edge CLEAR_GAP off the nearest of them, growing away. The
+     step is taken only when the stepped block meets nothing, stays on the
+     screen and still spans the anchor's centre (a bar 6 or meter dragged
+     under the middle of the block would otherwise send it across the
+     screen). Otherwise the stance bar first: the rule above alone (the
+     block may then meet bar 6 or the meter), or centred. The band has four
+     units to spare above the block at every Center, so the block never
+     rises. Bar 6 counts while it is on (not while shown: its state driver
+     hides it in a vehicle), the meter while it is enabled and its Edit Mode
+     Visibility is not Hidden (not while shown: "In combat" shows it exactly
+     when the block cannot move). Both are read where they stand, dragged or
+     not; only reads, nothing on the meter or Edit Mode is written or
+     hooked. ]]
+local CLEAR_GAP = 4 -- B323's gap (STANCE_GAP until 4.3.3), also for bar 6 and the meter (B384)
 local MIN_SHIFT_COLUMNS = 6
 local ROWS_PER_COLUMN = 5 -- unitsPerColumn of the raid header
 
@@ -641,66 +664,151 @@ local function UIRect(frame)
     return l * ratio, b * ratio, w * ratio, h * ratio
 end
 
---- Where a linked raid block of `columns` columns hung from `holder` stands to
---- stay clear of the stance bar, in UIParent units: its left edge, its right
---- edge and the stance bar's side ("left" or "right" of the block's centre).
---- nil when the centred block is clear of it (or there is no stance bar in
---- the way).
-local function GetStanceClear(holder, columns)
-    if not columns or columns < MIN_SHIFT_COLUMNS then return nil end
+-- The stance bar while it shows and the class has forms (B323).
+local function StanceObstacle()
     local stance = _G.RealUI_AB_Stance
     if not (stance and stance:IsShown()) then return nil end
     if (_G.GetNumShapeshiftForms() or 0) <= 0 then return nil end
-    local sl, sb, sw, sh = UIRect(stance)
+    return stance
+end
+
+-- B384: bar 6 while it is on in RealUI_ActionBars' profile (and the addon
+-- runs: a stand-down or a disabled addon has no bar 6).
+local function NagaObstacle()
+    local AB = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+    if not (AB and AB:IsEnabled() and AB.dbActionBars) then return nil end
+    local bars = AB.dbActionBars.profile.actionbars
+    local naga = bars and bars[6]
+    if not (naga and naga.enabled) then return nil end
+    return _G.RealUI_AB_Bar6
+end
+
+-- B384: Blizzard's damage meter (the Edit Mode system frame, not the extra
+-- session windows) while it can show: enabled, available to this character,
+-- its Visibility not Hidden. A nil Visibility (no layout applied yet) shows,
+-- as Blizzard reads it (DamageMeterMixin:ShouldBeShown).
+local DAMAGE_METER_CVAR = "damageMeterEnabled"
+local function MeterObstacle()
+    local meter = _G.DamageMeter
+    if not (meter and meter.GetRect) then return nil end
+    if not (_G.C_CVar and _G.C_CVar.GetCVarBool(DAMAGE_METER_CVAR)) then return nil end
+    local visibility = _G.Enum.DamageMeterVisibility
+    if visibility and visibility.Hidden ~= nil and meter.visibility == visibility.Hidden then
+        return nil
+    end
+    local api = _G.C_DamageMeter
+    if api and api.IsDamageMeterAvailable then
+        local ok, available = _G.pcall(api.IsDamageMeterAvailable)
+        if ok and not _G.issecretvalue(available) and not available then return nil end
+    end
+    return meter
+end
+
+local function Meets(l1, b1, w1, h1, l2, b2, w2, h2)
+    return l1 < l2 + w2 and l2 < l1 + w1 and b1 < b2 + h2 and b2 < b1 + h1
+end
+
+--- The block (`left`, `bottom`, `bw`, `bh`, around `centre`) stepped clear of
+--- the `frames` it meets, in UIParent units: its left edge, its right edge
+--- and the side the obstacles stand on ("left" or "right" of the centre, by
+--- their middle). nil when it meets none of them; false when they stand on
+--- both sides.
+local function StepClear(frames, left, bottom, bw, bh, centre)
+    local leftEdge, rightEdge -- of the obstacles right / left of the centre
+    for i = 1, #frames do
+        local l, b, w, h = UIRect(frames[i])
+        if l and Meets(left, bottom, bw, bh, l, b, w, h) then
+            if l + w / 2 <= centre then
+                rightEdge = _G.math.max(rightEdge or l + w, l + w)
+            else
+                leftEdge = _G.math.min(leftEdge or l, l)
+            end
+        end
+    end
+    if leftEdge and rightEdge then return false end
+    if rightEdge then
+        return rightEdge + CLEAR_GAP, rightEdge + CLEAR_GAP + bw, "left"
+    end
+    if leftEdge then
+        return leftEdge - CLEAR_GAP - bw, leftEdge - CLEAR_GAP, "right"
+    end
+    return nil
+end
+
+--- Where a linked raid block of `columns` columns hung from `holder` stands to
+--- stay clear of the stance bar, bar 6 and the damage meter (B323, B313,
+--- B384), in UIParent units: its left edge, its right edge, the obstacles'
+--- side ("left" or "right" of the block's centre) and the holder's centre.
+--- nil when it stays centred.
+local function GetBlockClear(holder, columns)
+    if not columns or columns < MIN_SHIFT_COLUMNS then return nil end
     local hl, hb, hw = UIRect(holder)
-    if not (sl and hl) then return nil end
+    if not hl then return nil end
 
     local rdb = GetRaidDB()
     local spacing = rdb.spacing or 2
     local bw = (rdb.size.x + spacing) * columns - spacing
     local bh = (rdb.size.y + spacing) * ROWS_PER_COLUMN - spacing
     local centre = hl + hw / 2
-    local left, bottom = centre - bw / 2, hb
-    local meets = left < sl + sw and sl < left + bw and bottom < sb + sh and sb < bottom + bh
-    if not meets then return nil end
-    if sl + sw / 2 <= centre then
-        return sl + sw + STANCE_GAP, sl + sw + STANCE_GAP + bw, "left"
+    local left = centre - bw / 2
+
+    local stance = StanceObstacle()
+    local obstacles = {}
+    for _, frame in _G.ipairs({ stance or false, NagaObstacle() or false, MeterObstacle() or false }) do
+        if frame then obstacles[#obstacles + 1] = frame end
     end
-    return sl - STANCE_GAP - bw, sl - STANCE_GAP, "right"
+
+    local clearLeft, clearRight, side = StepClear(obstacles, left, hb, bw, bh, centre)
+    if clearLeft == nil then return nil end -- the centred block meets nothing
+    if clearLeft then
+        -- Taken when the stepped block meets nothing, stays on the screen and
+        -- still spans the anchor's centre (Fable design review, finding 1).
+        local fits = clearLeft >= 0 and clearRight <= _G.UIParent:GetWidth()
+            and clearLeft < centre and centre < clearRight
+        for i = 1, #obstacles do
+            local l, b, w, h = UIRect(obstacles[i])
+            if fits and l and Meets(clearLeft, hb, bw, bh, l, b, w, h) then fits = false end
+        end
+        if fits then return clearLeft, clearRight, side, centre end
+    end
+
+    -- The stance bar first: B323 / B313's rule alone, unchanged.
+    if not stance then return nil end
+    clearLeft, clearRight, side = StepClear({ stance }, left, hb, bw, bh, centre)
+    if not clearLeft then return nil end
+    return clearLeft, clearRight, side, centre
 end
 
 --- B323, for RealUI_Dev's layout dump and the in-game check: the left edge
 --- (UIParent units) of a linked raid block of `columns` columns on the raid
 --- anchor as it stands now, or nil when it is centred. B313: on either side
---- of the stance bar; the side is the second value.
+--- of the stance bar; the side is the second value. B384: of bar 6 and the
+--- damage meter too.
 function UnitFrames:GetRaidBlockClearLeft(columns)
     if not anchorHolder then return nil end
-    local left, _, side = GetStanceClear(anchorHolder, columns)
+    local left, _, side = GetBlockClear(anchorHolder, columns)
     return left, side
 end
 
 -- The header anchor rule (design.md, decision 7; LB-D2 b). `columns`: how
 -- many columns the block has (the live raid's, or the preview's); nil or
 -- under six for the party and small raids, which keeps the centred rule.
-local function AnchorHeader(header, holder, linked, columns)
-    header:ClearAllPoints()
-    if linked then
-        local clearLeft, clearRight, side = GetStanceClear(holder, columns)
-        if clearLeft then
-            local hl, _, hw = UIRect(holder)
-            local centre = hl + hw / 2
-            local ratio = _G.UIParent:GetEffectiveScale() / header:GetEffectiveScale()
-            if side == "left" then
-                header:SetPoint("BOTTOMLEFT", holder, "BOTTOM", (clearLeft - centre) * ratio, 0)
-            else
-                header:SetPoint("BOTTOMRIGHT", holder, "BOTTOM", (clearRight - centre) * ratio, 0)
-            end
-        else
-            header:SetPoint("BOTTOM", holder, "BOTTOM", 0, 0)
-        end
-    else
-        header:SetPoint("TOPLEFT", holder, "TOPLEFT", 0, 0)
+-- Returns the point, the holder's point and the x offset (y is 0).
+local function GetHeaderPoint(header, holder, linked, columns)
+    if not linked then return "TOPLEFT", "TOPLEFT", 0 end
+    local clearLeft, clearRight, side, centre = GetBlockClear(holder, columns)
+    if not clearLeft then return "BOTTOM", "BOTTOM", 0 end
+    local ratio = _G.UIParent:GetEffectiveScale() / header:GetEffectiveScale()
+    if side == "left" then
+        return "BOTTOMLEFT", "BOTTOM", (clearLeft - centre) * ratio
     end
+    return "BOTTOMRIGHT", "BOTTOM", (clearRight - centre) * ratio
+end
+
+local function AnchorHeader(header, holder, linked, columns)
+    local point, relativePoint, x = GetHeaderPoint(header, holder, linked, columns)
+    header:ClearAllPoints()
+    header:SetPoint(point, holder, relativePoint, x, 0)
 end
 
 -- The live raid's column count: one column per five members.
@@ -745,25 +853,44 @@ end
 --- column count re-anchors nothing.
 --- QueueSecure does not de-duplicate, so one queued decision at a time: a run
 --- of roster events in combat adds one entry, not one per event.
-local sideQueued = false
-local HookStanceBar
-local function UpdateRaidBlockSide()
-    HookStanceBar()
+--- B384: the skip compares the whole point the rule gives (point, offset)
+--- with the header's, so an unchanged step re-anchors nothing either. And
+--- one decision per frame: every trigger only asks for it, and it runs on
+--- the next frame (C_Timer.After 0). One bar ApplyConfig fires SetPoint
+--- (old size), SetSize and Hide, and a mover drag re-points the bar every
+--- frame; they now make one decision a frame, on the final rect. The Edit
+--- Mode triggers need that frame too: the meter is re-anchored by
+--- Blizzard's own handler.
+local sideQueued, sideAsked = false, false
+local HookObstacles
+local function DecideRaidBlockSide()
+    sideAsked = false
+    HookObstacles()
     if not sideQueued then
         sideQueued = true
         QueueSecure(function()
             sideQueued = false
             local header = UnitFrames.raidHeader
             if not (header and anchorHolder) then return end
-            local linked = IsLinked("raid")
-            local clearLeft = linked and GetStanceClear(anchorHolder, GetRaidColumns())
-            local point = header:GetPoint(1)
-            if linked and not clearLeft and point == "BOTTOM" then return end
-            if not linked and point == "TOPLEFT" then return end
-            AnchorHeader(header, anchorHolder, linked, GetRaidColumns())
+            local point, relativePoint, x = GetHeaderPoint(header, anchorHolder,
+                IsLinked("raid"), GetRaidColumns())
+            local p, rel, rp, px, py = header:GetPoint(1)
+            if header:GetNumPoints() == 1 and p == point and rel == anchorHolder
+                    and rp == relativePoint and px and py
+                    and _G.math.abs(px - x) < 0.01 and _G.math.abs(py) < 0.01 then
+                return
+            end
+            header:ClearAllPoints()
+            header:SetPoint(point, anchorHolder, relativePoint, x, 0)
         end)
     end
     UnitFrames:LayoutGroupPreviews()
+end
+
+local function UpdateRaidBlockSide()
+    if sideAsked then return end
+    sideAsked = true
+    _G.C_Timer.After(0, DecideRaidBlockSide)
 end
 
 UnitFrames.UpdateRaidBlockSide = UpdateRaidBlockSide
@@ -777,22 +904,50 @@ UnitFrames.UpdateRaidBlockSide = UpdateRaidBlockSide
 -- buttons out and sizes the bar, so the SetPoint pass reads the old size; the
 -- SetSize pass after it reads the new one (a column's height follows the
 -- form count, as a row's width does).
-local stanceHooked = false
-function HookStanceBar()
-    if stanceHooked then return end
-    local stance = _G.RealUI_AB_Stance
-    if not stance then return end
-    stanceHooked = true
-    stance:HookScript("OnShow", UpdateRaidBlockSide)
-    stance:HookScript("OnHide", UpdateRaidBlockSide)
-    _G.hooksecurefunc(stance, "SetPoint", UpdateRaidBlockSide)
-    _G.hooksecurefunc(stance, "SetSize", UpdateRaidBlockSide)
+-- B384: bar 6 (RealUI_AB_Bar6, also RealUI's own frame) the same way: on or
+-- off, its step past a stance column, a drag, a size or row change all go
+-- through its ApplyConfig (SetPoint, then SetSize, then Show or Hide).
+local hooked = {}
+local function HookObstacle(name)
+    local frame = _G[name]
+    if hooked[name] or not frame then return end
+    hooked[name] = true
+    frame:HookScript("OnShow", UpdateRaidBlockSide)
+    frame:HookScript("OnHide", UpdateRaidBlockSide)
+    _G.hooksecurefunc(frame, "SetPoint", UpdateRaidBlockSide)
+    _G.hooksecurefunc(frame, "SetSize", UpdateRaidBlockSide)
+end
+function HookObstacles()
+    HookObstacle("RealUI_AB_Stance")
+    HookObstacle("RealUI_AB_Bar6")
 end
 
+-- B384: the damage meter is Blizzard's; nothing hooks it. Its spot, size and
+-- Visibility change with an Edit Mode layout (applied, or swapped with the
+-- spec, which re-reads the layouts without that event), with a drag or a
+-- setting in Edit Mode (EditMode.Exit, through Blizzard's EventRegistry,
+-- whose dispatch is a taint barrier, as RealUI_ActionBars' Movers.lua and
+-- RealUI_Auras use it), with its CVar and with the level (availability).
+-- Events a client does not know are skipped (pcall), not an error.
 local sideWatcher = _G.CreateFrame("Frame")
-sideWatcher:RegisterEvent("GROUP_ROSTER_UPDATE")
-sideWatcher:RegisterEvent("UPDATE_SHAPESHIFT_FORMS")
-sideWatcher:SetScript("OnEvent", UpdateRaidBlockSide)
+for _, event in _G.ipairs({
+    "GROUP_ROSTER_UPDATE", "UPDATE_SHAPESHIFT_FORMS", "EDIT_MODE_LAYOUTS_UPDATED",
+    "PLAYER_LEVEL_CHANGED", "CVAR_UPDATE",
+}) do
+    _G.pcall(sideWatcher.RegisterEvent, sideWatcher, event)
+end
+-- The player's own spec only, as Blizzard's Edit Mode listens to it.
+_G.pcall(sideWatcher.RegisterUnitEvent, sideWatcher, "PLAYER_SPECIALIZATION_CHANGED", "player")
+sideWatcher:SetScript("OnEvent", function(_, event, name)
+    if event == "CVAR_UPDATE" and not (_G.type(name) == "string"
+            and name:lower() == DAMAGE_METER_CVAR:lower()) then
+        return
+    end
+    UpdateRaidBlockSide()
+end)
+if _G.EventRegistry and _G.EventRegistry.RegisterCallback then
+    _G.EventRegistry:RegisterCallback("EditMode.Exit", UpdateRaidBlockSide, sideWatcher)
+end
 
 --- Clear the current layout's saved raid and party positions; both anchors go
 --- back to the default of the current choice (Requirement 4.7; the config's
