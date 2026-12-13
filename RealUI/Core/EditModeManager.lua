@@ -1933,3 +1933,278 @@ if C_AddOns.IsAddOnLoaded("Blizzard_PlayerChoice") then
         end
     end)
 end
+
+---------------------------------------------------------------------------
+-- B394: offer to move the damage meter when bar 6 covers it
+---------------------------------------------------------------------------
+--[[ B386 puts Blizzard's damage meter (system 23) beside bar 6 when the
+     layout is built, and nothing moves it after that: Edit Mode owns the
+     frame (an addon SetPoint on it is tainted) and a layout write outside a
+     user action taints every Edit Mode system for the session (the write
+     gate above). So when bar 6 later covers the meter (a stance column
+     steps it right, a drag, bar 6 switched on) RealUI asks, and the move is
+     the player's: Accept writes the meter's anchor, nothing else, into both
+     RealUI layouts and reloads at once (owner 2026-12-13, option (a)).
+
+     The trigger is bar 6 MEETING the meter, not bar 6 moving (design
+     review): Edit Mode layouts are account-wide and the stance column is
+     per class, so a "spot changed" rule would have a druid and a mage
+     re-prompt each other at every login; an overlap rule settles once the
+     meter stands clear of every bar 6 that has asked. It also leaves a
+     meter the player moved away alone, and says nothing while bar 6 is off
+     or hidden (vehicle, pet battle).
+
+     The target: for bar 6 on its automatic spot, the template's own spot
+     (Templates.PlaceDamageMeter, from AB:GetNagaSpot), so the `damageMeter`
+     new-defaults item reads it as applied afterwards. For a dragged bar 6
+     (this reverses the owner's B386 answer, at the owner's B394 choice):
+     13 right of where bar 6 stands, bottom level with it; 13 left of it
+     when the right side runs off the screen; no offer when neither fits.
+     The `damageMeter` item still reads the automatic spot, so after a
+     dragged-bar accept it reads off, and applying it moves the meter back.
+
+     "Not now" (and Escape, which Blizzard's popup passes as a click on
+     Cancel) is remembered for that bar 6 rect, in an account-wide set (as
+     the layouts), so the same overlap does not ask at every login.
+
+     The check runs out of combat, debounced, never while Edit Mode, the
+     install wizard or the new-defaults dialog is open, and only on a RealUI
+     layout (the write would be refused on any other). Signals: bar 6's
+     ApplyConfig (RealUI_ActionBars: a layout pass, a step past a stance
+     column, a drop, on or off), the layouts being applied (login, a spec
+     swap), leaving Edit Mode and leaving combat. ]]
+local SYSTEM_DAMAGE_METER = 23
+local METER_FOLLOW_GAP = 13 -- RealUI_ActionBars' NAGA_GAP
+local DAMAGE_METER_CVAR = "damageMeterEnabled"
+local METER_FOLLOW_POPUP = "REALUI_DAMAGE_METER_FOLLOW"
+
+-- A frame's rect in UIParent units (as Raid.lua's UIRect, B384).
+local function UIRect(frame)
+    if not frame then return nil end
+    local l, b, w, h = frame:GetRect()
+    if l == nil or b == nil or w == nil or h == nil then return nil end
+    if _G.issecretvalue(l) or _G.issecretvalue(b) or _G.issecretvalue(w) or _G.issecretvalue(h) then
+        return nil
+    end
+    local ratio = frame:GetEffectiveScale() / _G.UIParent:GetEffectiveScale()
+    return l * ratio, b * ratio, w * ratio, h * ratio
+end
+
+local function Meets(l1, b1, w1, h1, l2, b2, w2, h2)
+    return l1 < l2 + w2 and l2 < l1 + w1 and b1 < b2 + h2 and b2 < b1 + h1
+end
+
+-- Blizzard's damage meter while it can show (as Raid.lua's MeterObstacle,
+-- B384): enabled, available to this character, its Visibility not Hidden.
+local function FollowMeter()
+    local meter = _G.DamageMeter
+    if not (meter and meter.GetRect) then return nil end
+    if not (_G.C_CVar and _G.C_CVar.GetCVarBool(DAMAGE_METER_CVAR)) then return nil end
+    local visibility = _G.Enum.DamageMeterVisibility
+    if visibility and visibility.Hidden ~= nil and meter.visibility == visibility.Hidden then
+        return nil
+    end
+    local api = _G.C_DamageMeter
+    if api and api.IsDamageMeterAvailable then
+        local ok, available = pcall(api.IsDamageMeterAvailable)
+        if ok and not _G.issecretvalue(available) and not available then return nil end
+    end
+    return meter
+end
+
+-- Bar 6 while it is on and shown, and whether it is on its automatic spot.
+local function FollowNaga()
+    local AceAddon = _G.LibStub and _G.LibStub("AceAddon-3.0", true)
+    local AB = AceAddon and AceAddon:GetAddon("RealUIActionBars", true)
+    if not (AB and AB:IsEnabled() and AB.dbActionBars) then return nil end
+    local bars = AB.dbActionBars.profile.actionbars
+    local naga = bars and bars[6]
+    local frame = _G.RealUI_AB_Bar6
+    if not (naga and naga.enabled and frame and frame:IsShown()) then return nil end
+    return frame, naga.position and naga.position.auto == true
+end
+
+local function IsDialogOpen()
+    if RealUI.IsInstallWizardActive and RealUI:IsInstallWizardActive() then return true end
+    local newDefaults = _G.RealUINewDefaultsFrame
+    if newDefaults and newDefaults:IsShown() then return true end
+    local editMode = _G.EditModeManagerFrame
+    if editMode and editMode.IsEditModeActive and editMode:IsEditModeActive() then return true end
+    return _G.StaticPopup_Visible and _G.StaticPopup_Visible(METER_FOLLOW_POPUP) and true or false
+end
+
+-- Where the meter goes: x, y of its BOTTOMLEFT against UIParent's BOTTOM.
+local function FollowTarget(data, activeIndex, nagaFrame, automatic, mw, mh)
+    if automatic then
+        local role
+        local activeName = data.layouts[activeIndex].layoutName
+        for r, name in pairs(LAYOUT_NAMES) do
+            if name == activeName then role = r end
+        end
+        local built = role and EditModeManager:BuildLayout(role, TemplatePresetId())
+        local entry = built and EditModeManager:FindSystemInfo(built, SYSTEM_DAMAGE_METER, nil)
+        local a = entry and entry.anchorInfo
+        if not (a and a.point == "BOTTOMLEFT" and a.relativePoint == "BOTTOM") then return nil end
+        return a.offsetX, a.offsetY
+    end
+    local l, b, w = UIRect(nagaFrame)
+    if not l then return nil end
+    local half = _G.UIParent:GetWidth() / 2
+    local left = l - half
+    local x = left + w + METER_FOLLOW_GAP
+    if x + mw > half then
+        x = left - METER_FOLLOW_GAP - mw
+        if x < -half then return nil end
+    end
+    if b < 0 or b + mh > _G.UIParent:GetHeight() then return nil end
+    return x, b
+end
+
+--- Writes the damage meter's anchor (BOTTOMLEFT against UIParent's BOTTOM
+--- at x, y) into both RealUI layouts, its settings untouched. Callers open
+--- the write scope (BeginUserWrite) and reload after; nothing in combat.
+--- @return boolean  true if written and saved
+function EditModeManager:SetDamageMeterAnchor(x, y)
+    if InCombatLockdown() then return false end
+    local ok, data = pcall(C_EditMode.GetLayouts)
+    if not ok or not data then
+        debug("SetDamageMeterAnchor: C_EditMode.GetLayouts() failed:", data)
+        return false
+    end
+    local targetType = self:GetCurrentLayoutType()
+    local changed = false
+    for _, layoutName in pairs(LAYOUT_NAMES) do
+        local index = FindLayoutIndex(data, layoutName, targetType)
+        local sysInfo = index and self:FindSystemInfo(data.layouts[index], SYSTEM_DAMAGE_METER, nil)
+        if sysInfo and sysInfo.anchorInfo then
+            local a = sysInfo.anchorInfo
+            a.point, a.relativeTo, a.relativePoint = "BOTTOMLEFT", "UIParent", "BOTTOM"
+            a.offsetX, a.offsetY = x, y
+            sysInfo.isInDefaultPosition = false
+            changed = true
+        end
+    end
+    if not changed then
+        debug("SetDamageMeterAnchor: no RealUI layout has a damage meter entry")
+        return false
+    end
+    if not SaveLayouts(data, "SetDamageMeterAnchor") then return false end
+    debug("SetDamageMeterAnchor: wrote", x, y)
+    return true
+end
+
+local meterCheckQueued, meterCheckAfterCombat = false, false
+
+--- B394: the check itself. Reads only; the write is the popup's Accept.
+function EditModeManager:CheckDamageMeterFollow()
+    if not (RealUI.db and RealUI.db.global) then return end
+    if InCombatLockdown() then
+        meterCheckAfterCombat = true
+        return
+    end
+    if IsDialogOpen() or not RealUIActionBarsActive() then return end
+    local meter = FollowMeter()
+    local nagaFrame, automatic = FollowNaga()
+    if not (meter and nagaFrame) then return end
+    local nl, nb, nw, nh = UIRect(nagaFrame)
+    local ml, mb, mw, mh = UIRect(meter)
+    if not (nl and ml and Meets(nl, nb, nw, nh, ml, mb, mw, mh)) then return end
+
+    local ok, data = pcall(C_EditMode.GetLayouts)
+    if not ok or not data then return end
+    local activeIndex = self:GetActiveRealUILayoutIndex(data)
+    if not activeIndex then return end
+    -- The active layout's saved meter entry: without one the write fails, so
+    -- no offer (review).
+    local saved = self:FindSystemInfo(data.layouts[activeIndex], SYSTEM_DAMAGE_METER, nil)
+    local sa = saved and saved.anchorInfo
+    if not sa then return end
+
+    local x, y = FollowTarget(data, activeIndex, nagaFrame, automatic, mw, mh)
+    if not x then return end
+    -- Already saved there (a check before Edit Mode placed the meter at
+    -- login, or an anchor that did not take): no offer, no reload loop.
+    if sa.point == "BOTTOMLEFT" and sa.relativePoint == "BOTTOM"
+            and type(sa.offsetX) == "number" and type(sa.offsetY) == "number"
+            and _G.math.abs(sa.offsetX - x) < 0.5 and _G.math.abs(sa.offsetY - y) < 0.5 then
+        return
+    end
+    -- The target must clear bar 6 itself, and be somewhere new.
+    local half = _G.UIParent:GetWidth() / 2
+    if Meets(nl, nb, nw, nh, half + x, y, mw, mh) then return end
+    if _G.math.abs(ml - (half + x)) < 0.5 and _G.math.abs(mb - y) < 0.5 then return end
+
+    local key = ("%d:%d:%d:%d"):format(_G.floor(nl + 0.5), _G.floor(nb + 0.5), _G.floor(nw + 0.5), _G.floor(nh + 0.5))
+    local db = RealUI.db.global
+    local declined = db.editmode and db.editmode.meterFollowDeclined
+    if type(declined) == "table" and declined[key] then return end
+
+    debug("CheckDamageMeterFollow: bar 6 covers the damage meter; offering", x, y)
+    _G.StaticPopup_Show(METER_FOLLOW_POPUP, nil, nil, { x = x, y = y, key = key })
+end
+
+--- B394: queue the check (debounced; RealUI_ActionBars calls this from bar
+--- 6's ApplyConfig).
+function EditModeManager:QueueDamageMeterCheck()
+    if meterCheckQueued then return end
+    meterCheckQueued = true
+    C_Timer.After(1, function()
+        meterCheckQueued = false
+        EditModeManager:CheckDamageMeterFollow()
+    end)
+end
+
+_G.StaticPopupDialogs[METER_FOLLOW_POPUP] = {
+    text = "Bar 6 covers Blizzard's damage meter. Move the damage meter next to bar 6? The UI reloads to apply it, and the meter keeps its size and style.",
+    button1 = "Move and reload",
+    button2 = "Not now",
+    OnAccept = function(_, spot)
+        if not spot then return end
+        if InCombatLockdown() then
+            RealUI:Print("The damage meter can't be moved in combat; RealUI asks again after combat.")
+            meterCheckAfterCombat = true
+            return
+        end
+        EditModeManager:BeginUserWrite()
+        local ok, wrote = pcall(EditModeManager.SetDamageMeterAnchor, EditModeManager, spot.x, spot.y)
+        EditModeManager:EndUserWrite()
+        if ok and wrote then
+            _G.ReloadUI()
+        else
+            RealUI:Print("The damage meter's position could not be written.")
+        end
+    end,
+    OnCancel = function(_, spot, reason)
+        if not (spot and reason == "clicked") then return end
+        local db = RealUI.db and RealUI.db.global
+        if not db then return end
+        -- A set, one key per bar 6 rect: characters with different bar 6
+        -- spots (a stance column or not) each keep their own answer.
+        db.editmode = db.editmode or {}
+        if type(db.editmode.meterFollowDeclined) ~= "table" then
+            db.editmode.meterFollowDeclined = {}
+        end
+        db.editmode.meterFollowDeclined[spot.key] = true
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+}
+
+do
+    local watcher = CreateFrame("Frame")
+    watcher:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
+    watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watcher:SetScript("OnEvent", function(_, event)
+        if event == "PLAYER_REGEN_ENABLED" then
+            if not meterCheckAfterCombat then return end
+            meterCheckAfterCombat = false
+        end
+        EditModeManager:QueueDamageMeterCheck()
+    end)
+    if _G.EventRegistry and _G.EventRegistry.RegisterCallback then
+        _G.EventRegistry:RegisterCallback("EditMode.Exit", function()
+            EditModeManager:QueueDamageMeterCheck()
+        end, watcher)
+    end
+end
