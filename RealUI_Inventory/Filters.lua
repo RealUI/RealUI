@@ -148,6 +148,9 @@ do
         end
 
         local oldIndex = Inventory.db.global.filters[self.tag]
+        -- B392: the filter already there is this one (Enter on an unchanged
+        -- position box); swapping with itself recursed until the stack ran out.
+        if newIndex == oldIndex then return end
         local filter = Inventory:GetFilterAtIndex(newIndex)
         Inventory.db.global.filters[self.tag] = newIndex
         if filter then
