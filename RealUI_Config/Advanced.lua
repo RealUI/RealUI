@@ -1109,6 +1109,20 @@ do -- Inventory
         Inventory.db.global[info[#info]] = value
         Inventory:Update()
     end
+    -- B393: the item ID and plain name from an item link (a shift-clicked
+    -- item in the new filter box), or nil for any other text. The name is
+    -- the link's bracket text without colour codes or a quality icon.
+    local function ParseItemLink(value)
+        local itemID = tonumber(value:match("item:(%d+)"))
+        if not itemID then return end
+        local name = value:match("%[(.-)%]") or ""
+        name = name:gsub("|A.-|a", ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+        name = _G.strtrim(name)
+        if name == "" then
+            name = _G.C_Item.GetItemNameByID(itemID) or ("item " .. itemID)
+        end
+        return itemID, name
+    end
 
     local function AddFilter(filter)
         debug("AddFilter", filter.tag)
@@ -1266,12 +1280,22 @@ do -- Inventory
                     -- label; ignore it, as the position box ignores non-numbers.
                     value = _G.strtrim(value or "")
                     if value == "" then return end
+                    -- B393 (owner 2026-12-13): an item link makes a filter
+                    -- for that item, named after it, with the item assigned.
+                    local itemID, itemName = ParseItemLink(value)
+                    if itemID then value = itemName end
                     local tag = value:lower()
                     AddFilter(Inventory:CreateCustomFilter(tag, value, true))
+                    if itemID then
+                        Inventory.db.global.assignedFilters[itemID] = tag
+                        Inventory:Update()
+                    end
                 end,
                 validate = function(_, value)
                     value = _G.strtrim(value or "")
                     if value == "" then return true end -- set ignores it
+                    local itemID, itemName = ParseItemLink(value)
+                    if itemID then value = itemName end
                     local tag = value:lower()
                     for i, filter in Inventory:IndexedFilters() do
                         if filter.tag == tag or filter.name == value then
