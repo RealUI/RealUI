@@ -144,7 +144,7 @@ UnitFrames.player = {
         --[[ PvP Timer ]]--
         local pvp = dialog.PvPIndicator
         pvp.text = pvp:CreateFontString(nil, "OVERLAY")
-        pvp.text:SetPoint("BOTTOMLEFT", dialog.Health, "TOPLEFT", 15, 2)
+        -- Anchored after the name below (B380 follow-up).
         pvp.text:SetFontObject("SystemFont_Shadow_Med1_Outline")
         pvp.text:SetJustifyH("LEFT")
         pvp.text.frequentUpdates = 1
@@ -153,15 +153,16 @@ UnitFrames.player = {
         --[[ Name ]]--
         -- B380: level and name over the health bar, in the target frame's
         -- font and name tag (Target.lua). The level is plain (white): a
-        -- difficulty colour on your own level says nothing. The right edge is
-        -- fixed 90 left of the bar's end, clear of the health text there
-        -- ("100% - 12.3M" is about 75 wide in this font), and the name grows
-        -- left towards the PvP timer at the bar's left end. Not anchored to
-        -- the health text: its width changes with every health update.
+        -- difficulty colour on your own level says nothing. Placed as the
+        -- target's mirror (owner 2026-12-13, 4.3.3 checks): at the bar's
+        -- outer (left) end, 12 in, growing towards the health text at the
+        -- inner end. The PvP timer, which had that spot, follows the name.
         dialog.Name = dialog.overlay:CreateFontString(nil, "OVERLAY")
-        dialog.Name:SetPoint("BOTTOMRIGHT", dialog.Health, "TOPRIGHT", -90, 2)
+        dialog.Name:SetPoint("BOTTOMLEFT", dialog.Health, "TOPLEFT", 12, 2)
         dialog.Name:SetFontObject("SystemFont_Shadow_Med1_Outline")
+        dialog.Name:SetJustifyH("LEFT")
         dialog:Tag(dialog.Name, "[level] [realui:name]")
+        pvp.text:SetPoint("BOTTOMLEFT", dialog.Name, "BOTTOMRIGHT", 6, 0)
 
         --[[ Raid Group ]]--
         -- B380: the raid group ("G6", Tags.lua) under the health bar's outer
