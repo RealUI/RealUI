@@ -1124,16 +1124,26 @@ do -- Inventory
             get = function() return tostring(filter:GetIndex() or "") end,
             -- B363: a whole position from 1 to the filter count. A dropped
             -- item puts its link here, which saved nil as the position.
+            -- B381: text that is not a number (a shift-clicked or dropped
+            -- item link, an empty box) passes and set ignores it; the panel
+            -- redraw after set puts the saved position back. Only a real
+            -- number out of range gets the message.
             validate = function(_, value)
                 local index = tonumber(value)
-                if not index or index ~= _G.floor(index)
+                if not index then
+                    return true
+                end
+                if index ~= _G.floor(index)
                 or index < 1 or index > Inventory:GetNumFilters() then
                     return L.Inventory_BadPosition:format(Inventory:GetNumFilters())
                 end
                 return true
             end,
             set = function(_, value)
-                filter:SetIndex(tonumber(value))
+                local index = tonumber(value)
+                if index then
+                    filter:SetIndex(index)
+                end
             end,
             order = function()
                 return (filter:GetIndex() or 0) * 10
