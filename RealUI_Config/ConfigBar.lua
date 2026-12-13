@@ -826,6 +826,7 @@ do -- UnitFrames
                         get = function() return UnitFrames.db.profile.overlay.classColorNames end,
                         set = function(info, value)
                             UnitFrames.db.profile.overlay.classColorNames = value
+                            UnitFrames:RefreshNameTags()
                         end,
                         order = 15,
                     },
