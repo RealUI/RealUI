@@ -861,6 +861,55 @@ local items = {
             EMM:EndUserWrite()
         end,
     },
+    {
+        -- B386: the template's damage meter spot (Templates.PlaceDamageMeter)
+        -- reaches existing layouts only through this item. No round: offered
+        -- by `/realui newdefaults` only (autoOffer = false), on retail and on
+        -- WoW Forever (owner 2026-12-13). The spot is worked out from bar 6
+        -- when the template is built, so turning bar 6 on later makes the
+        -- item read off again, and applying it again moves the meter beside
+        -- bar 6. It writes the entry's settings too (ResetSystemsToTemplate),
+        -- so the meter's size and style go back to the template's; the text
+        -- says so.
+        id = "damageMeter",
+        label = "Damage meter beside bar 6",
+        desc = "RealUI's Edit Mode layouts put Blizzard's damage meter at the bottom right, over the column the objective tracker grows into. It moves next to bar 6 at the bottom: just right of bar 6 when bar 6 is on, in bar 6's place when it is off. With RealUI's action bars turned off it goes just right of Blizzard's main action bar instead (on WoW Forever it keeps its spot then). This replaces your own position, size and style of the damage meter on both RealUI layouts; your other Edit Mode positions are kept. If you turn bar 6 on later, apply this again.",
+        changed = "4.3.3",
+        scope = "account",
+        editModeItem = true,
+        autoOffer = false,
+        -- EditMode applies the saved layout at login (see the chat item).
+        needsReload = true,
+        available = function()
+            local EMM, Templates = RealUI.EditModeManager, RealUI.EditModeTemplates
+            if not (EMM and EMM.IsSystemAtTemplate and EMM.ResetSystemToTemplate
+                    and Templates and Templates.SYSTEM_DAMAGE_METER) then
+                return false
+            end
+            -- ResetSystemsToTemplate writes nothing in combat.
+            if _G.InCombatLockdown() then
+                return false, "not in combat"
+            end
+            return true
+        end,
+        isApplied = function()
+            -- nil when the active Edit Mode layout is not RealUI's.
+            return RealUI.EditModeManager:IsSystemAtTemplate(RealUI.EditModeTemplates.SYSTEM_DAMAGE_METER)
+        end,
+        apply = function()
+            -- As `editModeLayouts`: nothing written (combat, no RealUI layout,
+            -- a refused or failed save) is an error, so the dialog prints
+            -- "could not apply" and does not count the item.
+            local EMM = RealUI.EditModeManager
+            EMM:BeginUserWrite()
+            local ok, wrote = _G.pcall(EMM.ResetSystemToTemplate, EMM, RealUI.EditModeTemplates.SYSTEM_DAMAGE_METER)
+            EMM:EndUserWrite()
+            if not ok then _G.error(wrote, 0) end
+            if not wrote then
+                _G.error("damageMeter: the Edit Mode layouts were not written", 0)
+            end
+        end,
+    },
 }
 
 -- The 4.3.0 round (spec layout-blueprint, X5 and X9; requirement 10.5). The
