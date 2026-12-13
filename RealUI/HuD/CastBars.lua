@@ -394,6 +394,42 @@ local function PostCastGlobal(self, unit, spellID, cooldownInfo, duration)
     -- The numbers we need are in `cooldownInfo`, which is a plain table.
     local state = self._ruiState
     if state.casting or state.channeling then return end
+
+    -- B382: oUF's CastGlobal (castbar.lua:528-581) re-shows the bar but never
+    -- touches .Icon or .Text, so an instant's GCD bar kept the last hardcast's
+    -- icon and its "Success" text. The GCD bar stands for the spell that
+    -- started the GCD: fill both from `spellID`, but only on a new GCD
+    -- (CastGlobal runs on every player SUCCEEDED while a GCD is up, off-GCD
+    -- spells and procs included). Done before the early returns below, since
+    -- oUF shows the bar after this callback either way.
+    local gcdStart = cooldownInfo and cooldownInfo.startTime
+    if _G.issecretvalue(gcdStart) then gcdStart = nil end
+    if not gcdStart or gcdStart ~= state.gcdStart then
+        state.gcdStart = gcdStart
+
+        -- A hardcast's success/fail hold is still running when the next GCD
+        -- starts: stop it as PostCastStart does, or OnUpdate keeps serving
+        -- the hold before the GCD fill and EndFlash hides the bar at 1s.
+        if self.flashAnim:IsPlaying() then
+            self.flashAnim:Stop()
+        end
+        state.holdTime = nil
+
+        -- spellID can be secret (SecretWhenUnitSpellCastRestricted); the
+        -- C_Spell getters take secrets and SetTexture/SetText accept them,
+        -- so a secret result is passed through without a test.
+        if _G.issecretvalue(spellID) or spellID then
+            local texture = _G.C_Spell.GetSpellTexture(spellID)
+            if _G.issecretvalue(texture) or texture then
+                self.Icon:SetTexture(texture)
+            end
+            local name = _G.C_Spell.GetSpellName(spellID)
+            if _G.issecretvalue(name) or name then
+                self.Text:SetText(name)
+            end
+        end
+    end
+
     if not cooldownInfo then return end
 
     local gcdDuration = cooldownInfo.duration
