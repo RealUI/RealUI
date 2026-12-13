@@ -258,6 +258,10 @@ local function BuildOptions()
                             quest    = { type = "toggle", name = "Quest objective", order = 1 },
                             raidIcon = { type = "toggle", name = "Raid target icon", order = 2 },
                             rare     = { type = "toggle", name = "Rare/elite", order = 3 },
+                            stealthDetection = {
+                                type = "toggle", name = "Stealth detection", order = 4,
+                                desc = "An eye after the name of a unit that sees through stealth (guards with Heightened stealth detection). Most mobs detect stealth by level and show no eye.",
+                            },
                         },
                     },
                     colors = {

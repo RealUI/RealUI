@@ -78,6 +78,7 @@ private.defaults = {
             },
             markers = {
                 quest = true, raidIcon = true, rare = true,
+                stealthDetection = true, -- B383: the eye on units with a Vigilant aura
             },
         },
         friendly = {

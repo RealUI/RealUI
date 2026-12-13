@@ -2,9 +2,17 @@ local _, private = ...
 local NP = private.NP
 local Safe = private.Safe
 
---[[ Quest objective, raid target icon, rare/elite marker. Quest detection scans
-     C_TooltipInfo unit data (no direct unit-quest API); fully guarded and throttled
-     to the slow tick. ]]--
+--[[ Quest objective, raid target icon, rare/elite marker, stealth detection.
+     Quest detection scans C_TooltipInfo unit data (no direct unit-quest API);
+     fully guarded and throttled to the slow tick. ]]--
+
+--[[ B383: an eye behind the name of a unit that sees through stealth. Mobs
+     detect stealth by level with no aura, so only the units that carry a
+     "Vigilant" aura ("Heightened stealth detection.") get the eye: the guards.
+     1326064 is the one the Forever guards carry (read in game 2026-12-13, not
+     secret per C_Secrets.ShouldSpellAuraBeSecret); 225489 and 214793 are the
+     older "Vigilant" spells (Wowhead), not yet read on a retail guard. ]]--
+local VIGILANT_SPELLS = { 1326064, 225489, 214793 }
 
 local Markers = {}
 
@@ -31,7 +39,15 @@ function Markers.Create(plate)
     end
     quest:Hide()
 
-    plate.Markers = { raidIcon = raidIcon, rare = rare, quest = quest, questDirty = false }
+    local vigilant = plate:CreateTexture(nil, "OVERLAY")
+    vigilant:SetSize(14, 14)
+    vigilant:SetPoint("LEFT", plate, "RIGHT", 2, 8)
+    if not private.Try(vigilant.SetAtlas, vigilant, "socialqueuing-icon-eye", false) then
+        private.Try(vigilant.SetAtlas, vigilant, "groupfinder-eye-single", false)
+    end
+    vigilant:Hide()
+
+    plate.Markers = { raidIcon = raidIcon, rare = rare, quest = quest, vigilant = vigilant, questDirty = false }
 end
 
 --[[ B244: the rare and quest icons sit right in front of the name text.
@@ -42,7 +58,8 @@ end
      When the drawn width is readable, the icons move in to the text's edge;
      when it is secret they stay at the box edge, as before. The quest icon
      takes the rare icon's place when that is hidden. Re-run whenever the name
-     text or the rare icon changes (Texts.lua calls it after setting the name). ]]--
+     text or the rare icon changes (Texts.lua calls it after setting the name).
+     B383: the stealth detection eye sits at the other end of the name. ]]--
 function private.AnchorNameMarkers(plate)
     local markers, texts = plate.Markers, plate.Texts
     if not (markers and texts) then return end
@@ -63,6 +80,8 @@ function private.AnchorNameMarkers(plate)
 
     markers.rare:ClearAllPoints()
     markers.rare:SetPoint("RIGHT", name, "LEFT", inset - 2, 0)
+    markers.vigilant:ClearAllPoints()
+    markers.vigilant:SetPoint("LEFT", name, "RIGHT", 2 - inset, 0)
     markers.quest:ClearAllPoints()
     if rareShown then
         markers.quest:SetPoint("RIGHT", markers.rare, "LEFT", -2, 0)
@@ -134,6 +153,27 @@ local function UpdateQuest(plate)
     markers.quest:SetShown(isQuestUnit or false)
 end
 
+-- B383: the eye shows while the unit carries a Vigilant aura. A read the game
+-- will not answer (an error, or a secret result) leaves the eye as it was.
+local function UpdateVigilant(plate)
+    local markers = plate.Markers
+    if plate.design ~= "enemy" or not NP.db.profile.enemy.markers.stealthDetection then
+        markers.vigilant:Hide()
+        return
+    end
+    local GetUnitAuraBySpellID = _G.C_UnitAuras and _G.C_UnitAuras.GetUnitAuraBySpellID
+    if not GetUnitAuraBySpellID then return end
+    for i = 1, #VIGILANT_SPELLS do
+        local ok, aura = _G.pcall(GetUnitAuraBySpellID, plate.unit, VIGILANT_SPELLS[i])
+        if not ok or (aura ~= nil and not private.Accessible(aura)) then return end
+        if aura then
+            markers.vigilant:Show()
+            return
+        end
+    end
+    markers.vigilant:Hide()
+end
+
 function Markers.Attach(plate, unit)
     -- B32: the rare/elite and quest icons sit in front of the name, clear of
     -- the castbar icon below the plate's top-left. B244: the anchoring is
@@ -141,6 +181,7 @@ function Markers.Attach(plate, unit)
     UpdateRaidIcon(plate)
     UpdateRare(plate)
     UpdateQuest(plate)
+    UpdateVigilant(plate)
     private.AnchorNameMarkers(plate)
 end
 
@@ -148,6 +189,11 @@ function Markers.Detach(plate)
     plate.Markers.raidIcon:Hide()
     plate.Markers.rare:Hide()
     plate.Markers.quest:Hide()
+    plate.Markers.vigilant:Hide()
+end
+
+function Markers.OnUnitAura(plate)
+    UpdateVigilant(plate)
 end
 
 function Markers.OnRaidTargetUpdate(plate)
@@ -169,3 +215,4 @@ function Markers.OnEnable()
 end
 
 private.AddElement("Markers", Markers)
+private.RegisterUnitEvent("UNIT_AURA", "OnUnitAura")
