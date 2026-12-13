@@ -11,7 +11,14 @@ local round = RealUI.Round
 
 local CombatFader = RealUI:GetModule("CombatFader")
 local FramePoint = RealUI:GetModule("FramePoint")
-local uiWidth, uiHeight = RealUI.GetInterfaceSize()
+-- The position sliders' ranges (HuD and bar Vertical, Anchor Width, boss
+-- Horizontal and Vertical) are fractions of the screen in UIParent units:
+-- the stored offsets are SetPoint offsets on UIParent children
+-- (Positioners.lua). The physical pixel size (`RealUI.GetInterfaceSize`)
+-- is twice that under HiDPI, and at 4K the sliders ran far past the screen
+-- (B297). Read once, when the config first loads; a scale change takes a
+-- reload, as before.
+local uiWidth, uiHeight = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
 
 local ValidateOffset = private.ValidateOffset
 local CloseHuDWindow = private.CloseHuDWindow

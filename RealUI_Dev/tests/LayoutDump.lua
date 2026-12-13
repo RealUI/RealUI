@@ -1402,12 +1402,8 @@ function ns.commands:layoutcycle()
     positions[layout] = positions[layout] or {}
     local HP = RealUI.HuDPositioning
     local marker = HP and HP.BAR_Y_MARKER or "barGapDefault"
-    local uiHeight = _G.UIParent:GetHeight()
-    if RealUI.GetInterfaceSize then
-        local _, height = RealUI.GetInterfaceSize()
-        uiHeight = height or uiHeight
-    end
-    local slider = _G.math.floor(uiHeight * 0.3 + 0.5) -- the sliders' range (ConfigBar.lua)
+    -- The sliders' range (ConfigBar.lua), in UIParent units since B297.
+    local slider = _G.math.floor(_G.UIParent:GetHeight() * 0.3 + 0.5)
 
     -- Review finding 4: every table the steps write is captured now, and the
     -- put-back writes into these, whatever profile is current by then.
