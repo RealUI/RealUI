@@ -96,6 +96,19 @@ function ClassResource:SwitchDHSpec(specIndex)
     end
 end
 
+--[[ B387: the points turn white at max (pointDB.whiteatmax, on by default).
+     Only the fills are painted: at max every point is full, so the bg
+     under a fill does not show, and the bg colours stay as they are. The
+     class colour comes back when the count drops below max. `skip` is a
+     point another rule colours (the charged combo point keeps its blue). ]]
+local function PaintFills(element, skip, r, g, b)
+    for i = 1, #element do
+        if i ~= skip then
+            element[i]:SetStatusBarColor(r, g, b)
+        end
+    end
+end
+
 local function PositionRune(rune, index)
     ClassResource:debug("PositionRune", rune, index)
     local size = pointDB.size
@@ -201,6 +214,11 @@ function ClassResource:CreateClassPower(unitFrame, unit)
     -- (matching its previous single-index visual capability).
     function ClassPower.PostUpdate(element, curPoints, maxPoints, hasCurChanged, hasMaxChanged, powerType, ...)
         if not curPoints or not powerType then return end
+        -- B387: everything below compares and adds the counts. They are not
+        -- secret today (oUF's own Update already compares and adds them
+        -- before this runs); should a power type turn secret, stop here
+        -- instead of erroring.
+        if _G.issecretvalue(curPoints) or _G.issecretvalue(maxPoints) then return end
         local chargedIndex = ...
         self:debug("ClassPower:PostUpdate", curPoints, maxPoints, hasCurChanged, hasMaxChanged, powerType, chargedIndex)
 
@@ -221,6 +239,17 @@ function ClassResource:CreateClassPower(unitFrame, unit)
             element[lastChargedIndex]:SetStatusBarColor(r, g, b)
         end
         lastChargedIndex = chargedIndex
+
+        -- B387: white at max. Destruction shards count only at the whole
+        -- max (4.7 of 5 is not max).
+        local atMax = pointDB.whiteatmax and maxPoints and maxPoints > 0
+            and curPoints >= maxPoints
+        if atMax then
+            PaintFills(element, hasChargedPoint and chargedIndex, 1, 1, 1)
+        elseif element.ruiAtMax and r then
+            PaintFills(element, chargedIndex, r, g, b)
+        end
+        element.ruiAtMax = atMax
 
         for i = 1, maxPoints or 0 do
             local icon = element[i]
@@ -262,6 +291,19 @@ function ClassResource:CreateClassPower(unitFrame, unit)
         end
     end
 
+    -- B387: oUF's colour pass (spec change, SPELLS_CHANGED, ForceUpdate)
+    -- paints every point in the class colour without a PostUpdate, so the
+    -- white goes back on here while the points are at max.
+    function ClassPower.PostUpdateColor(element)
+        if element.ruiAtMax then
+            PaintFills(element, lastChargedIndex, 1, 1, 1)
+            -- At max every charged point is held: its blue, as PostUpdate draws it.
+            if lastChargedIndex and element[lastChargedIndex] then
+                element[lastChargedIndex]:SetStatusBarColor(0.25, 0.75, 1)
+            end
+        end
+    end
+
     unitFrame.ClassPower = ClassPower
     return ClassPower
 end
@@ -298,6 +340,7 @@ function ClassResource:CreateRunes(unitFrame, unit)
 
     function Runes.PostUpdate(element, runemap)
         local rune, runeReady, _
+        local allReady = true
         for index, runeID in next, runemap do
             rune = element[index]
             _, _, runeReady = _G.GetRuneCooldown(runeID)
@@ -305,7 +348,29 @@ function ClassResource:CreateRunes(unitFrame, unit)
                 rune.tex:SetAlpha(1)
             else
                 rune.tex:SetAlpha(0.5)
+                allReady = false
             end
+        end
+
+        -- B387: white when all six runes are ready (GetRuneCooldown is
+        -- never secret), the spec colour again once one is spent.
+        allReady = allReady and pointDB.whiteatmax and true or false
+        if allReady then
+            PaintFills(element, nil, 1, 1, 1)
+        elseif element.ruiAtMax and element.ruiColor then
+            PaintFills(element, nil, element.ruiColor:GetRGB())
+        end
+        element.ruiAtMax = allReady
+    end
+
+    -- B387: oUF's colour pass runs after PostUpdate on ForceUpdate and on a
+    -- spec change; keep its colour for the way back and the white on top.
+    function Runes.PostUpdateColor(element, color)
+        if color and color.GetRGB then
+            element.ruiColor = color
+        end
+        if element.ruiAtMax then
+            PaintFills(element, nil, 1, 1, 1)
         end
     end
 
@@ -429,6 +494,61 @@ local function ForeverMaelstromBarColor(element, r, g, b)
     for i = 1, #bars do bars[i]:SetStatusBarColor(r, g, b) end
 end
 
+--[[ B387: white at max on Forever. In combat the count is secret, so
+     RealUI cannot see 5 of 5 and PostUpdate's white never runs (it gets 0
+     while the container draws). The white is drawn by the engine too: a
+     second container holds five more slots on the same buff, one over each
+     point, each with a white application bar spanning 4 to 5 applications.
+     At 4 stacks the bar is shown but empty, at 5 it is full, below 4 the
+     engine hides it. A second container, not five more slots in the first:
+     it sits above the coloured bars by frame level, and a refusal here
+     (ruiMaelstromMaxError) leaves B378's bars as they are. Built in the same
+     out-of-combat pass, after the coloured bars; shown per
+     pointDB.whiteatmax in ForeverMaelstromUpdate. ]]
+local function BuildForeverMaelstromMax(element, texture)
+    local built = 0
+    local ok, err = _G.pcall(function()
+        local layer = _G.CreateFrame("AuraContainer", nil, element.frame, "CustomAuraContainerTemplate")
+        element.ruiMaelstromMax = layer
+        layer:SetAllPoints(element.frame)
+        layer:SetFrameLevel(element[1]:GetFrameLevel() + 6)
+        layer:SetUnit("player")
+        for i = 1, FOREVER_MAELSTROM_MAX do
+            local icon = element[i]
+            layer:AddAuraSlot("maelstromMax" .. i, "HELPFUL|PLAYER", {
+                candidateFilters = { includeSpellIDs = { [FOREVER_MAELSTROM_WEAPON] = true } },
+                initializeFrame = function(slot)
+                    slot:EnableMouse(false)
+                    slot:ClearAllPoints()
+                    slot:SetAllPoints(icon)
+                    local bar = _G.CreateFrame("StatusBar", nil, slot)
+                    bar:SetAllPoints()
+                    bar:SetStatusBarTexture(texture)
+                    bar:SetStatusBarColor(1, 1, 1)
+                    slot:SetApplicationBar(bar, {
+                        minApplications = FOREVER_MAELSTROM_MAX - 1,
+                        maxApplications = FOREVER_MAELSTROM_MAX,
+                    })
+                    built = built + 1
+                end,
+            })
+        end
+        if built ~= FOREVER_MAELSTROM_MAX then
+            _G.error("max slot setup ran for " .. built .. " of " .. FOREVER_MAELSTROM_MAX)
+        end
+    end)
+    if not ok then
+        element.ruiMaelstromMaxError = _G.tostring(err)
+        ClassResource:debug("Maelstrom max", element.ruiMaelstromMaxError)
+        if element.ruiMaelstromMax then element.ruiMaelstromMax:Hide() end
+        element.ruiMaelstromMax = nil
+        return
+    end
+    local layer = element.ruiMaelstromMax
+    _G.pcall(layer.SetEditModePreviewEnabled, layer, false)
+    layer:SetShown(pointDB.whiteatmax and true or false)
+end
+
 -- Built once, out of combat. If the engine is missing or refuses,
 -- ruiMaelstromBars stays false, the error is kept in ruiMaelstromError,
 -- and the direct read in ForeverMaelstromUpdate goes on drawing.
@@ -442,6 +562,11 @@ local function BuildForeverMaelstromBars(element)
 
     local bars, built = {}, 0
     local texture = powerTextures[power.token] or powerTextures.circle
+    -- B387: the colour from the colour table, not from the icons: B387's
+    -- direct-read fallback may have painted them white at 5 stacks.
+    local owner = element.__owner
+    local colors = owner and owner.colors and owner.colors.power
+    local color = colors and (colors.MAELSTROM or colors[_G.Enum.PowerType.Maelstrom])
     local ok, err = _G.pcall(function()
         local container = _G.CreateFrame("AuraContainer", nil, element.frame, "CustomAuraContainerTemplate")
         element.ruiMaelstromContainer = container
@@ -460,7 +585,11 @@ local function BuildForeverMaelstromBars(element)
                     local bar = _G.CreateFrame("StatusBar", nil, slot)
                     bar:SetAllPoints()
                     bar:SetStatusBarTexture(texture)
-                    bar:SetStatusBarColor(icon:GetStatusBarColor())
+                    if color and color.GetRGB then
+                        bar:SetStatusBarColor(color:GetRGB())
+                    else
+                        bar:SetStatusBarColor(icon:GetStatusBarColor())
+                    end
                     slot:SetApplicationBar(bar, { minApplications = i - 1, maxApplications = i })
                     bars[i] = bar
                     built = built + 1
@@ -483,6 +612,7 @@ local function BuildForeverMaelstromBars(element)
     local container = element.ruiMaelstromContainer
     _G.pcall(container.SetEditModePreviewEnabled, container, false)
     element.ruiMaelstromBars = bars
+    BuildForeverMaelstromMax(element, texture)
 end
 
 local ForeverMaelstromVisibility
@@ -514,6 +644,7 @@ local function ForeverMaelstromUpdate(unitFrame, event, unit)
         -- bars go with the container.
         element.ruiMaelstromOn = nil
         if container then container:Hide() end
+        if element.ruiMaelstromMax then element.ruiMaelstromMax:Hide() end
         return
     end
     if unit and unit ~= "player" then return end
@@ -530,6 +661,13 @@ local function ForeverMaelstromUpdate(unitFrame, event, unit)
         -- PostUpdate with no points shows them for "Hide unused" off (and
         -- in config mode) and hides them otherwise.
         if not container:IsShown() then container:Show() end
+        -- B387: the white layer follows the option (a config change
+        -- reaches here through ForceUpdate).
+        local layer = element.ruiMaelstromMax
+        if layer then
+            local wanted = pointDB.whiteatmax and true or false
+            if layer:IsShown() ~= wanted then layer:SetShown(wanted) end
+        end
     else
         -- Fallback (B352): read the stacks directly. issecretvalue first: a
         -- secret value cannot even be truth-tested.
@@ -727,6 +865,7 @@ function ClassResource:OnInitialize()
     local points do
         points = {
             hideempty = true, -- Only show used icons
+            whiteatmax = true, -- B387: points (all runes ready) turn white at max
             reverse = false, -- Points start on the right
             size = {
                 width = 13,
