@@ -312,6 +312,14 @@ function barMixin:ApplyConfig()
             private.ApplyBindings()
         end
     end
+    -- B394: bar 6 landed (a layout pass, a step past a stance column, a drop,
+    -- switched on or off). RealUI core checks, debounced and out of combat,
+    -- whether it now covers Blizzard's damage meter, and offers to move the
+    -- meter; nothing is written unless the player accepts.
+    if self.id == 6 then
+        local EMM = _G.RealUI and _G.RealUI.EditModeManager
+        if EMM and EMM.QueueDamageMeterCheck then EMM:QueueDamageMeterCheck() end
+    end
 end
 
 -- LAB abbreviates hotkey text only through LibKeyBound, which failed our
