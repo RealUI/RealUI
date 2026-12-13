@@ -173,6 +173,65 @@ local function SuppressUnitFrame(base)
     end
 end
 
+--[[ B391: the soft-target icon and the widget bars ]]--
+-- Blizzard's SoftTargetFrame (soft-target / interact icon) and WidgetContainer
+-- (widget bars under a plate) are children of the UnitFrame we hide. While we
+-- own a plate they move onto the base, the way oUF does, with Blizzard's own
+-- anchors (base top, base bottom). Blizzard pools its unit frames apart from
+-- the bases (NamePlateBaseMixin:AcquireUnitFrame), so they must go back on
+-- detach: the next user of that unit frame may be a widgets-only plate (B159),
+-- the personal plate or Blizzard after we stand down. Only SetParent; no key
+-- is written on Blizzard's frames, and nothing touches the widgets.
+local borrowedFrom = _G.setmetatable({}, { __mode = "k" })  -- base -> unitFrame
+local UNIT_FRAME_CHILDREN = { "SoftTargetFrame", "WidgetContainer" }
+
+local function ReturnChildren(base)
+    local unitFrame = borrowedFrom[base]
+    if not unitFrame then return end
+    borrowedFrom[base] = nil
+    if not private.IsAccessible(unitFrame) then return end
+    for _, key in _G.ipairs(UNIT_FRAME_CHILDREN) do
+        local child = unitFrame[key]
+        if private.IsAccessible(child) and private.Safe(child.GetParent, child) == base then
+            private.Try(child.SetParent, child, unitFrame)
+        end
+    end
+end
+
+local function BorrowChildren(base)
+    local unitFrame = base.UnitFrame
+    if borrowedFrom[base] and borrowedFrom[base] ~= unitFrame then
+        ReturnChildren(base)  -- stale record: give the old unit frame its children first
+    end
+    if not private.IsAccessible(unitFrame) then return end
+
+    local softTarget = unitFrame.SoftTargetFrame
+    if private.IsAccessible(softTarget) then
+        -- No scripts; the icon texture is shown and hidden by the driver.
+        private.Try(softTarget.SetParent, softTarget, base)
+    end
+
+    -- The container is a layout frame (OnShow runs Layout) and its model
+    -- scenes size themselves to the effective scale: move it only when
+    -- neither can change, so no Blizzard handler runs in our execution. Its
+    -- unit frame is shown here (we hide it after this), and a unit frame that
+    -- once served a loot object keeps SetScale(0.75).
+    local widgets = unitFrame.WidgetContainer
+    if private.IsAccessible(widgets) then
+        local frameShown = private.SafeBool(private.Safe(unitFrame.IsShown, unitFrame))
+        local widgetsShown = private.SafeBool(private.Safe(widgets.IsShown, widgets))
+        local frameScale = private.Safe(unitFrame.GetEffectiveScale, unitFrame)
+        local baseScale = private.Safe(base.GetEffectiveScale, base)
+        if (frameShown == true or widgetsShown == false)
+            and private.Accessible(frameScale) and private.Accessible(baseScale)
+            and frameScale == baseScale then
+            private.Try(widgets.SetParent, widgets, base)
+        end
+    end
+
+    borrowedFrom[base] = unitFrame
+end
+
 --[[ Design selection and visibility filter ]]--
 
 local function SelectDesign(unit)
@@ -200,6 +259,7 @@ local function AttachPlate(unit)
 
     local base = _G.C_NamePlate.GetNamePlateForUnit(unit)
     if not private.IsAccessible(base) then return end
+    ReturnChildren(base)  -- B391: a borrow that never got a plate (no-op otherwise)
 
     -- Widgets-only units (clickable objects with a charge or progress bar):
     -- Blizzard's plate is nothing but the WidgetContainer, which lives on the
@@ -214,15 +274,18 @@ local function AttachPlate(unit)
         return
     end
 
-    SuppressUnitFrame(base)
-
     local design = SelectDesign(unit)
     if not PassesVisibility(unit, design) then
         -- Blizzard art stays suppressed; we render nothing for filtered units.
+        SuppressUnitFrame(base)
         activeByBase[base] = FILTERED
         filteredUnits[unit] = base
         return
     end
+
+    -- B391: before the hide, so the children never change visibility.
+    BorrowChildren(base)
+    SuppressUnitFrame(base)
 
     local plate = AcquirePlate()
     plate.unit = unit
@@ -257,6 +320,7 @@ local function DetachPlate(unit)
     if not plate then return end
 
     activeByBase[plate.base] = nil
+    ReturnChildren(plate.base)  -- B391: first, so an element error cannot strand them
     ForEachElement("Detach", plate)
     plate:Hide()
     plate:ClearAllPoints()
