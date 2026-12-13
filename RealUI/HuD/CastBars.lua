@@ -305,6 +305,19 @@ end
 -- as arguments and RealUI caches what its OnUpdate needs in the namespaced
 -- _ruiState table (never loose fields that could collide with oUF privates).
 
+-- B388: how long a finished, failed or interrupted cast stays on the bar.
+-- Deliberately NOT given to oUF as `element.timeToHold`. oUF 14 keeps its
+-- private cast state (castID included) while its own hold is above 0
+-- (castbar.lua resetState :101-109), and only oUF's onUpdate counts that hold
+-- down (:583-586) - RealUI replaces it with Castbar.OnUpdate, so after any
+-- fail or interrupt oUF kept the castID until the next cast started, and
+-- CastGlobal (:535) stayed blocked (no GCD bar) until a cast ended cleanly.
+-- It also let the STOP that follows an INTERRUPTED pass oUF's castID check
+-- into PostCastStop ("Success"). Without timeToHold oUF wipes its state on
+-- fail as oUF 13 did (resetAttributes, unconditionally);
+-- the hold below is RealUI's alone (_ruiState.holdTime + the flash).
+local CAST_HOLD = 1
+
 local function SetInterruptColor(self, notInterruptible)
     -- notInterruptible can be a secret boolean (other players' casts).
     -- Secret booleans cannot be tested or compared — issecretvalue() first,
@@ -347,7 +360,7 @@ local function PostCastStop(self, unit, spellID, empowerComplete)
     CastBars:debug("PostCastStop", unit, spellID, empowerComplete)
     local state = self._ruiState
     state.casting, state.channeling = nil, nil
-    state.holdTime = self.timeToHold
+    state.holdTime = CAST_HOLD
     self.Text:SetText(_G.SUCCESS)
     self:Show()
     self.flashAnim.color = Color.green
@@ -361,12 +374,24 @@ local function PostCastFail(self, unit, spellID)
     local state = self._ruiState
     state.casting, state.channeling = nil, nil
     -- oUF 13 wrote holdTime for us on fail; under 14 the hold is ours
-    state.holdTime = self.timeToHold
+    state.holdTime = CAST_HOLD
     self.flashAnim.color = Color.red
     if _G.InCombatLockdown and _G.InCombatLockdown() then
         return
     end
     self.flashAnim:Play()
+end
+-- B388: oUF calls PostCastInterrupted *instead of* PostCastFail when the
+-- interrupt names its source (CastFail on UNIT_SPELLCAST_INTERRUPTED,
+-- castbar.lua:471-474) and *instead of* PostCastStop when a channel or
+-- empower stop carries one (CastStop, :413-424). Without it RealUI's state
+-- stayed "casting"/"channeling" (unless a later STOP reached PostCastStop and
+-- wrongly said "Success"), so the bar stuck until the next cast and
+-- PostCastGlobal returned early. oUF has already written "Interrupted".
+-- interruptedBy (a GUID, possibly secret) is never read, tested or logged.
+local function PostCastInterrupted(self, unit, spellID, interruptedBy)
+    CastBars:debug("PostCastInterrupted", unit, spellID)
+    PostCastFail(self, unit, spellID)
 end
 local function PostCastInterruptible(self, unit, spellID, notInterruptible)
     CastBars:debug("PostCastInterruptible", unit, spellID)
@@ -378,9 +403,9 @@ local function PostCastGlobal(self, unit, spellID, cooldownInfo, duration)
     --
     -- `duration` is a **DurationObject**, not a number of seconds. Since oUF
     -- 14.1.1 it is one object per castbar, `element.globalCooldownDuration`,
-    -- created once in Enable (oUF/elements/castbar.lua:674) and re-filled with
+    -- created once in Enable (oUF/elements/castbar.lua:677) and re-filled with
     -- `SetTimeFromStart` on every GCD before going to the engine's
-    -- `SetTimerDuration` (:551-554); the callback simply forwards that object.
+    -- `SetTimerDuration` (:554-557); the callback simply forwards that object.
     -- Never keep a reference to it: the next GCD overwrites it in place.
     -- Reading it as a number threw
     -- `attempt to compare userdata with number` on *every* GCD once the GCD
@@ -506,7 +531,7 @@ function CastBars:CreateCastBars(unitFrame, unit, unitData)
         Castbar.SetBarTicks = CastBars.SetBarTicks
     end
 
-    Castbar.timeToHold = 1
+    -- B388: no Castbar.timeToHold - see CAST_HOLD
     local flashAnim = Castbar:CreateAnimationGroup()
     flashAnim:SetScript("OnPlay", PlayFlash)
     flashAnim:SetScript("OnFinished", EndFlash)
@@ -515,7 +540,7 @@ function CastBars:CreateCastBars(unitFrame, unit, unitData)
     Castbar.flashAnim = flashAnim
 
     local flash = flashAnim:CreateAnimation("Alpha")
-    flash:SetDuration(Castbar.timeToHold)
+    flash:SetDuration(CAST_HOLD)
     flash:SetSmoothing("OUT")
     flashAnim.flash = flash
 
@@ -523,6 +548,7 @@ function CastBars:CreateCastBars(unitFrame, unit, unitData)
     --Castbar.PostCastUpdate = PostCastUpdate
     Castbar.PostCastStop = PostCastStop
     Castbar.PostCastFail = PostCastFail
+    Castbar.PostCastInterrupted = PostCastInterrupted
     Castbar.PostCastInterruptible = PostCastInterruptible
 
     -- GCD bar (oUF 14, player only, default off — flashes on every global)
