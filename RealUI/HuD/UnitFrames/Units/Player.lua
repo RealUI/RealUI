@@ -150,6 +150,30 @@ UnitFrames.player = {
         pvp.text.frequentUpdates = 1
         dialog:Tag(pvp.text, "[realui:pvptimer]")
 
+        --[[ Name ]]--
+        -- B380: level and name over the health bar, in the target frame's
+        -- font and name tag (Target.lua). The level is plain (white): a
+        -- difficulty colour on your own level says nothing. The right edge is
+        -- fixed 90 left of the bar's end, clear of the health text there
+        -- ("100% - 12.3M" is about 75 wide in this font), and the name grows
+        -- left towards the PvP timer at the bar's left end. Not anchored to
+        -- the health text: its width changes with every health update.
+        dialog.Name = dialog.overlay:CreateFontString(nil, "OVERLAY")
+        dialog.Name:SetPoint("BOTTOMRIGHT", dialog.Health, "TOPRIGHT", -90, 2)
+        dialog.Name:SetFontObject("SystemFont_Shadow_Med1_Outline")
+        dialog:Tag(dialog.Name, "[level] [realui:name]")
+
+        --[[ Raid Group ]]--
+        -- B380: the raid group ("G6", Tags.lua) under the health bar's outer
+        -- end, left of the power bar's angled start. The combat and leader
+        -- boxes (Shared.lua CreatePowerStatus) sit on that start, the leader
+        -- box outermost, so the text hangs off the leader box. Empty outside
+        -- a raid.
+        dialog.RaidGroup = dialog.overlay:CreateFontString(nil, "OVERLAY")
+        dialog.RaidGroup:SetPoint("RIGHT", dialog.LeaderIndicator, "LEFT", -2, 0)
+        dialog.RaidGroup:SetFontObject("SystemFont_Shadow_Med1_Outline")
+        dialog:Tag(dialog.RaidGroup, "[realui:group]")
+
         --[[ Raid Icon ]]--
         dialog.RaidTargetIndicator = dialog:CreateTexture(nil, "OVERLAY")
         dialog.RaidTargetIndicator:SetSize(20, 20)

@@ -273,6 +273,20 @@ tags.Methods["realui:level"] = function(unit, realUnit)
 end
 tags.Events["realui:level"] = "UNIT_LEVEL PLAYER_LEVEL_UP"
 
+-- Raid group (B380): "G6" on the player frame. oUF's [group] gives the
+-- subgroup from GetRaidRosterInfo, nothing outside a raid; it guards
+-- UnitIsUnit with C_Secrets.CanCompareUnitTokens. The "G" is joined here, not
+-- with oUF's "$>" prefix, which hands the value to C_StringUtil.WrapString as
+-- a string and [group] returns a number. GROUP_ROSTER_UPDATE is one of oUF's
+-- unitless tag events, so a move between groups updates it.
+tags.Methods["realui:group"] = function(unit)
+    local group = tags.Methods.group(unit)
+    if group then
+        return "G" .. group
+    end
+end
+tags.Events["realui:group"] = "GROUP_ROSTER_UPDATE"
+
 -- PvP Timer
 tags.Methods["realui:pvptimer"] = function()
     if not _G.IsPVPTimerRunning() then return "" end
