@@ -9,33 +9,41 @@ local Base, Skin = Aurora.Base, Aurora.Skin
 local Color = Aurora.Color
 
 -- B256: both run again when RealUI_Config loads (RealUI_Skins.lua), since
--- AceGUI and AceConfig ship only in that load-on-demand addon; each runs once.
+-- AceGUI and AceConfig ship only in that load-on-demand addon; each runs once,
+-- except the AceConfigDialog popup, which is skinned once per popup frame: an
+-- upgrade from a minor below 93 builds a new popup (AceConfigDialog-3.0.lua,
+-- the `oldminor < 93` block), and the re-run has to skin that one too.
 local aceConfigSkinned, aceGUISkinned
+local skinnedPopup
 
 -- LibStub("AceConfigDialog-3.0").popup:Show()
 local function SkinAceConfig()
     local AceCD = _G.LibStub("AceConfigDialog-3.0", true)
-    if not AceCD or aceConfigSkinned then return end
-    aceConfigSkinned = true
+    if not AceCD then return end
 
-    if AceCD.tooltip then
-        Skin.GameTooltipTemplate(AceCD.tooltip)
+    if not aceConfigSkinned then
+        aceConfigSkinned = true
+        if AceCD.tooltip then
+            Skin.GameTooltipTemplate(AceCD.tooltip)
+        end
     end
-    if AceCD.popup then
+    if AceCD.popup and AceCD.popup ~= skinnedPopup then
         local popup = AceCD.popup
+        skinnedPopup = popup
         Skin.DialogBorderDarkTemplate(popup:GetChildren())
 
-        popup.accept:SetNormalTexture("")
-        popup.accept:SetPushedTexture("")
-        popup.accept:SetHighlightTexture("")
-        Base.SetBackdrop(popup.accept, Color.button)
-        Base.SetHighlight(popup.accept)
-
-        popup.cancel:SetNormalTexture("")
-        popup.cancel:SetPushedTexture("")
-        popup.cancel:SetHighlightTexture("")
-        Base.SetBackdrop(popup.cancel, Color.button)
-        Base.SetHighlight(popup.cancel)
+        -- B279: Accept and Cancel are bare buttons whose only art is their
+        -- state textures, the red UI-DialogBox-Button set
+        -- (AceConfigDialog-3.0.lua, newButton). SetNormalTexture("") does
+        -- not clear those on the current clients, so the red art stayed on
+        -- top of the backdrop (the owner's screenshots, 2026-11-24). Aurora's
+        -- Layer 2 primitive clears them with ClearNormalTexture and draws
+        -- every state itself, with nothing put on the button. Shape "flat":
+        -- the border frame is a child created before the buttons, at their
+        -- frame level, so a "panel" one level below the button would sit
+        -- under the dialog's backdrop.
+        Skin.TaintSafeFrameTypeButton(popup.accept, "flat")
+        Skin.TaintSafeFrameTypeButton(popup.cancel, "flat")
     end
 end
 local function SkinAceGUI()
