@@ -2300,6 +2300,19 @@ do -- ClassResource
                     end,
                     order = 2,
                 },
+                whiteatmax = {
+                    name = L["Resource_WhiteAtMax"],
+                    desc = L["Resource_WhiteAtMaxDesc"]:format(points.name),
+                    type = "toggle",
+                    -- B387: Devourer's soul fragment bar has no white at max
+                    hidden = RealUI.charInfo.class.token == "DEMONHUNTER",
+                    get = function(info) return ClassResource.db.class.points.whiteatmax end,
+                    set = function(info, value)
+                        ClassResource.db.class.points.whiteatmax = value
+                        ClassResource:ForceUpdate()
+                    end,
+                    order = 3,
+                },
                 width = {
                     name = L["HuD_Width"],
                     type = "input",
