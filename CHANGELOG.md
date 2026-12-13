@@ -1,3 +1,53 @@
+## [4.3.3] - 2026-12-13 ##
+### Summary ###
+**Blizzard's damage meter gets a spot beside bar 6** instead of over the objective tracker, and RealUI offers to move it there when bar 6 ends up covering it. **A linked raid block of six or more groups steps aside** for bar 6 and the meter. **The HuD player frame shows your level and name**, and in a raid your group, such as G6. **Class resource points turn white at max**, for every class with points, as an option that is on by default.
+
+Party and raid frames switch when the group changes in combat. A party with no one else in it now hides the party frames, unless you turn on the new "Show party frame when alone in a group" option. RealUI nameplates keep Blizzard's soft-target icon and widget bars, and show an eye on units that see through stealth. A kicked cast clears from the HuD cast bar. Shift-clicking an item into "Create a new filter bag" makes a filter for that item.
+
+Aurora goes from 12.1.7.2 to 12.1.7.3: the loot window and the bags keep their border on retail and Forever, and the Collections tabs are skinned again on retail.
+
+### Modified AddOns ###
+
+  * RealUI
+  * RealUI_ActionBars
+  * RealUI_Config
+  * RealUI_Inventory
+  * RealUI_Nameplates
+  * RealUI_Skins
+  * Aurora
+
+### Added ###
+
+  * add: **the Edit Mode template puts Blizzard's damage meter 13 right of bar 6**, or in bar 6's place when bar 6 is off, instead of over the objective tracker. With RealUI ActionBars off it stands right of Blizzard's main bar on retail. Existing layouts get it from the "Damage meter beside bar 6" item in `/realui newdefaults`, which also resets the meter's size and style
+  * add: **when bar 6 covers the damage meter**, after a stance bar pushes it along or you drag it, RealUI offers to move the meter beside it and reload. "Not now" is remembered for that spot of bar 6
+  * add: **the HuD player frame shows your level and name** above the health bar's outer end, as the target frame does, and your raid group (G1 to G8) under the bar in a raid. The PvP timer follows the name
+  * add: **class resource points turn white at max**: combo points, holy power, chi, arcane charges, soul shards (at the whole max), essence, Maelstrom Weapon and Death Knight runes. A "White at max" toggle on the class points page, on by default. On WoW Forever the Maelstrom Weapon points turn white in combat too, drawn by Blizzard's aura engine
+  * add: "Show party frame when alone in a group" option for the party frames, off by default (see the party frames fix below)
+  * add: RealUI nameplates show an eye after the name of a unit that sees through stealth (a Vigilant aura, "Heightened stealth detection"), such as WoW Forever's city guards. A "Stealth detection" toggle under the nameplates' Enemy markers, on by default. Most mobs detect stealth by level and show no eye
+  * add: shift-clicking an item into "Create a new filter bag" makes a filter named after that item and puts the item in it
+
+### Fixed ###
+
+  * fix: **a linked raid block of six or more groups steps aside for bar 6 and the damage meter** instead of running under them
+  * fix: **party and raid frames switch when the group changes in combat.** They now follow whether party or raid members exist, so a party with no one else in it hides the party frames unless "Show party frame when alone in a group" is on
+  * fix: RealUI nameplates keep Blizzard's soft-target icon and the widget bars of ordinary nameplates
+  * fix: a kicked cast clears from the HuD cast bars at once, and the GCD bar comes back after it
+  * fix: the GCD cast bar shows the instant that started it, not the last spell you hard-cast
+  * fix: "Class Colored Names" repaints the HuD name texts at once, no `/reload`
+  * fix: the HuD config's position sliders no longer reach past the screen on 4K and other high-resolution screens: their range is in UI units, not physical pixels
+  * fix: the Accept and Cancel buttons of RealUI's confirm popups are drawn flat by Aurora, not Blizzard's red buttons
+  * fix: Inventory config: a filter's position box ignores an item link or other text, and Enter on an unchanged number no longer throws a stack overflow
+  * fix: Inventory config: "Create a new filter bag" ignores an empty or blank name
+  * fix: Aurora: the loot window and the bags keep Aurora's border on retail and Forever, where Blizzard's corner cropping put its corner art back on every resize
+  * fix: Aurora: the Crafting Results window's backdrop is less see-through, at least 0.9
+  * fix: Aurora: the damage meter's arrows no longer error in a raid or dungeon
+  * fix: Aurora: the Collections journal's bottom tabs are skinned again on retail
+
+### Changed ###
+
+  * chg: Aurora 12.1.7.2 to 12.1.7.3
+
+
 ## [4.3.2] - 2026-12-12 ##
 ### Summary ###
 A fix release. **Turning RealUI ActionBars off now offers to put Blizzard's action bars back** at Blizzard's default spots, with the micro menu, bags and experience bars, where they used to stay parked out of sight. **Delete Profile removes a profile from Core, the action bars and the skins together**, and never one that is active in any of them.
@@ -1083,7 +1133,8 @@ Aurora updates to 12.1.0.7.
 
 
 ## Detailed Changes ##
-[Unreleased]: https://github.com/RealUI/RealUI/compare/4.3.2...develop
+[Unreleased]: https://github.com/RealUI/RealUI/compare/4.3.3...develop
+[4.3.3]: https://github.com/RealUI/RealUI/compare/4.3.2...4.3.3
 [4.3.2]: https://github.com/RealUI/RealUI/compare/4.3.1...4.3.2
 [4.3.1]: https://github.com/RealUI/RealUI/compare/4.3.0...4.3.1
 [4.3.0]: https://github.com/RealUI/RealUI/compare/4.2.9...4.3.0

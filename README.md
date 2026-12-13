@@ -9,7 +9,7 @@ Information
 -----------
 
 * Supports retail WoW (Midnight, 12.1.x) and WoW Forever (1.60.x) from the same download.
-* Current release is 4.3.2 (Aurora 12.1.7.2), for WoW 12.1.7 and WoW Forever 1.60.1.
+* Current release is 4.3.3 (Aurora 12.1.7.3), for WoW 12.1.7 and WoW Forever 1.60.1.
 * As of 4.0.0 the package contains **only RealUI's own addons** — no bundled third-party
   addons (standard embedded libraries such as Ace3, oUF, LibActionButton, and
   LibSharedMedia are still included, as in any addon). See "Recommended optional
@@ -381,6 +381,8 @@ Things that are easy to miss:
   that character from the list; alt-clicking the clock opens the Time Manager.
 * **Assign a bag item to a category** with **Ctrl+Alt+Right-click** on the item — this
   opens the "Choose bag" menu, which pins that item to a filter of your choice.
+* **A filter bag for one item:** shift-click the item into "Create a new filter bag" in the
+  Inventory config. The bag is named after the item and the item goes in it.
 * **Raid and party frames follow the action bars.** To place them by hand, drag them in config mode;
   **Reset position** on the Party / Raid tab puts them back on the bars.
 * **Action bars move in Edit Mode** once Bar Placement is "Free"; `/rab resetpos` puts them back.
@@ -399,6 +401,8 @@ Things that are easy to miss:
   a side and an X/Y offset. Off by default, which keeps Edit Mode's HUD Tooltip placement.
 * **Using another bar addon or Blizzard's bars?** With RealUI ActionBars off, RealUI offers once to
   put Blizzard's action bars back at Blizzard's default spots. Said No? `/realui editmode reset` does it.
+* **Damage meter beside bar 6:** upgraded layouts get the new spot from "Damage meter beside bar 6"
+  in `/realui newdefaults`. If bar 6 later covers the meter, RealUI offers to move it.
 
 Packaged AddOns
 ---------------
