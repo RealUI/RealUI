@@ -736,10 +736,20 @@ Templates.base = {
         }),
 
     -- =====================================================================
-    -- System 23: Damage Meter (12.0.0) — bottom-right above chat
+    -- System 23: Damage Meter (12.0.0) — beside bar 6, bottom right of centre
+    -- B386 (owner 2026-12-12): just right of bar 6 (the Naga bar) when bar 6
+    -- is on, in bar 6's place when it is off; with RealUI_ActionBars off,
+    -- just right of Blizzard's main bar on retail (owner 2026-12-13). It used to stand at
+    -- BOTTOMRIGHT -10, 250, inside the objective tracker's column and over
+    -- the side bars. The anchor is COMPUTED at BuildLayout time
+    -- (Templates.PlaceDamageMeter, from bar 6's automatic spot), which always
+    -- overwrites this one; it is only what a reader of Templates.base sees:
+    -- bar 6's shipped place (off, beside 368-wide centre bars) above a
+    -- 16-high Infobar. Settings: FrameWidth 100 and FrameHeight 20
+    -- are 300 x 140 (sliders from 200 and 120).
     -- =====================================================================
     Entry(SYSTEM_DAMAGE_METER, nil,
-        Anchor("BOTTOMRIGHT", "UIParent", "BOTTOMRIGHT", -10, 250),
+        Anchor("BOTTOMLEFT", "UIParent", "BOTTOM", 197, 20),
         {
             { setting = 0, value = 0 },
             { setting = 1, value = 0 },
@@ -937,8 +947,9 @@ Templates.displayAdjustments = {
         -- Buffs: adjusted for wider aspect ratio
         ["6_1"]    = { offsetX = -30, offsetY = 0 },
         ["6_2"]    = { offsetX = -30, offsetY = 0 },
-        -- Damage meter: more room on right side
-        ["23_nil"] = { offsetX = -30, offsetY = 0 },
+        -- No damage meter (23_nil) delta since B386: it stands beside bar 6,
+        -- from the bottom centre, and the old -30 (written for a
+        -- BOTTOMRIGHT anchor) would push it into bar 6.
     },
 }
 
@@ -1019,7 +1030,8 @@ Templates.SYSTEM_ENCOUNTER_EVENTS = SYSTEM_ENCOUNTER_EVENTS
 -- EditModeManager:ResetSystemToTemplate / IsSystemAtTemplate / IsSystemAtAnchor.
 -- `editModeLayouts` writes 3_4, 3_5, 5_nil, 6_3, 7_nil, 8_nil, 12_nil and
 -- 20_1 to 20_4 (with index lists for 3, 6 and 20). The HUD tooltip's 11_nil
--- is placed by the template and written by no item.
+-- is placed by the template and written by no item. The 4.3.3 `damageMeter`
+-- item writes 23_nil (B386).
 Templates.SYSTEM_UNIT_FRAME = SYSTEM_UNIT_FRAME
 Templates.SYSTEM_EXTRA_ABILITIES = SYSTEM_EXTRA_ABILITIES
 Templates.SYSTEM_AURA_FRAME = SYSTEM_AURA_FRAME
@@ -1029,6 +1041,7 @@ Templates.SYSTEM_HUD_TOOLTIP = SYSTEM_HUD_TOOLTIP
 Templates.SYSTEM_OBJECTIVE_TRACKER = SYSTEM_OBJECTIVE_TRACKER
 Templates.SYSTEM_COOLDOWN_VIEWER = SYSTEM_COOLDOWN_VIEWER
 Templates.SYSTEM_GROUP_FINDER = SYSTEM_GROUP_FINDER
+Templates.SYSTEM_DAMAGE_METER = SYSTEM_DAMAGE_METER
 
 function Templates.DeepCopy(orig)
     if type(orig) ~= "table" then
@@ -1136,12 +1149,178 @@ end
 Templates.StackCooldownRows(Templates.base)
 
 ---------------------------------------------------------------------------
+-- Utility: PlaceDamageMeter (B386, 2026-12-13)
+--
+-- Blizzard's damage meter (system 23) stands just right of bar 6 when bar 6
+-- is on and in bar 6's place when it is off (owner 2026-12-12), its bottom
+-- level with the bottom bars' frames while the Vertical slider has not
+-- raised them: BOTTOMLEFT against UIParent's BOTTOM, so it grows right and
+-- up, away from bar 6 and the centre bars.
+--
+-- Bar 6 is RealUI_ActionBars' own bar and its automatic spot moves (centre
+-- bar width, a right stance column, B350), while Edit Mode saves a fixed
+-- anchor. The spot is therefore read here, when the layout is built, from
+-- RealUI_ActionBars' AB:GetNagaSpot: the AUTOMATIC spot, also for a bar 6
+-- the player dragged away (owner 2026-12-13). y is the Infobar's height
+-- under the stored scale settings (GetSettledModdedHeight, as the chat's y,
+-- B295) plus the bars' frame gap, so the same number on both layouts and
+-- before and after a pending scale change's reload. Nothing follows bar 6
+-- at run time (the design review: Edit Mode owns system 23 and re-applies
+-- its saved anchor; an addon SetPoint on a system frame is tainted). Bar 6
+-- turned on later, or stepping past a stance column later, can cover the
+-- meter until the `damageMeter` new-defaults item is applied again;
+-- IsSystemAtTemplate then reads it off.
+--
+-- Known limit: both RealUI layouts are built from the current character's
+-- bars profile, and Edit Mode layouts are account-wide.
+--
+-- Before the bars' first layout pass, and after a profile switch until the
+-- next one (no spot), the shipped arithmetic stands in: bar 6's place beside
+-- 368-wide centre bars (184 + 13 = 197), on or off as its record says, 89
+-- wide (3 x 27 + 2 x 4); a reshaped or rescaled bar 6 is not read then.
+--
+-- With RealUI_ActionBars off: beside Blizzard's main bar, see
+-- BesideBlizzardMainBar below.
+--
+-- @param layout table  Array of system entries (modified in place)
+-- @param barsActive boolean  RealUI_ActionBars replaces Blizzard's bars
+---------------------------------------------------------------------------
+local METER_GAP = 13             -- RealUI_ActionBars NAGA_GAP: bar 6 to its neighbours
+local NAGA_SHIPPED_LEFT = 197    -- 368 / 2 + 13
+local NAGA_SHIPPED_WIDTH = 89    -- 3 columns of 27 with a 4 frame gap
+local BAR_FRAME_GAP = 4          -- padding 2 + two 1px borders, above the Infobar
+--[[ With RealUI_ActionBars off, Blizzard's own bars stand where bar 6 would
+     (owner 2026-12-13): on retail the meter goes just right of Blizzard's
+     main bar, the same 13 from it, bottom aligned with it; on WoW Forever,
+     where Blizzard's bar hangs off the micro menu at the bottom right, and
+     whenever that bar is not a one-row bar at UIParent's BOTTOM, it keeps
+     its old spot (METER_WITHOUT_BARS). The ultrawide preset's -30 for
+     23_nil went with B386, so on ultrawide that old spot is now -10, not
+     -40.
+
+     The main bar is read from Blizzard's Modern map
+     (EDIT_MODE_MODERN_SYSTEM_MAP), which is what BuildLayout writes for it
+     in this case (step 3b, Templates.AppendBlizzardDefaults): its anchor and
+     its settings. Width: NumIcons buttons of 45 (ActionButtonTemplate.xml)
+     with IconPadding between them, times IconSize (a slider step, 50% plus
+     10% per step, ConvertValueDefault). Retail's Modern bar: BOTTOM 0, 45,
+     12 x 45 + 11 x 2 = 562, right edge 281. Its art (HideBarArt 0) adds the
+     right end cap: 104.5 wide, its left edge 8 inside the bar's right edge
+     (MainMenuBarEndCaps.xml), so 96.5 more. The meter's left edge:
+     281 + 96.5 + 13 = 390.5, y 45.
+
+     Known limits (diff review): the meter then reaches x 690.5, so on a
+     UIParent narrower than about 1850 it can meet Blizzard's bags above the
+     micro menu in the bottom-right corner (MicroButtonAndBagsBar, 232 x 80
+     at BOTTOMRIGHT -6, 6). And it assumes Blizzard's bar is shown: in a
+     Bartender4 stand-down that bar is hidden and the spot is beside
+     nothing in particular. ]]
+local METER_WITHOUT_BARS = { point = "BOTTOMRIGHT", relativePoint = "BOTTOMRIGHT", x = -10, y = 250 }
+local BLIZZARD_MAIN_BAR_INDEX = 1     -- Enum.EditModeActionBarSystemIndices.MainBar
+local BLIZZARD_BUTTON_SIZE = 45
+local BLIZZARD_END_CAP_REACH = 104.5 - 8
+-- Enum.EditModeActionBarSetting
+local AB_SETTING_NUM_ROWS, AB_SETTING_NUM_ICONS = 1, 2
+local AB_SETTING_ICON_SIZE, AB_SETTING_ICON_PADDING = 3, 4
+local AB_SETTING_HIDE_BAR_ART = 6
+
+-- The meter's left edge and bottom beside Blizzard's Modern main bar, or nil
+-- when that bar is not where this reads it (Forever, another anchor, rows).
+local function BesideBlizzardMainBar()
+    if RealUI.isForever then return nil end
+    local map = _G.EDIT_MODE_MODERN_SYSTEM_MAP
+    local bars = map and map[SYSTEM_ACTION_BAR]
+    local main = bars and bars[BLIZZARD_MAIN_BAR_INDEX]
+    local a, s = main and main.anchorInfo, main and main.settings
+    if not (a and s and a.point == "BOTTOM" and a.relativePoint == "BOTTOM"
+            and (a.relativeTo == nil or a.relativeTo == "UIParent")
+            and (s[AB_SETTING_NUM_ROWS] or 1) == 1) then
+        return nil
+    end
+    local icons = s[AB_SETTING_NUM_ICONS] or 12
+    local padding = s[AB_SETTING_ICON_PADDING] or 2
+    local scale = (50 + 10 * (s[AB_SETTING_ICON_SIZE] or 5)) / 100
+    local right = (a.offsetX or 0) + (icons * BLIZZARD_BUTTON_SIZE + (icons - 1) * padding) * scale / 2
+    if (s[AB_SETTING_HIDE_BAR_ART] or 0) == 0 then
+        right = right + BLIZZARD_END_CAP_REACH * scale
+    end
+    return right + METER_GAP, a.offsetY or 0
+end
+
+local function GetActionBarsAddon()
+    local AceAddon = _G.LibStub and _G.LibStub("AceAddon-3.0", true)
+    return AceAddon and AceAddon:GetAddon("RealUIActionBars", true)
+end
+
+-- The meter's y: the settled Infobar height plus the bars' frame gap.
+local function MeterBottom()
+    local bottom = RealUI.GetSettledModdedHeight and RealUI.GetSettledModdedHeight(16)
+    if not bottom then
+        bottom = RealUI.Scale and RealUI.Scale.Value and RealUI.Scale.Value(16) or 16
+    end
+    return bottom + BAR_FRAME_GAP
+end
+
+-- The fallback: bar 6's shipped spot, on or off as its record says.
+local function ShippedNagaSpot(AB)
+    local db = AB and AB.dbActionBars and AB.dbActionBars.profile
+    local naga = db and db.actionbars and db.actionbars[6]
+    local enabled = naga and naga.enabled and true or false
+    return NAGA_SHIPPED_LEFT, NAGA_SHIPPED_LEFT + NAGA_SHIPPED_WIDTH, enabled
+end
+
+function Templates.PlaceDamageMeter(layout, barsActive)
+    local anchor
+    for _, entry in ipairs(layout) do
+        if entry.system == SYSTEM_DAMAGE_METER then
+            anchor = entry.anchorInfo
+            break
+        end
+    end
+    if not anchor then return layout end
+
+    if not barsActive then
+        local x, y = BesideBlizzardMainBar()
+        anchor.relativeTo = "UIParent"
+        if x then
+            anchor.point = "BOTTOMLEFT"
+            anchor.relativePoint = "BOTTOM"
+            anchor.offsetX = x
+            anchor.offsetY = y
+        else
+            anchor.point = METER_WITHOUT_BARS.point
+            anchor.relativePoint = METER_WITHOUT_BARS.relativePoint
+            anchor.offsetX = METER_WITHOUT_BARS.x
+            anchor.offsetY = METER_WITHOUT_BARS.y
+        end
+        return layout
+    end
+
+    local AB = GetActionBarsAddon()
+    local left, right, enabled
+    if AB and AB.GetNagaSpot then
+        left, right, enabled = AB:GetNagaSpot()
+    end
+    if not left then
+        left, right, enabled = ShippedNagaSpot(AB)
+    end
+
+    anchor.point = "BOTTOMLEFT"
+    anchor.relativeTo = "UIParent"
+    anchor.relativePoint = "BOTTOM"
+    anchor.offsetX = enabled and (right + METER_GAP) or left
+    anchor.offsetY = MeterBottom()
+    return layout
+end
+
+---------------------------------------------------------------------------
 -- Utility: ApplyComputedAnchors (B126)
 --
 -- Some anchors cannot be constants in `Templates.base` because they depend on
--- runtime state. They are written here instead, at BuildLayout time, so the
--- template stays the single definition and no exported number can quietly
--- disagree with the code that places the same frame.
+-- runtime state (the chat's y; the damage meter beside bar 6, B386). They
+-- are written here instead, at BuildLayout time, so the template stays the
+-- single definition and no exported number can quietly disagree with the
+-- code that places the same frame.
 --
 -- Must run BEFORE ApplyDisplayAdjustments — those are deltas added on top, and
 -- computing afterwards would discard them.
@@ -1154,12 +1333,17 @@ Templates.StackCooldownRows(Templates.base)
 --
 -- @param layout table  Array of system entries (modified in place)
 -- @param role string  "dpstank" or "healing"
+-- @param barsActive boolean  RealUI_ActionBars replaces Blizzard's bars
+--   (EditModeManager's RealUIActionBarsActive)
 ---------------------------------------------------------------------------
-function Templates.ApplyComputedAnchors(layout, role)
+function Templates.ApplyComputedAnchors(layout, role, barsActive)
     -- B351: the Cooldown Manager stack, from this layout's own IconSizes
     -- (after the role overrides are merged). Pure data, so it never waits
     -- on the chat helper below.
     Templates.StackCooldownRows(layout)
+    -- B386: the damage meter beside bar 6. Before the chat helper's early
+    -- returns, which must not skip it.
+    Templates.PlaceDamageMeter(layout, barsActive)
 
     if not RealUI.GetChatYOffset then return layout end
 

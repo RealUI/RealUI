@@ -488,9 +488,11 @@ function EditModeManager:BuildLayout(role, displayPresetId)
     end
 
     -- 2b. B126: write the anchors that cannot be constants in the template.
-    -- Before the display deltas, which are added on top of these.
+    -- Before the display deltas, which are added on top of these. B386: the
+    -- damage meter's spot depends on whether RealUI_ActionBars is active.
+    local barsActive = RealUIActionBarsActive()
     if Templates.ApplyComputedAnchors then
-        Templates.ApplyComputedAnchors(layout, role)
+        Templates.ApplyComputedAnchors(layout, role, barsActive)
     end
 
     -- 3. Apply display adjustments
@@ -506,8 +508,8 @@ function EditModeManager:BuildLayout(role, displayPresetId)
     -- together because Blizzard anchors those systems to one another.
     -- After the display deltas (B318 review F2): they carry 13_nil and 14_nil
     -- on some presets and must land on RealUI's entries, never on Blizzard's
-    -- Modern ones. Steps 2 and 2b touch other systems only (4, 6_3, 8, 20).
-    if not RealUIActionBarsActive() then
+    -- Modern ones. Steps 2 and 2b touch other systems only (4, 6_3, 8, 20, 23).
+    if not barsActive then
         debug("RealUI_ActionBars not active; bar cluster takes Blizzard's Modern defaults")
         for _, system in ipairs(Templates.BLIZZARD_BAR_CLUSTER) do
             Templates.StripSystem(layout, system)
