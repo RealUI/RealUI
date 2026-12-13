@@ -410,6 +410,30 @@ function UnitFrames:RefreshUnits(event) --luacheck: ignore 561
     end
 end
 
+-- B389: redraw the name texts after a setting the name tag reads changes
+-- (Class Colored Names). [realui:name] listens only to UNIT_NAME_UPDATE, so
+-- nothing else repaints it until the unit changes or /reload. Only the Name
+-- font strings: RefreshUnits would also retag the status texts and
+-- force-update the bars. UpdateTag only sets text, so it is safe in combat.
+-- Hidden frames are skipped, as oUF's own tag events do; their OnShow runs
+-- UpdateAllElements, which includes the tags.
+local function UpdateNameTag(frame)
+    local name = frame and frame.Name
+    if name and name.UpdateTag and name:IsVisible() then
+        name:UpdateTag()
+    end
+end
+
+function UnitFrames:RefreshNameTags()
+    for i = 1, #units do
+        UpdateNameTag(_G["RealUI" .. units[i] .. "Frame"])
+    end
+    for i = 1, 5 do
+        UpdateNameTag(_G["RealUIBossFrame" .. i])
+        UpdateNameTag(_G["RealUIArenaFrame" .. i])
+    end
+end
+
 UnitFrames.steppoints = {
     default = {0.35, 0.25},
     health = {
