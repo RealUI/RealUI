@@ -868,12 +868,14 @@ local items = {
         -- WoW Forever (owner 2026-12-13). The spot is worked out from bar 6
         -- when the template is built, so turning bar 6 on later makes the
         -- item read off again, and applying it again moves the meter beside
-        -- bar 6. It writes the entry's settings too (ResetSystemsToTemplate),
+        -- bar 6. B394: when bar 6 covers the meter, EditModeManager offers to
+        -- move it (anchor only); for a dragged bar 6 that spot is not this
+        -- item's, which then reads off and would move the meter back. It writes the entry's settings too (ResetSystemsToTemplate),
         -- so the meter's size and style go back to the template's; the text
         -- says so.
         id = "damageMeter",
         label = "Damage meter beside bar 6",
-        desc = "RealUI's Edit Mode layouts put Blizzard's damage meter at the bottom right, over the column the objective tracker grows into. It moves next to bar 6 at the bottom: just right of bar 6 when bar 6 is on, in bar 6's place when it is off. With RealUI's action bars turned off it goes just right of Blizzard's main action bar instead (on WoW Forever it keeps its spot then). This replaces your own position, size and style of the damage meter on both RealUI layouts; your other Edit Mode positions are kept. If you turn bar 6 on later, apply this again.",
+        desc = "RealUI's Edit Mode layouts put Blizzard's damage meter at the bottom right, over the column the objective tracker grows into. It moves next to bar 6 at the bottom: just right of bar 6 when bar 6 is on, in bar 6's place when it is off. With RealUI's action bars turned off it goes just right of Blizzard's main action bar instead (on WoW Forever it keeps its spot then). This replaces your own position, size and style of the damage meter on both RealUI layouts; your other Edit Mode positions are kept. If bar 6 later covers the meter, RealUI offers to move the meter next to it.",
         changed = "4.3.3",
         scope = "account",
         editModeItem = true,
