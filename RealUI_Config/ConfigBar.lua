@@ -1428,6 +1428,24 @@ do -- UnitFrames
                                 end,
                                 order = 6,
                             },
+                            -- B390: account-wide (RealUI.db.global), because a
+                            -- profile switch does not re-register the party
+                            -- header's visibility driver. RefreshRaid applies
+                            -- it out of combat; no reload.
+                            partyShowAlone = {
+                                name = L["UnitFrames_PartyShowAlone"],
+                                desc = L["UnitFrames_PartyShowAloneDesc"],
+                                type = "toggle",
+                                disabled = function() return _G.Grid2 ~= nil end,
+                                get = function()
+                                    return RealUI.db.global.partyShowAlone == true
+                                end,
+                                set = function(info, value)
+                                    RealUI.db.global.partyShowAlone = value and true or nil
+                                    if UnitFrames.RefreshRaid then UnitFrames:RefreshRaid() end
+                                end,
+                                order = 7,
+                            },
                             width = {
                                 name = "Cell width",
                                 desc = "Requires a UI reload.",
