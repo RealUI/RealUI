@@ -31,7 +31,7 @@ function RealUI.Debug(mod, ...)
             modDebug.numDuped = modDebug.numDuped + 1
         else
             if modDebug.numDuped > 0 then
-                modDebug:AddLine(("^^ Repeated %d times ^^"):format(modDebug.numDuped))
+                modDebug:AddLine(("^^ Repeated %d %s ^^"):format(modDebug.numDuped, modDebug.numDuped == 1 and "time" or "times"))
                 modDebug.numDuped = 0
             end
             modDebug:AddLine(text, "%H:%M:%S")
@@ -283,7 +283,9 @@ function errorFrame:Update()
         local editbox = self.ScrollFrame.Text
         local msg, stack, locals = FormatError(err.message), FormatError(err.stack), FormatError(err.locals)
 
-        editbox:SetText(ERROR_FORMAT:format(err.counter, msg, stack, err.time, self.index, numErrors, locals))
+        -- BugGrabberDB is shared: an entry another display stored (BugSack 12.1.12's received bugs, in
+        -- the session before Init.lua's disable takes effect) can lack counter or time.
+        editbox:SetText(ERROR_FORMAT:format(err.counter or 1, msg, stack, err.time or "?", self.index, numErrors, locals))
         editbox:HighlightText(0, 0)
         editbox:SetCursorPosition(0)
     end
