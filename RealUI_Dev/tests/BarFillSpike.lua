@@ -525,6 +525,16 @@ function sub.stale()
         end
         _G.C_Timer.After(0, function()
             Line("+2.2s range now 0..2, no SetValue (value kept: 30; timer back: 100)")
+        end)
+    end))
+    -- Added after the first run: SetValue ignored while a timer is held, and
+    -- GetTimerDuration nil after SetMinMaxValues. Does SetValue work again now?
+    AddTicker(_G.C_Timer.NewTimer(2.6, function()
+        for _, row in _G.ipairs({ keep, cleared }) do
+            row.track:SetValue(0.3)
+        end
+        _G.C_Timer.After(0, function()
+            Line("+2.6s SetValue(0.3) on range 0..2 (works again: 30; still held: 200 or 0)")
             Print("  |cffffff00set 0.5|r puts the range back")
         end)
     end))
