@@ -20,6 +20,8 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 --                      a 3 s SetTimerDuration on the today bars and the tracks;
 --                      "drain" = RemainingTime; "both" also sets it on the outer bars.
 --                      Prints GetTimerDuration read back from the outer bars
+--   stale              does a finished timer come back after SetValue when the range
+--                      changes? A14 keeps it, A23 first tries a zero duration to clear it
 --   smooth             side by side, 0.2 to 0.9: today14 with today's Lua smoothing on, a
 --                      Lua-only bar (lua14, added on the first run) and the A14 track with
 --                      the engine's ExponentialEaseOut; prints each bar's share
@@ -473,6 +475,61 @@ function sub.timer(arg2, arg3)
     end
 end
 
+-- `stale`: does a finished timer come back? Both tracks get a 1 s timer on a
+-- 0..1 range. After it ends, SetValue(0.3). A23 first tries to clear the timer
+-- with a zero duration (no clear call is documented). Then the range changes to
+-- 0..2 with no SetValue: if the value stays, both read 30 (0.3 of 2 on 200);
+-- if the timer's value (1 s) comes back, 100.
+function sub.stale()
+    EnsureProbe()
+    StopTickers()
+    local keep, cleared = probe.A14, probe.A23
+    local function Line(label)
+        local parts = {}
+        for _, row in _G.ipairs({ keep, cleared }) do
+            local ok, duration = _G.pcall(Native(row.track, "GetTimerDuration"), row.track)
+            local okZ, isZero = false, nil
+            if ok and duration then
+                okZ, isZero = _G.pcall(duration.IsZero, duration)
+            end
+            parts[#parts + 1] = ("%s width %s value %s timer %s"):format(row.key, Num(row.fill:GetWidth()),
+                Num(row.track:GetValue()), (ok and duration == nil) and "nil" or (okZ and ("IsZero " .. Bool(isZero)) or "?"))
+        end
+        Print("  %s: %s", label, _G.table.concat(parts, " | "))
+    end
+
+    local duration = _G.C_DurationUtil.CreateDuration()
+    duration:SetTimeFromStart(_G.GetTime(), 1)
+    for _, row in _G.ipairs({ keep, cleared }) do
+        row.track:SetMinMaxValues(0, 1)
+        row.track:SetTimerDuration(duration, Interp.Immediate, TimerDir.ElapsedTime)
+    end
+    Print("stale: a 1 s timer on the A14 and A23 tracks (range 0..1)")
+
+    AddTicker(_G.C_Timer.NewTimer(1.5, function()
+        for _, row in _G.ipairs({ keep, cleared }) do
+            row.track:SetValue(0.3)
+        end
+        _G.C_Timer.After(0, function() Line("+1.5s timer done, SetValue(0.3) (expect 60)") end)
+    end))
+    AddTicker(_G.C_Timer.NewTimer(1.8, function()
+        local zero = _G.C_DurationUtil.CreateDuration()
+        local ok, err = _G.pcall(cleared.track.SetTimerDuration, cleared.track, zero, Interp.Immediate, TimerDir.ElapsedTime)
+        cleared.track:SetValue(0.3)
+        Print("  +1.8s A23: SetTimerDuration(zero duration) %s, then SetValue(0.3)", ok and "ok" or ("error: " .. tostring(err)))
+        _G.C_Timer.After(0, function() Line("+1.8s") end)
+    end))
+    AddTicker(_G.C_Timer.NewTimer(2.2, function()
+        for _, row in _G.ipairs({ keep, cleared }) do
+            row.track:SetMinMaxValues(0, 2)
+        end
+        _G.C_Timer.After(0, function()
+            Line("+2.2s range now 0..2, no SetValue (value kept: 30; timer back: 100)")
+            Print("  |cffffff00set 0.5|r puts the range back")
+        end)
+    end))
+end
+
 -- The share of the bar a fill width stands for, per writer's formula.
 local function Share(width, kind)
     if IsSecret(width) or type(width) ~= "number" then return "?" end
@@ -889,7 +946,7 @@ function sub.clear()
     Print("probe hidden, mirrors and timers stopped (the hooks stay in place but idle until a /reload)")
 end
 
-local ORDER = { "probe", "set", "sweep", "reverse", "timer", "smooth", "mirror", "stack", "absorb", "mask", "read", "clear" }
+local ORDER = { "probe", "set", "sweep", "reverse", "timer", "stale", "smooth", "mirror", "stack", "absorb", "mask", "read", "clear" }
 
 function ns.commands:barfill(arg, arg2, arg3)
     local handler = arg and sub[arg]
