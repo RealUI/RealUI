@@ -65,6 +65,7 @@ tests\HuDFixExplorationTest.lua
 tests\HuDFixPreservationTest.lua
 tests\PositionerResizeTest.lua
 tests\ToTStabilityDiag.lua
+tests\GCDWatch.lua
 tests\CopyChatDiag.lua
 tests\LayoutDump.lua
 tests\ProtectedBy.lua
