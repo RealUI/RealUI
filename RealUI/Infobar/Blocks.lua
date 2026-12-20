@@ -65,6 +65,40 @@ local MODNAME = "Infobar"
 local Infobar = RealUI:GetModule(MODNAME)
 local MenuFrame = RealUI:GetModule("MenuFrame")
 
+--[[ The block alerts (calendar invites, low durability) are Blizzard's
+     HelpTip, which takes its parent's scale. The Infobar sits at RealUI's
+     pixel scale with its sizes run through Scale.Value, so a tip parented to
+     the block came out at 768 / screen height of its normal size: unreadable
+     on a 1440p or 4K screen. The tip is parented to a holder of our own,
+     scaled back to an effective scale of 1, and still points at the block.
+     Blizzard's pooled tip frame is never written to (Aurora's HelpTip.lua has
+     the taint reason). Blizzard's autoHorizontalSlide compares the tip's width
+     with UIParent's edges as if both had one scale, so the tip opens toward
+     the middle of the screen from the block's side instead. ]]
+local function GetHelpTipHolder(block)
+    local holder = block.helpTipHolder
+    if not holder then
+        holder = _G.CreateFrame("Frame", nil, block)
+        holder:SetAllPoints(block)
+        block.helpTipHolder = holder
+    end
+    local scale = block:GetEffectiveScale()
+    if scale > 0 then
+        holder:SetScale(1 / scale)
+    end
+    return holder
+end
+local function ShowBlockHelpTip(block)
+    local info = block.helpTipInfo
+    info.alignment = block.side == "right" and _G.HelpTip.Alignment.Right or _G.HelpTip.Alignment.Left
+    return _G.HelpTip:Show(GetHelpTipHolder(block), info, block)
+end
+local function HideBlockHelpTip(block)
+    if block.helpTipHolder then
+        _G.HelpTip:Hide(block.helpTipHolder, block.helpTipInfo.text)
+    end
+end
+
 local testCell = _G.UIParent:CreateFontString()
 Scale.Point(testCell, "CENTER")
 Scale.Size(testCell, 500, 20)
@@ -904,8 +938,6 @@ function Infobar:CreateBlocks()
                     text = _G.GAMETIME_TOOLTIP_CALENDAR_INVITES,
                     buttonStyle = _G.HelpTip.ButtonStyle.Close,
                     targetPoint = _G.HelpTip.Point.TopEdgeCenter,
-                    alignment = _G.HelpTip.Alignment.Right,
-                    autoHorizontalSlide = true,
                     onHideCallback = function( ... )
                         block.alertHidden = true
                     end
@@ -991,9 +1023,9 @@ function Infobar:CreateBlocks()
                 end
                 block.invites = _G.C_Calendar.GetNumPendingInvites()
                 if block.invites > 0 and not block.alertHidden then
-                    block.alertHidden = not _G.HelpTip:Show(block, block.helpTipInfo)
+                    block.alertHidden = not ShowBlockHelpTip(block)
                 else
-                    _G.HelpTip:Hide(block, block.helpTipInfo.text)
+                    HideBlockHelpTip(block)
                 end
             end,
             events = clockEvents,
@@ -1866,8 +1898,6 @@ function Infobar:CreateBlocks()
                     text = _G.TUTORIAL36:match("(.-%p)"),
                     buttonStyle = _G.HelpTip.ButtonStyle.Close,
                     targetPoint = _G.HelpTip.Point.TopEdgeCenter,
-                    alignment = _G.HelpTip.Alignment.Left,
-                    autoHorizontalSlide = true,
                     onHideCallback = function( ... )
                         block.alertHidden = true
                     end
@@ -2048,9 +2078,9 @@ function Infobar:CreateBlocks()
                     itemSlots.lowSlot = lowSlot
 
                     if lowDur < 0.1 and not block.alertHidden then
-                        block.alertHidden = not _G.HelpTip:Show(block, block.helpTipInfo)
+                        block.alertHidden = not ShowBlockHelpTip(block)
                     else
-                        _G.HelpTip:Hide(block, block.helpTipInfo.text)
+                        HideBlockHelpTip(block)
                     end
                     block.dataObj.text = round(lowDur * 100) .. "%"
                     block.dataObj.iconR, block.dataObj.iconG, block.dataObj.iconB = RealUI.GetDurabilityColor(lowMin, lowMax):GetRGB()
