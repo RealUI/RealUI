@@ -316,8 +316,19 @@ end
 -- each button once, when the engine creates it, and buttons are never
 -- touched afterwards). Kind, cancel and pandemic are fixed per row; filters,
 -- sort, count, spacing, wrap and anchor are live.
+-- B360: where the stack count and the timer sit on every row's icons, one
+-- choice for all rows and characters (profile `textPlacement`; AuraStyle.lua
+-- TEXT_PLACEMENTS). It is part of the signature, so a change builds (or takes
+-- back from the pool) containers whose buttons carry it, on the refresh the
+-- options ask for: at once out of combat, else when combat ends.
+local function TextPlacement()
+    local db = AurasAddon.db
+    return (db and db.profile.textPlacement == "classic") and "classic" or "corners"
+end
+
 local function Signature(rowKey, settings)
     return LOOK_VERSION .. ":" .. Whole(settings.size, 28)
+        .. ":" .. TextPlacement()
         .. (OthersPlain(rowKey, settings) and ":plain" or "")
 end
 
@@ -329,7 +340,7 @@ end
 -- (addon-references/oUF/elements/auras.lua:96-205), then the core look.
 -- Runs inside the engine: once per pre-created button while the group is
 -- added, and again whenever the engine needs more buttons, in combat too.
-local function MakeInitializer(def, size, grey, dispelColors)
+local function MakeInitializer(def, size, grey, dispelColors, placement)
     local RealUI = _G.RealUI
     return function(button)
         button:SetSize(size, size)
@@ -357,8 +368,8 @@ local function MakeInitializer(def, size, grey, dispelColors)
         textParent:SetAllPoints()
         textParent:SetFrameLevel(cooldown:GetFrameLevel() + 1)
 
+        -- Placed by the look below (B360: `placement`).
         local count = textParent:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-        count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
         button:SetApplicationCount(count, {})
 
         -- Debuffs: the 1px border in the dispel type's colour. PreserveAsset
@@ -376,7 +387,6 @@ local function MakeInitializer(def, size, grey, dispelColors)
         end
 
         local time = textParent:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-        time:SetPoint("BOTTOM", button, "BOTTOM", 0, 1)
         button:SetDurationText(time, {
             textFormat = RealUI.GetAuraDurationTextFormat(),
             textFormatter = RealUI.GetAuraDurationFormatter(),
@@ -396,6 +406,7 @@ local function MakeInitializer(def, size, grey, dispelColors)
         }, {
             pandemic = def.pandemic,
             size = size,
+            textPlacement = placement,
         })
     end
 end
@@ -421,12 +432,13 @@ local function Build(def, settings, host, othersPlain)
     local size = Whole(settings.size, 28)
     local base = Filters.GetBaseFilter(def.kind)
     local dispelColors = UnitFrames:GetDispelColors()
+    local placement = TextPlacement()
     local built = Call("SetSize", container.SetSize, container, 1, 1)
         and Call("AddAuraGroup main", container.AddAuraGroup, container, GROUP_MAIN, base, {
-            initializeFrame = MakeInitializer(def, size, false, dispelColors),
+            initializeFrame = MakeInitializer(def, size, false, dispelColors, placement),
         })
         and Call("AddAuraGroup others", container.AddAuraGroup, container, GROUP_OTHERS, base .. "|!PLAYER", {
-            initializeFrame = MakeInitializer(def, size, not othersPlain, dispelColors),
+            initializeFrame = MakeInitializer(def, size, not othersPlain, dispelColors, placement),
         })
         and Call("SetAuraGroupEnabled others", container.SetAuraGroupEnabled, container, GROUP_OTHERS, false)
     if built and def.enchants then
@@ -437,7 +449,7 @@ local function Build(def, settings, host, othersPlain)
             local slot = slots and slots[slotName]
             if slot ~= nil then
                 built = Call("AddItemEnchantment " .. slotName, container.AddItemEnchantment, container, slot, {
-                    initializeFrame = MakeInitializer(def, size, false, dispelColors),
+                    initializeFrame = MakeInitializer(def, size, false, dispelColors, placement),
                 }) and Call("SetItemEnchantmentEnabled " .. slotName, container.SetItemEnchantmentEnabled,
                     container, slot, true) and built
             end

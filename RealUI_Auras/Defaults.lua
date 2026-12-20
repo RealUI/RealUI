@@ -226,6 +226,12 @@ AurasAddon.defaults = {
         -- 7.2, AS-D7 a): the player buff row skips them. On; one value for
         -- every character.
         hideTracked = true,
+        -- B360: where the stack count and the timer sit on every row's icons
+        -- and on the totem timers: "corners" (count top left, timer bottom
+        -- right, flush; the default, existing accounts included, since they
+        -- have no value saved) or "classic" (count top right, timer bottom
+        -- centre). One value for every character.
+        textPlacement = "corners",
         layouts = {
             [1] = { rows = RowDefaults(1) },
             [2] = { rows = RowDefaults(2) },

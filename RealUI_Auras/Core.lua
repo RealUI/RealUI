@@ -306,6 +306,11 @@ function AurasAddon:OnInitialize()
     -- carry (schema 2 is already stamped on accounts that ran the build).
     self.Migration.CarryPrivateAuras()
 
+    -- B360: the totem timers in RealUI core follow the rows' text placement.
+    if _G.RealUI and _G.RealUI.SetAuraTextPlacement then
+        _G.RealUI.SetAuraTextPlacement(self.db.profile.textPlacement)
+    end
+
     -- Register with the install wizard (API defined by realui-display-wizard spec)
     if RealUI and RealUI.InstallWizard and RealUI.InstallWizard.RegisterStage then
         RealUI.InstallWizard:RegisterStage("STAGE_COOLDOWNS", {

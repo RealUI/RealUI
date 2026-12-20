@@ -34,6 +34,22 @@ local function GetTotemTimerFont()
     return TOTEM_TIMER_FONT
 end
 
+-- B356: the timer where the aura rows' timers sit, not Blizzard's centre.
+-- B360: that place is the aura rows' text placement (AuraStyle.lua), the
+-- bottom right corner by default, so the totem timers move with the option.
+-- The totem buttons are RealUI's own, not secure: re-anchored at any time.
+local function PlaceTotemTimer(totem, placement)
+    local cooldown = totem.Cooldown
+    local countdown = cooldown and cooldown.GetCountdownFontString and cooldown:GetCountdownFontString()
+    if not countdown then return end
+    local point, x, y = "BOTTOM", 0, 1
+    if RealUI.GetAuraTextAnchor then
+        point, x, y = RealUI.GetAuraTextAnchor("time", placement)
+    end
+    countdown:ClearAllPoints()
+    countdown:SetPoint(point, totem, point, x, y)
+end
+
 local function CreateTotems(parent)
     local container = _G.CreateFrame("Frame", nil, parent)
     container:SetPoint("TOPLEFT", parent, "BOTTOMLEFT", 10, -4)
@@ -64,16 +80,17 @@ local function CreateTotems(parent)
         if timerFont and cooldown.SetCountdownFont then
             cooldown:SetCountdownFont(timerFont)
         end
-        -- B356: at the bottom of the icon, as the aura rows' timers sit
-        -- (RealUI_Auras Rows.lua, BOTTOM 0 1), not Blizzard's centre.
-        local countdown = cooldown.GetCountdownFontString and cooldown:GetCountdownFontString()
-        if countdown then
-            countdown:ClearAllPoints()
-            countdown:SetPoint("BOTTOM", totem, "BOTTOM", 0, 1)
-        end
         totem.Cooldown = cooldown
+        PlaceTotemTimer(totem)
 
         Totems[index] = totem
+    end
+    if RealUI.RegisterAuraTextPlacementCallback then
+        RealUI.RegisterAuraTextPlacementCallback(function(placement)
+            for index = 1, #Totems do
+                PlaceTotemTimer(Totems[index], placement)
+            end
+        end)
     end
 
     -- B247: oUF shows a slot when GetTotemInfo's haveTotem is true. On WoW

@@ -287,6 +287,40 @@ function BuildUnitOptions(tab, order)
                 NotifyChange()
             end,
         }
+        -- B360 (owner 2026-12-20): both placements, the corners the default.
+        -- Every row is rebuilt with it (Rows.lua Signature); the totem timers
+        -- move at once (AuraStyle.lua SetAuraTextPlacement).
+        args.textPlacement = {
+            name = "Stack count and timer",
+            desc = "Where the numbers sit on the icons of every aura row, on every unit tab and"
+                .. " both layouts, and on the totem timers. In the corners: the stack count at the"
+                .. " top left and the timer at the bottom right, both flush to the corner, so more"
+                .. " of the icon shows. Top right and bottom centre: the stack count at the top"
+                .. " right and the timer at the bottom middle, as in earlier versions. Applies to"
+                .. " all characters, at once; the aura rows in combat when combat ends.",
+            type = "select",
+            values = {
+                corners = "In the corners (stacks top left, timer bottom right)",
+                classic = "Top right and bottom centre",
+            },
+            sorting = { "corners", "classic" },
+            width = "double",
+            order = 4.5,
+            disabled = function() return not AurasAddon:IsActive() end,
+            get = function()
+                return AurasAddon.db.profile.textPlacement == "classic" and "classic" or "corners"
+            end,
+            set = function(_, value)
+                AurasAddon.db.profile.textPlacement = (value == "classic") and "classic" or "corners"
+                if _G.RealUI and _G.RealUI.SetAuraTextPlacement then
+                    _G.RealUI.SetAuraTextPlacement(AurasAddon.db.profile.textPlacement)
+                end
+                if not AurasAddon:RequestRefresh() then
+                    _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
+                end
+                NotifyChange()
+            end,
+        }
     end
     if tab.key == "player" or tab.key == "target" then
         -- B307 (AS-D31 a): how the two rows stand above the frame, one choice

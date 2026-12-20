@@ -21,10 +21,73 @@ local RealUI = private.RealUI
      AS-D19 a: on icons under 24 units (the boss rows' 20) both texts use the
      10px NumberFont_Shadow_Tiny, so the count and a "59m" fit one above the
      other. Icons of 24 and over keep NumberFont_Outline_Med for the count and
-     NumberFont_Shadow_Small for the time. The anchors are the same for both. ]]
+     NumberFont_Shadow_Small for the time. The anchors are the same for both.
+
+     B360: the count and the time can sit in the icon's corners instead
+     (opts.textPlacement, below). ]]
 
 -- AS-D19 a: icons with an edge below this use the tiny number font.
 local SMALL_ICON_SIZE = 24
+
+--[[ B360 (kubalibre's mockup; owner 2026-12-20: an option on the Auras page,
+     the corners the default): where the stack count and the timer sit.
+       corners  the count in the top left corner, the timer in the bottom
+                right, both flush to the corner: the text box reaches one
+                unit out over the icon's 1px black border, so the digits
+                meet the icon's edge and more of the icon shows
+       classic  AS-D6 a's places: the count at the top right, inset 1, the
+                timer at the bottom centre, raised 1
+     RealUI_Auras keeps the choice (its profile's `textPlacement`), tells the
+     core through RealUI.SetAuraTextPlacement and hands it to each row it
+     builds (opts.textPlacement). The totem timers (Units/Player.lua, B356)
+     follow the aura timers through RealUI.GetAuraTextAnchor and the
+     callback. A caller that passes no placement, and the raid cells' mini
+     icons (opts.small), keep the classic places. Without RealUI_Auras the
+     totem timers take the default. ]]
+local TEXT_PLACEMENTS = {
+    corners = {
+        count = { "TOPLEFT", -1, 1 },
+        time = { "BOTTOMRIGHT", 1, -1 },
+    },
+    classic = {
+        count = { "TOPRIGHT", -1, -1 },
+        time = { "BOTTOM", 0, 1 },
+    },
+}
+local DEFAULT_TEXT_PLACEMENT = "corners"
+local textPlacement = DEFAULT_TEXT_PLACEMENT
+local textPlacementCallbacks = {}
+
+--- The anchor of the count or the time on an aura icon.
+-- @param which     "count" or "time"
+-- @param placement "corners" or "classic"; nil for the current choice
+-- @return point, x, y (the same point on the icon and on the text)
+function RealUI.GetAuraTextAnchor(which, placement)
+    local anchors = TEXT_PLACEMENTS[placement or textPlacement] or TEXT_PLACEMENTS[DEFAULT_TEXT_PLACEMENT]
+    local anchor = anchors[which] or anchors.time
+    return anchor[1], anchor[2], anchor[3]
+end
+
+function RealUI.GetAuraTextPlacement()
+    return textPlacement
+end
+
+--- Set by RealUI_Auras from its saved choice, and when the player changes it.
+-- Calls every registered callback with the new placement when it changes.
+function RealUI.SetAuraTextPlacement(placement)
+    if not TEXT_PLACEMENTS[placement] then
+        placement = DEFAULT_TEXT_PLACEMENT
+    end
+    if placement == textPlacement then return end
+    textPlacement = placement
+    for i = 1, #textPlacementCallbacks do
+        _G.pcall(textPlacementCallbacks[i], placement)
+    end
+end
+
+function RealUI.RegisterAuraTextPlacementCallback(func)
+    textPlacementCallbacks[#textPlacementCallbacks + 1] = func
+end
 
 -- B308: the outline on the count and the time of the aura rows (every caller
 -- but the raid cells' mini icons, opts.small). The font object still gives
@@ -146,6 +209,9 @@ end
 --                small     the raid cells' mini icons keep their look: the
 --                          count stays where the caller put it and `size`
 --                          is ignored, so the fonts stay as below
+--                textPlacement  B360: "corners" or "classic" (see
+--                          TEXT_PLACEMENTS); nil is classic. Ignored with
+--                          `small`.
 --                size      the icon's edge in units, the number the row's
 --                          buttons are sized to (AddGroup's `size`). Under
 --                          24, the count and the time both use
@@ -159,6 +225,10 @@ function RealUI.StyleAuraButton(button, widgets, opts)
     -- AS-D19 a. `size` is a profile setting, never aura data.
     local size = opts.size
     local tiny = not opts.small and _G.type(size) == "number" and size < SMALL_ICON_SIZE
+    -- B360: the caller's choice, captured when its row was built, never the
+    -- current one: the engine runs this again for new buttons later, in
+    -- combat too, and they must match the row's other buttons.
+    local placement = (not opts.small and opts.textPlacement) or "classic"
 
     if icon then
         _G.Aurora.Base.CropIcon(icon, button)
@@ -190,17 +260,19 @@ function RealUI.StyleAuraButton(button, widgets, opts)
     end
 
     -- AS-D6 a: the count at the top right, the time at the bottom centre, so
-    -- "9m" and a count of 3 no longer read as "9m3". The count FontString may
-    -- sit on a text frame above the cooldown; it is anchored to the button,
-    -- which that frame covers exactly.
+    -- "9m" and a count of 3 no longer read as "9m3"; B360's corners keep them
+    -- apart too (top left, bottom right). The count FontString may sit on a
+    -- text frame above the cooldown; it is anchored to the button, which
+    -- that frame covers exactly.
     local count = widgets.count
     if count then
         local countFont = tiny and "NumberFont_Shadow_Tiny" or "NumberFont_Outline_Med"
         count:SetFontObject(countFont)
         if not opts.small then
             OutlineNumbers(count, countFont, tiny)
+            local point, x, y = RealUI.GetAuraTextAnchor("count", placement)
             count:ClearAllPoints()
-            count:SetPoint("TOPRIGHT", button, "TOPRIGHT", -1, -1)
+            count:SetPoint(point, button, point, x, y)
         end
     end
 
@@ -234,7 +306,8 @@ function RealUI.StyleAuraButton(button, widgets, opts)
         if not opts.small then
             OutlineNumbers(time, timeFont, tiny)
         end
+        local point, x, y = RealUI.GetAuraTextAnchor("time", placement)
         time:ClearAllPoints()
-        time:SetPoint("BOTTOM", button, "BOTTOM", 0, 1)
+        time:SetPoint(point, button, point, x, y)
     end
 end
