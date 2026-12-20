@@ -207,7 +207,6 @@ local UpdateAngle do
             if meta.endTextures then
                 for _, info in _G.ipairs(meta.endTextures) do
                     PlaceEndTexture(meta, info)
-                    SetRowShift(info.texture, meta)
                 end
             end
         end
@@ -610,7 +609,8 @@ function AngleStatusBarMixin:GetTrackWidth()
 end
 
 -- An end texture sits at the track's full end: the right end filling from
--- the left, the left end when reversed. Its colour fades in toward that end.
+-- the left, the left end when reversed, its art mirrored there. The row shift
+-- is applied last, so the slant survives the texture coordinates.
 function PlaceEndTexture(meta, info)
     local texture, side = info.texture, meta.isReverseFill and "LEFT" or "RIGHT"
     texture:ClearAllPoints()
@@ -618,36 +618,36 @@ function PlaceEndTexture(meta, info)
     texture:SetPoint("BOTTOM" .. side, meta.track)
     -- A share of the bar's height, so it follows a HuD size change
     texture:SetWidth(_G.max(3, _G.floor(meta.minWidth * info.share + 0.5)))
-    local clear, color = info.clear, info.color
     if meta.isReverseFill then
-        texture:SetGradient("HORIZONTAL", color, clear)
+        texture:SetTexCoord(1, 0, 0, 1)
     else
-        texture:SetGradient("HORIZONTAL", clear, color)
+        texture:SetTexCoord(0, 1, 0, 1)
+    end
+    if meta.minWidth > 0 then
+        SetRowShift(texture, meta)
     end
 end
 
 --- A glow over the fill at the bar's full end, inside the border, with the
---- bar's slant (the track's row shift): the over-absorb mark (B365). It sits
---- on the chrome, under the border. Follows the fill direction.
+--- bar's slant (the track's row shift): the over-absorb mark (B365), drawn
+--- with Blizzard's own over-absorb art (soft falloff built in, additive), as
+--- its unit frames and nameplates do. It sits on the chrome, under the
+--- border. Follows the fill direction. r, g, b tint it (1, 1, 1 for none).
 function AngleStatusBarMixin:CreateEndGlow(share, r, g, b, a)
     local meta = bars[self]
     local texture = meta.chrome:CreateTexture(nil, "ARTWORK")
-    texture:SetTexture([[Interface\Buttons\WHITE8x8]])
+    texture:SetTexture([[Interface\RaidFrame\Shield-Overshield]])
     texture:SetBlendMode("ADD")
+    texture:SetVertexColor(r or 1, g or 1, b or 1, a or 1)
     texture:SetTexelSnappingBias(0.0)
     texture:SetSnapToPixelGrid(false)
     local info = {
         texture = texture,
         share = share,
-        color = _G.CreateColor(r, g, b, a or 1),
-        clear = _G.CreateColor(r, g, b, 0),
     }
     meta.endTextures = meta.endTextures or {}
     _G.tinsert(meta.endTextures, info)
     PlaceEndTexture(meta, info)
-    if meta.minWidth > 0 then
-        SetRowShift(texture, meta)
-    end
     return texture
 end
 

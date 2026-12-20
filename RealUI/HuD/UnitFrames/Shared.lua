@@ -292,7 +292,7 @@ local function CreateHealthBar(parent, info, isAngled, unitToken)
         -- B365: the shield fits in the missing health after the incoming heals;
         -- the rest (all of it at full health) shows as the glow below
         Health.damageAbsorbClampMode = _G.Enum.UnitDamageAbsorbClampMode.MissingHealth
-        Health.OverDamageAbsorbIndicator = Health:CreateEndGlow(1 / 3, 0.75, 0.85, 1.0, 0.9)
+        Health.OverDamageAbsorbIndicator = Health:CreateEndGlow(0.75, 1, 1, 1, 1)
         Health.OverDamageAbsorbIndicator:SetAlpha(0)
 
         local HealAbsorb = parent:CreateAngle("Prediction", nil, Health)
