@@ -93,6 +93,17 @@ local function ShowBlockHelpTip(block)
     info.alignment = block.side == "right" and _G.HelpTip.Alignment.Right or _G.HelpTip.Alignment.Left
     return _G.HelpTip:Show(GetHelpTipHolder(block), info, block)
 end
+--[[ B403: Blizzard calls onHideCallback for every close, including our own
+     HideBlockHelpTip when the alert's condition clears (a repair, the invites
+     answered) and a hide of the block. Only the user's click on the close
+     button (Acknowledge, acknowledged = true) keeps the alert away for the
+     session; any other close leaves it free to show again on the next drop
+     under 10% or the next pending invite. ]]
+local function OnBlockHelpTipHidden(acknowledged, block)
+    if acknowledged then
+        block.alertHidden = true
+    end
+end
 local function HideBlockHelpTip(block)
     if block.helpTipHolder then
         _G.HelpTip:Hide(block.helpTipHolder, block.helpTipInfo.text)
@@ -938,9 +949,8 @@ function Infobar:CreateBlocks()
                     text = _G.GAMETIME_TOOLTIP_CALENDAR_INVITES,
                     buttonStyle = _G.HelpTip.ButtonStyle.Close,
                     targetPoint = _G.HelpTip.Point.TopEdgeCenter,
-                    onHideCallback = function( ... )
-                        block.alertHidden = true
-                    end
+                    onHideCallback = OnBlockHelpTipHidden,
+                    callbackArg = block,
                 }
 
                 Infobar:ScheduleRepeatingTimer(function()
@@ -1023,7 +1033,7 @@ function Infobar:CreateBlocks()
                 end
                 block.invites = _G.C_Calendar.GetNumPendingInvites()
                 if block.invites > 0 and not block.alertHidden then
-                    block.alertHidden = not ShowBlockHelpTip(block)
+                    ShowBlockHelpTip(block)
                 else
                     HideBlockHelpTip(block)
                 end
@@ -1898,9 +1908,8 @@ function Infobar:CreateBlocks()
                     text = _G.TUTORIAL36:match("(.-%p)"),
                     buttonStyle = _G.HelpTip.ButtonStyle.Close,
                     targetPoint = _G.HelpTip.Point.TopEdgeCenter,
-                    onHideCallback = function( ... )
-                        block.alertHidden = true
-                    end
+                    onHideCallback = OnBlockHelpTipHidden,
+                    callbackArg = block,
                 }
             end,
             OnClick = function(block, ...)
@@ -2078,7 +2087,7 @@ function Infobar:CreateBlocks()
                     itemSlots.lowSlot = lowSlot
 
                     if lowDur < 0.1 and not block.alertHidden then
-                        block.alertHidden = not ShowBlockHelpTip(block)
+                        ShowBlockHelpTip(block)
                     else
                         HideBlockHelpTip(block)
                     end
