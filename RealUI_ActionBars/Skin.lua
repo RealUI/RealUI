@@ -222,9 +222,9 @@ end
      StancePetBar.lua adopts Blizzard's own StanceButton/PetActionButton frames
      instead of reimplementing the secure shapeshift/pet behavior, so those
      buttons never pass through the LAB path above: SetupSkins only walks bars
-     1-6. Nothing else picked them up either — Aurora's StanceButtonTemplate
-     skin is gated behind `private.isClassic and not private.disabled.mainmenubar`
-     and RealUI_Skins sets that disable flag — so once Bartender4 (which used to
+     1-6. Nothing else picked them up either — Aurora's Mainline action bar
+     skin has no stance button path (its classic-only one was removed as
+     unreachable, B329) — so once Bartender4 (which used to
      own these bars) was out of the picture, the stance and pet bars kept full
      Blizzard chrome, with or without Masque: no group ever registered them.
 
