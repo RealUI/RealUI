@@ -8,6 +8,9 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 -- - SetMinMaxValues(min, max) then GetMinMaxValues() returns (min, max)
 -- - SetValue(v) (where min <= v <= max) then GetValue() returns v
 -- - SetStatusBarColor(r, g, b, a) then GetStatusBarColor() returns (r, g, b, a)
+-- hud-bar-fill (model A): the setters go to the bar's track and the getters
+-- read it back; the timer edge case checks GetTimerDuration does too, and
+-- that SetMinMaxValues releases it (CHECKPOINT S.11 step 5).
 
 local RealUI = _G.RealUI
 
@@ -165,6 +168,44 @@ local function RunAngleStatusBarRoundTripTest()
             failures = failures + 1
             _G.print("|cffff0000[FAIL]|r edge: SetStatusBarColor(0,1,0.5,1) round-trip failed")
         end
+        bar:Hide()
+    end
+
+    -- Edge: a timer goes to the track and reads back; a changed range releases
+    -- it (CHECKPOINT S.11 step 5). Whether an unchanged range does too was not
+    -- measured: it is printed as a reading, not a failure (CHECKPOINT R's
+    -- interrupted cast depends on it: oUF sets 0..1 then 1).
+    local function TimedBar()
+        local bar = AngleStatusBar:CreateAngle("StatusBar", nil, parentFrame)
+        bar:SetSize(200, 14)
+        bar:SetMinMaxValues(0, 1)
+        local duration = _G.C_DurationUtil.CreateDuration()
+        duration:SetTimeFromStart(_G.GetTime(), 3)
+        bar:SetTimerDuration(duration, _G.Enum.StatusBarInterpolation.Immediate, _G.Enum.StatusBarTimerDirection.ElapsedTime)
+        return bar
+    end
+    do
+        local bar = TimedBar()
+        if not bar:GetTimerDuration() then
+            failures = failures + 1
+            _G.print("|cffff0000[FAIL]|r edge: SetTimerDuration -> GetTimerDuration() = nil")
+        end
+        bar:SetMinMaxValues(0, 2)
+        bar:SetValue(0.5)
+        if bar:GetTimerDuration() ~= nil or bar:GetValue() ~= 0.5 then
+            failures = failures + 1
+            _G.print(("|cffff0000[FAIL]|r edge: after a changed range, timer %s, GetValue() = %s"):format(
+                tostring(bar:GetTimerDuration()), tostring(bar:GetValue())))
+        end
+        bar:Hide()
+    end
+    do
+        local bar = TimedBar()
+        bar:SetMinMaxValues(0, 1)
+        bar:SetValue(0.5)
+        local released = bar:GetTimerDuration() == nil and bar:GetValue() == 0.5
+        _G.print(("|cff00ccff[READING]|r unchanged range 0..1 after a timer: %s (timer %s, GetValue() = %s)"):format(
+            released and "released" or "NOT released", tostring(bar:GetTimerDuration()), tostring(bar:GetValue())))
         bar:Hide()
     end
 

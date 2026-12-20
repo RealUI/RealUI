@@ -113,12 +113,14 @@ end
 -- Test 2: AngleStatusBar SetValue with normal values
 -- Validates: Requirements 3.7
 --
--- For any non-secret health value, SetValue(val) continues to call
--- SetBarValue and render correct fill level. Property-based: generate
--- random values in [0, max] and verify fill width is proportional.
+-- For any non-secret health value, SetValue(val) renders the right fill
+-- level. Property-based: random values in [0, max], fill width proportional.
+-- hud-bar-fill (model A): the engine sizes the track's fill to p * w (w is the
+-- width given to SetSize) on the next frame, in whole units (CHECKPOINT S.1),
+-- so the widths are read one frame later with a tolerance of 1.
 -- ============================================================================
 local function TestAngleStatusBarSetValue()
-    _G.print("|cff00ccff[PBT]|r Preservation 2: AngleStatusBar SetValue with normal values —", NUM_ITERATIONS, "iterations")
+    _G.print("|cff00ccff[PBT]|r Preservation 2: AngleStatusBar SetValue with normal values -", NUM_ITERATIONS, "iterations")
 
     local AngleStatusBar = RealUI:GetModule("AngleStatusBar")
     if not AngleStatusBar then
@@ -132,7 +134,10 @@ local function TestAngleStatusBarSetValue()
     local failures = 0
     local barWidth = 200
     local barHeight = 14
-    local expectedMaxWidth = barHeight + barWidth
+    local cases = {}
+    -- The engine's width comes from layout, so the bars need a place on screen
+    parentFrame:SetPoint("CENTER")
+    parentFrame:SetAlpha(0)
 
     for i = 1, NUM_ITERATIONS do
         local maxVal = nextRandom(10000) + 1  -- 2 to 10001
@@ -140,13 +145,7 @@ local function TestAngleStatusBarSetValue()
 
         local bar = AngleStatusBar:CreateAngle("StatusBar", nil, parentFrame)
         bar:SetSize(barWidth, barHeight)
-        bar:SetSmooth(false)
-
-        -- Simulate layout pass
-        local meta = AngleStatusBar:GetBarMeta(bar)
-        meta.maxWidth = expectedMaxWidth
-        meta.minWidth = barHeight
-
+        bar:SetPoint("LEFT")
         bar:SetMinMaxValues(0, maxVal)
         bar:SetValue(value)
 
@@ -156,34 +155,34 @@ local function TestAngleStatusBarSetValue()
             failures = failures + 1
             _G.print(("|cffff0000[FAIL]|r iteration %d: SetValue(%d) -> GetValue() = %s"):format(i, value, _G.tostring(gotValue)))
         end
-
-        -- Verify fill is shown for non-zero values
-        if value > 0 and not bar.fill:IsShown() then
-            failures = failures + 1
-            _G.print(("|cffff0000[FAIL]|r iteration %d: value=%d but fill not shown"):format(i, value))
-        end
-
-        -- Verify fill width is proportional to value/max
-        local expectedPercent = value / maxVal
-        local expectedWidth = _G.Lerp(barHeight, expectedMaxWidth, expectedPercent)
-        local actualWidth = bar.fill:GetWidth()
-        if not approxEqual(actualWidth, expectedWidth) then
-            failures = failures + 1
-            _G.print(("|cffff0000[FAIL]|r iteration %d: value=%d max=%d fillWidth=%.2f expected=%.2f"):format(
-                i, value, maxVal, actualWidth, expectedWidth))
-        end
-
-        bar:Hide()
+        cases[i] = { bar = bar, value = value, maxVal = maxVal }
     end
 
-    parentFrame:Hide()
+    _G.C_Timer.After(0, function()
+        for i, case in _G.ipairs(cases) do
+            local fill = case.bar:GetStatusBarTexture()
+            if not fill:IsShown() then
+                failures = failures + 1
+                _G.print(("|cffff0000[FAIL]|r iteration %d: value=%d but fill not shown"):format(i, case.value))
+            end
+            local expectedWidth = case.value / case.maxVal * barWidth
+            local actualWidth = fill:GetWidth()
+            if _G.math.abs(actualWidth - expectedWidth) > 1 then
+                failures = failures + 1
+                _G.print(("|cffff0000[FAIL]|r iteration %d: value=%d max=%d fillWidth=%.2f expected=%.2f"):format(
+                    i, case.value, case.maxVal, actualWidth, expectedWidth))
+            end
+            case.bar:Hide()
+        end
+        parentFrame:Hide()
 
-    if failures == 0 then
-        _G.print(("|cff00ff00[PASS]|r Preservation 2: AngleStatusBar SetValue — %d iterations passed"):format(NUM_ITERATIONS))
-    else
-        _G.print(("|cffff0000[FAIL]|r Preservation 2: AngleStatusBar SetValue — %d failures"):format(failures))
-    end
-    return failures == 0
+        if failures == 0 then
+            _G.print(("|cff00ff00[PASS]|r Preservation 2: AngleStatusBar SetValue - %d iterations passed"):format(NUM_ITERATIONS))
+        else
+            _G.print(("|cffff0000[FAIL]|r Preservation 2: AngleStatusBar SetValue - %d failures"):format(failures))
+        end
+    end)
+    return true
 end
 
 

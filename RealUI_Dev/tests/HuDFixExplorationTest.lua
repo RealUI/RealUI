@@ -17,16 +17,12 @@ local RealUI = _G.RealUI
 -- Test 1: CastBar SetTimerDuration / GetTimerDuration (Defects 1.2, 1.4)
 -- Validates: Requirements 2.2, 2.4
 --
--- On unfixed code: The native timer's SetTimerDuration works (accessible via
--- metatable), but the native timer internally updates the native StatusBar
--- value — our AngleStatusBar's SetBarValue never gets called because there
--- is no OnUpdate hook to sync the native timer progress to the custom
--- .fill texture rendering. The bar stays at 0.
---
--- We can't call SetTimerDuration directly from test code because it requires
--- a native Duration userdata object (from UnitCastingDuration). Instead, we
--- verify the custom OnUpdate property is set and that SetBarValue works
--- when called with normal values (the OnUpdate drives this in practice).
+-- Rewritten for hud-bar-fill (model A): the cast fill is the engine's alone.
+-- oUF's SetTimerDuration reaches the bar's track, which runs the timer; no Lua
+-- writer (OnUpdate value, SetBarValue) is left on a cast bar. Checked here: the
+-- live cast bar's OnUpdate is a function (it keeps the hold and the reset),
+-- a timer set on a CastBar lands on the track and reads back through the
+-- mixin, and the outer bar's own native timer stays empty (one engine state).
 -- ============================================================================
 local function TestCastBarTimerDuration()
     _G.print("|cff00ccff[PBT]|r Test 1: CastBar SetTimerDuration/GetTimerDuration (Defects 1.2, 1.4)")
@@ -38,63 +34,45 @@ local function TestCastBarTimerDuration()
     end
 
     local CastBars = RealUI:GetModule("CastBars")
-
-    -- Check that a live castbar has the custom OnUpdate property set
-    local castbar
-    if CastBars then
-        castbar = CastBars.player or CastBars.target or CastBars.focus
-    end
-    if not castbar then
-        local playerFrame = _G["RealUIPlayerFrame"]
-        if playerFrame and playerFrame.Castbar then
-            castbar = playerFrame.Castbar
-        end
-    end
-
-    if castbar and castbar.OnUpdate then
-        -- Verify the custom OnUpdate is a function (oUF uses element.OnUpdate)
-        if type(castbar.OnUpdate) ~= "function" then
-            _G.print("|cffff0000[FAIL]|r Castbar.OnUpdate is not a function — oUF won't use custom OnUpdate")
-            return false
-        end
-    elseif castbar then
-        _G.print("|cffff0000[FAIL]|r Castbar.OnUpdate not set — native timer won't sync to AngleStatusBar fill")
+    local castbar = CastBars and (CastBars.player or CastBars.target or CastBars.focus)
+    if castbar and type(castbar.OnUpdate) ~= "function" then
+        _G.print("|cffff0000[FAIL]|r Castbar.OnUpdate is not a function - the hold and the reset would not run")
         return false
     end
 
-    -- Verify SetBarValue works on a CastBar-type AngleStatusBar
     local parentFrame = _G.CreateFrame("Frame", nil, _G.UIParent)
     parentFrame:SetSize(260, 28)
-
     local testBar = AngleStatusBar:CreateAngle("CastBar", nil, parentFrame)
     testBar:SetSize(230, 8)
-    testBar:SetSmooth(false)
-
     local meta = AngleStatusBar:GetBarMeta(testBar)
-    meta.minVal = 0
-    meta.maxVal = 5
 
-    -- Simulate what the custom OnUpdate does: call SetBarValue directly
-    AngleStatusBar:SetBarValue(testBar, 2.5)
+    local duration = _G.C_DurationUtil.CreateDuration()
+    duration:SetTimeFromStart(_G.GetTime(), 3)
+    testBar:SetTimerDuration(duration, _G.Enum.StatusBarInterpolation.Immediate, _G.Enum.StatusBarTimerDirection.ElapsedTime)
 
-    if meta.value ~= 2.5 then
-        _G.print("|cffff0000[FAIL]|r SetBarValue did not update meta.value (got", _G.tostring(meta.value), "expected 2.5)")
-        parentFrame:Hide()
-        return false
+    local ok = true
+    if not meta.track or not meta.track:GetTimerDuration() then
+        _G.print("|cffff0000[FAIL]|r the timer did not reach the track")
+        ok = false
+    elseif not testBar:GetTimerDuration() then
+        _G.print("|cffff0000[FAIL]|r GetTimerDuration() through the mixin is nil")
+        ok = false
+    end
+    local nativeGetTimer = _G.getmetatable(testBar).__index.GetTimerDuration
+    if nativeGetTimer and nativeGetTimer(testBar) then
+        _G.print("|cffff0000[FAIL]|r the outer bar holds a timer of its own (two engine states)")
+        ok = false
+    end
+    if testBar:GetStatusBarTexture() ~= meta.trackFill then
+        _G.print("|cffff0000[FAIL]|r GetStatusBarTexture() is not the track's fill")
+        ok = false
     end
 
-    -- Verify fill width is proportional (2.5/5 = 50%)
-    local fillWidth = testBar.fill:GetWidth()
-    local expectedWidth = _G.Lerp(meta.minWidth, meta.maxWidth, 0.5)
-    if _G.math.abs(fillWidth - expectedWidth) > 1 then
-        _G.print("|cffff0000[FAIL]|r Fill width", fillWidth, "not close to expected", expectedWidth)
-        parentFrame:Hide()
-        return false
+    if ok then
+        _G.print("|cff00ff00[PASS]|r CastBar timer runs on the track and reads back through the mixin")
     end
-
-    _G.print("|cff00ff00[PASS]|r CastBar custom OnUpdate set and SetBarValue drives fill correctly")
     parentFrame:Hide()
-    return true
+    return ok
 end
 
 
@@ -134,18 +112,16 @@ local function TestCastBarReverseFillSync()
         return false
     end
 
-    -- The native StatusBar:GetReverseFill should ALSO return true
-    -- Access the native method via the metatable (bypassing instance override)
-    local nativeMT = _G.getmetatable(castbar).__index
-    local nativeGetReverseFill = nativeMT and nativeMT.GetReverseFill
-    if not nativeGetReverseFill then
-        _G.print("|cffff9900[WARN]|r Cannot access native GetReverseFill via metatable — skipping native check")
-        _G.print("|cff00ff00[PASS]|r Mixin GetReverseFill returns true (native check skipped)")
+    -- The engine's state is the track's (hud-bar-fill, model A): its native
+    -- GetReverseFill should ALSO return true
+    local track = AngleStatusBar:GetBarMeta(castbar).track
+    if not track then
+        _G.print("|cffff0000[FAIL]|r CastBar has no track")
         parentFrame:Hide()
-        return true
+        return false
     end
 
-    local nativeResult = nativeGetReverseFill(castbar)
+    local nativeResult = track:GetReverseFill()
     if nativeResult ~= true then
         _G.print("|cffff0000[FAIL]|r Native GetReverseFill returned", _G.tostring(nativeResult), "— native state out of sync with internal isReverseFill")
         parentFrame:Hide()

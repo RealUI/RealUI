@@ -635,6 +635,7 @@ function ns.commands:hudtestall()
         { name = "taghealthcomp",   label = "Property 4: Health tag string composition" },
         { name = "tagpowercomp",    label = "Property 5: Power tag string composition" },
         { name = "anglefillmax",    label = "Property 6: Bar fill visible at max value" },
+        { name = "anglenocross",    label = "Angled fill stays inside the bar's shape (hud-bar-fill)" },
         { name = "posresize",       label = "Property 7: Positioner resize for valid anchor widths" },
         { name = "castbarcolor",    label = "Property 8: Cast bar interruptible color" },
         { name = "channelingticks", label = "Property 9: Channeling tick calculation" },
@@ -646,7 +647,7 @@ function ns.commands:hudtestall()
         { name = "tagsecret",       label = "Property 15: Secret-safe tag isolation" },
     }
 
-    _G.print("|cff00ccff[HuD Test Suite]|r Running all 15 property tests...")
+    _G.print("|cff00ccff[HuD Test Suite]|r Running all 16 property tests...")
     _G.print("---")
 
     local passed, failed = 0, 0

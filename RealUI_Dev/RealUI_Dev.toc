@@ -40,6 +40,7 @@ tests\HuDPositioningTest.lua
 tests\AngleStatusBarVertexTest.lua
 tests\AngleStatusBarRoundTripTest.lua
 tests\AngleStatusBarFillMaxTest.lua
+tests\AngleStatusBarNoCrossTest.lua
 tests\BarFillSpike.lua
 tests\TagsHealthCompositionTest.lua
 tests\TagsPowerCompositionTest.lua
