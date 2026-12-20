@@ -488,8 +488,12 @@ do -- Other
                         order = 20,
                     },
                     enableNagaBar = {
-                        name = "Enable Razer Naga Action Bar",
-                        desc = "Enable action bar 6 for use with Razer Naga or similar multi-button mice. This bar appears at the bottom center of the screen.",
+                        -- B151 follow-up: bars 7 and 8 exist since B369 (4.3.1), so the
+                        -- toggle names its bar and points at the other two; bar 6's
+                        -- automatic spot is right of the centre bars (Integration.lua
+                        -- PlaceNagaBar), not the bottom centre.
+                        name = "Enable action bar 6 (Razer Naga)",
+                        desc = "Switches action bar 6 on or off, on both layouts: 12 buttons in 4 rows of 3, for a Razer Naga or another mouse with many side buttons. It stands just right of the centre action bars until you move it. Bars 7 and 8 are extra bars with their own Enabled switch under Action Bar Settings.",
                         type = "toggle",
                         width = "full",
                         get = function() return ActionBars.db.profile.enableNagaBar end,
