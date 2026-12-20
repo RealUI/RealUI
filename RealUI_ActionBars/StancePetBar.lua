@@ -160,6 +160,24 @@ function private.PlaceStanceBar()
     private.ApplyExtraButtons()
 end
 
+--[[ B313 follow-up: a column that hangs from a centre bar moves with that
+     bar by its anchor, but a change to the bar alone (a Free drop or X/Y
+     edit, Reset, size, buttons, scale; ActionBars.lua RefreshBar) never
+     re-pointed the stance bar. So the extra action button kept the offset
+     measured against the old spot, and the raid block (Raid.lua re-decides
+     its side from the stance bar's SetPoint and SetSize hooks) kept its side
+     until the next layout pass. This re-points the column on the bar it
+     hangs from, the same SetPoint as the layout pass makes, and re-measures
+     the extra action button (PlaceStanceBar). The row and a dragged column
+     hang from no bar and are left alone. Out of combat only: PlaceStanceBar
+     refuses in lockdown, and its callers run queued (QueueSecure). ]]--
+function private.ReplaceStanceColumn()
+    if not stanceBar then return end
+    local db = AB.dbStanceBar.profile
+    if not db.enabled or not GetColumnAnchor(db) then return end
+    private.PlaceStanceBar()
+end
+
 --- B313: the stance bar while it stands as the left column beside a centre
 --- bar (on its dock spot, with forms to show); nil otherwise. The extra
 --- action button keeps clear of it (ActionBars.lua ApplyExtraButtons).

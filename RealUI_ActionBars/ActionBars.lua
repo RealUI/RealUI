@@ -71,8 +71,16 @@ function private.RefreshBar(id)
         -- B350: a right stance column hangs from a centre bar, so a change to
         -- bars 1-3 (a Free drop or X/Y edit, Reset, size, buttons, scale) can
         -- move it; bar 6 re-steps past it (Integration.lua).
-        if id <= 3 and private.StepNagaPastStance then
-            private.StepNagaPastStance()
+        -- B313 follow-up: first the column itself is re-pointed on its bar,
+        -- which re-measures the extra action button against it and lets the
+        -- raid block re-decide its side (StancePetBar.lua ReplaceStanceColumn).
+        if id <= 3 then
+            if private.ReplaceStanceColumn then
+                private.ReplaceStanceColumn()
+            end
+            if private.StepNagaPastStance then
+                private.StepNagaPastStance()
+            end
         end
     end)
 end

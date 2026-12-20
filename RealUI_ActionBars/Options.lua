@@ -114,7 +114,20 @@ local function BarOptions(id)
             enabled = {
                 type = "toggle", name = "Enabled", order = 1,
                 get = function() return db().enabled end,
-                set = function(_, v) db().enabled = v; refresh() end,
+                set = function(_, v)
+                    db().enabled = v
+                    if id <= 3 and AB:IsEnabled() then
+                        -- B313 follow-up: a centre bar on or off moves the
+                        -- stack, the band and the bar a stance column hangs
+                        -- from, so the engine pass runs (it re-applies every
+                        -- bar), not only this bar's apply. Not while the
+                        -- addon stands down: no band, no message then.
+                        private.NoteDeferredInCombat("bar" .. id, ("Bar %d changes when combat ends."):format(id))
+                        private.QueueLayoutPass()
+                    else
+                        refresh()
+                    end
+                end,
             },
             buttons = {
                 type = "range", name = "Buttons", min = 1, max = 12, step = 1, order = 2,

@@ -177,6 +177,8 @@ local function QueueLayoutPass()
         end
     end)
 end
+-- B313 follow-up: the Enabled switch of bars 1 to 3 (Options.lua) queues it.
+private.QueueLayoutPass = QueueLayoutPass
 
 local function NotifyOptions()
     local registry = _G.LibStub("AceConfigRegistry-3.0", true)
@@ -452,8 +454,10 @@ end
 -- the active one. Tables created in
 -- an existing one when absent: its namespace profile table, `actionbars`,
 -- and `actionbars[id]`. Then the bar is refreshed (queued in combat). No
--- layout pass: bar 6 is not part of the stack or the band, and the engine
--- places its automatic spot on every pass whether it is enabled or not.
+-- layout pass for bar 6: it is not part of the stack or the band, and the
+-- engine places its automatic spot on every pass whether it is enabled or
+-- not. B313 follow-up: bars 1 to 3 get the layout pass instead, while the
+-- addon runs (every caller passes 6 today).
 --
 -- Returns true and the list of profile names written (the active first),
 -- or false for a bar that does not exist.
@@ -475,7 +479,19 @@ function private.SetBarEnabledAllLayouts(id, enabled)
             end
         end
     end
-    private.RefreshBar(id)
+    -- B313 follow-up: a centre bar on or off changes the stack, the band and
+    -- the bar a stance column hangs from (FindLowestCentreBar), all decided in
+    -- the engine pass; the other bars keep the plain re-apply. Disabled
+    -- (standing down for Bartender4): no pass, no band and no message, as
+    -- SetPlacement; RefreshBar finds no bar then.
+    if id <= 3 and AB:IsEnabled() then
+        if _G.InCombatLockdown() then
+            Print("bar changes apply when combat ends.")
+        end
+        QueueLayoutPass()
+    else
+        private.RefreshBar(id)
+    end
     return true, written
 end
 
