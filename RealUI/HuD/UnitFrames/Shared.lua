@@ -639,56 +639,43 @@ local function CreatePowerBar(parent, info, isAngled, unitToken)
 
     parent.Power = Power
 
-    -- Power colour by resource (B366, BF-D3 (a)): Rage and Energy are
-    -- opposite in both styles, and health always matches Energy and Mana.
-    --   standard style: Mana, Energy and the rest colour what you have (the
-    --     fill in the power colour, oUF's own); the ReversePowers (Rage, Runic
-    --     Power, ...) colour what you are missing (a dark fill over the bar's
-    --     own background in the power colour)
-    --   alternative style: the other way round, over PowerBG (a dark fill over
-    --     PowerBG in the power colour; the ReversePowers fill in the colour
-    --     over a dark PowerBG)
+    -- Power colour by resource (B366, BF-D3 (a), revised 2026-12-20):
+    --   standard style: every power colours what you have (the fill in the
+    --     power colour, oUF's own), like health
+    --   alternative style: health and the powers that rest full (Mana,
+    --     Energy, ...) colour what you are missing (a dark fill over PowerBG
+    --     in the power colour); the ReversePowers (Rage, Runic Power, ...)
+    --     colour what you have (the fill in the colour over a dark PowerBG),
+    --     so there Rage and Energy are opposite
     -- PostUpdateColor runs after oUF's own colour logic on every colour
     -- update, UNIT_DISPLAYPOWER included, so druid forms and spec changes
     -- recolour live. The power token can be secret: SafeIndex reads it.
     if isAngled then
         function Power.PostUpdateColor(element, unit, color, r, g, b)
+            if not GetMiscDB().alternativeBarStyle then return end
+
             if not b and color then
                 r, g, b = color:GetRGB()
             end
             local hasColor = _G.issecretvalue(r) or r ~= nil
 
             local _, token = _G.UnitPowerType(unit)
-            local restsEmpty = SafeIndex(RealUI.ReversePowers, token) and true or false
-            local alternative = GetMiscDB().alternativeBarStyle and true or false
+            local restsEmpty = SafeIndex(RealUI.ReversePowers, token)
 
             local healthBarDB = (GetUnitsDB()[unit] or {}).healthBar or {}
             local dark = healthBarDB.foreground or {0.08, 0.08, 0.08}
-            local darkOpacity = healthBarDB.foregroundOpacity or 1.0
             local bgOpacity = healthBarDB.backgroundOpacity or 1.0
 
-            -- The bar's own background: black 0.5 (the factory's) unless the
-            -- standard style colours what is missing. In the alternative style
-            -- it is clear while PowerBG shows (SetBackgroundBar) and must not
-            -- keep a power colour from a style switch for when PowerBG hides.
-            -- SetBackgroundColor tests its arguments, so a secret colour (an
-            -- alternative power's r, g, b) leaves it as it was.
-            if alternative ~= restsEmpty then
-                -- colour what is missing: the fill dark, the colour behind it
-                element:SetStatusBarColor(dark[1], dark[2], dark[3], darkOpacity)
-                if alternative then
-                    element:SetBackgroundColor(0, 0, 0, 0.5)
-                    if parent.PowerBG and hasColor then
-                        parent.PowerBG:SetStatusBarColor(r, g, b, bgOpacity)
-                    end
-                elseif hasColor and not _G.issecretvalue(r) then
-                    element:SetBackgroundColor(r, g, b, bgOpacity)
-                end
-            else
+            local PowerBG = parent.PowerBG
+            if not PowerBG then return end
+            if restsEmpty then
                 -- colour what you have: oUF has set the fill's colour
-                element:SetBackgroundColor(0, 0, 0, 0.5)
-                if alternative and parent.PowerBG then
-                    parent.PowerBG:SetStatusBarColor(dark[1], dark[2], dark[3], bgOpacity)
+                PowerBG:SetStatusBarColor(dark[1], dark[2], dark[3], bgOpacity)
+            else
+                -- colour what is missing: the fill dark, the colour behind it
+                element:SetStatusBarColor(dark[1], dark[2], dark[3], healthBarDB.foregroundOpacity or 1.0)
+                if hasColor then
+                    PowerBG:SetStatusBarColor(r, g, b, bgOpacity)
                 end
             end
         end
