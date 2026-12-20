@@ -163,6 +163,8 @@ local smoothBars do
 end
 
 --[[ Vertex geometry (unchanged) ]]--
+-- The row shift and the end textures (below) are shared with the mixin.
+local SetRowShift, PlaceEndTexture
 local UpdateAngle do
     local function SetVertexOffset(tex, meta)
         for i = 1, 4 do
@@ -177,7 +179,7 @@ local UpdateAngle do
     -- bar's slant. A TOPLEFT bar (odd leftVertex) shifts its top row, a
     -- BOTTOMLEFT bar its bottom row. The track's fill and the prediction bars
     -- share it, so a heal bar on the fill's edge starts flush with it.
-    local function SetRowShift(tex, meta)
+    function SetRowShift(tex, meta)
         local h = meta.minWidth
         local top, bottom = 0, h
         if meta.leftVertex % 2 == 1 then
@@ -202,6 +204,11 @@ local UpdateAngle do
         if meta.shiftVertex ~= meta.leftVertex or meta.shift ~= meta.minWidth then
             meta.shiftVertex, meta.shift = meta.leftVertex, meta.minWidth
             SetRowShift(meta.trackFill, meta)
+            if meta.endTextures then
+                for _, info in _G.ipairs(meta.endTextures) do
+                    SetRowShift(info.texture, meta)
+                end
+            end
         end
     end
 
@@ -601,6 +608,47 @@ function AngleStatusBarMixin:GetTrackWidth()
     return width > 0 and width or 0
 end
 
+-- An end texture sits at the track's full end: the right end filling from
+-- the left, the left end when reversed. Its colour fades in toward that end.
+function PlaceEndTexture(meta, info)
+    local texture, side = info.texture, meta.isReverseFill and "LEFT" or "RIGHT"
+    texture:ClearAllPoints()
+    texture:SetPoint("TOP" .. side, meta.track)
+    texture:SetPoint("BOTTOM" .. side, meta.track)
+    texture:SetWidth(info.width)
+    local clear, color = info.clear, info.color
+    if meta.isReverseFill then
+        texture:SetGradient("HORIZONTAL", color, clear)
+    else
+        texture:SetGradient("HORIZONTAL", clear, color)
+    end
+end
+
+--- A glow over the fill at the bar's full end, inside the border, with the
+--- bar's slant (the track's row shift): the over-absorb mark (B365). It sits
+--- on the chrome, under the border. Follows the fill direction.
+function AngleStatusBarMixin:CreateEndGlow(width, r, g, b, a)
+    local meta = bars[self]
+    local texture = meta.chrome:CreateTexture(nil, "ARTWORK")
+    texture:SetTexture([[Interface\Buttons\WHITE8x8]])
+    texture:SetBlendMode("ADD")
+    texture:SetTexelSnappingBias(0.0)
+    texture:SetSnapToPixelGrid(false)
+    local info = {
+        texture = texture,
+        width = width,
+        color = _G.CreateColor(r, g, b, a or 1),
+        clear = _G.CreateColor(r, g, b, 0),
+    }
+    meta.endTextures = meta.endTextures or {}
+    _G.tinsert(meta.endTextures, info)
+    PlaceEndTexture(meta, info)
+    if meta.minWidth > 0 then
+        SetRowShift(texture, meta)
+    end
+    return texture
+end
+
 --- The outer bar's levels: the track at the bar's level, the chrome (border,
 --- safe zone, ticks) one above it. Re-asserted on every change, so a later
 --- SetFrameLevel (HealthBG, PowerBG) does not leave them behind.
@@ -678,6 +726,11 @@ function AngleStatusBarMixin:SetReverseFill(isReverseFill)
     -- anchor is written; the engine owns the fill's points (S.1).
     if meta.engine then
         NativeStatusBar.SetReverseFill(meta.engine, isReverseFill)
+        if meta.endTextures then
+            for _, info in _G.ipairs(meta.endTextures) do
+                PlaceEndTexture(meta, info)
+            end
+        end
         return
     end
 

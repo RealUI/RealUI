@@ -175,19 +175,22 @@ local function PositionHealthPredictions(Health, isReverse)
     end
     HealingAll:SetReverseFill(isReverse)
 
-    -- Damage absorb: overlay pinned to the bar's full-health end, growing
-    -- inward over the fill. Absorbs are reported even at max health
-    -- (damageAbsorbClampMode = MaximumHealth), so a bar stacked after the
-    -- fill edge would spill out past the end of the frame at full health;
-    -- the overlay instead shows how much of the bar the shield covers.
-    -- It spans the track (the left edge, w wide, sized with the other
-    -- prediction bars), so its row shift matches the fill's shape.
+    -- Damage absorb (B365, BF-D2 Blizzard's look): stacked after the incoming
+    -- heals, which sit on the health fill's edge. The clamp is MissingHealth
+    -- (less the incoming heals), so it always fits in the missing part; what
+    -- does not fit lights the over-absorb glow at the full end (oUF's
+    -- OverDamageAbsorbIndicator, shown from the clamped flag).
+    local healTexture = HealingAll:GetStatusBarTexture()
     local DamageAbsorb = Health.DamageAbsorb
     DamageAbsorb:ClearAllPoints()
     DamageAbsorb:SetPoint("TOP", Health)
     DamageAbsorb:SetPoint("BOTTOM", Health)
-    DamageAbsorb:SetPoint("LEFT", Health)
-    DamageAbsorb:SetReverseFill(not isReverse)
+    if isReverse then
+        DamageAbsorb:SetPoint("RIGHT", healTexture, "LEFT")
+    else
+        DamageAbsorb:SetPoint("LEFT", healTexture, "RIGHT")
+    end
+    DamageAbsorb:SetReverseFill(isReverse)
 
     -- Heal absorb: eats into the health fill from its moving edge
     local HealAbsorb = Health.HealAbsorb
@@ -286,9 +289,11 @@ local function CreateHealthBar(parent, info, isAngled, unitToken)
         DamageAbsorb:SetWidth(trackWidth)
         DamageAbsorb:SetStatusBarColor(0.75, 0.75, 1.0, 0.35)
         Health.DamageAbsorb = DamageAbsorb
-        -- Default clamp mode (MissingHealth=0) returns 0 absorb when HP is full.
-        -- MaximumHealth clamps to maxHP so absorb shows even at 100% health.
-        Health.damageAbsorbClampMode = Enum.UnitDamageAbsorbClampMode.MaximumHealth
+        -- B365: the shield fits in the missing health after the incoming heals;
+        -- the rest (all of it at full health) shows as the glow below
+        Health.damageAbsorbClampMode = _G.Enum.UnitDamageAbsorbClampMode.MissingHealth
+        Health.OverDamageAbsorbIndicator = Health:CreateEndGlow(_G.max(3, round(height / 3)), 0.75, 0.85, 1.0, 0.9)
+        Health.OverDamageAbsorbIndicator:SetAlpha(0)
 
         local HealAbsorb = parent:CreateAngle("Prediction", nil, Health)
         HealAbsorb:SetWidth(trackWidth)
@@ -634,26 +639,56 @@ local function CreatePowerBar(parent, info, isAngled, unitToken)
 
     parent.Power = Power
 
-    -- Alternative bar style: repaint the power fill dark (reusing the Health
-    -- foreground settings — one foreground color overall) and give PowerBG the
-    -- power-type color oUF just resolved. PostUpdateColor runs after oUF's own
-    -- color logic on every color update, including UNIT_DISPLAYPOWER, so druid
-    -- form swaps recolor the background live.
+    -- Power colour by resource (B366, BF-D3 (a)): Rage and Energy are
+    -- opposite in both styles, and health always matches Energy and Mana.
+    --   standard style: Mana, Energy and the rest colour what you have (the
+    --     fill in the power colour, oUF's own); the ReversePowers (Rage, Runic
+    --     Power, ...) colour what you are missing (a dark fill over the bar's
+    --     own background in the power colour)
+    --   alternative style: the other way round, over PowerBG (a dark fill over
+    --     PowerBG in the power colour; the ReversePowers fill in the colour
+    --     over a dark PowerBG)
+    -- PostUpdateColor runs after oUF's own colour logic on every colour
+    -- update, UNIT_DISPLAYPOWER included, so druid forms and spec changes
+    -- recolour live. The power token can be secret: SafeIndex reads it.
     if isAngled then
         function Power.PostUpdateColor(element, unit, color, r, g, b)
-            if not GetMiscDB().alternativeBarStyle then return end
+            if not b and color then
+                r, g, b = color:GetRGB()
+            end
+            local hasColor = _G.issecretvalue(r) or r ~= nil
+
+            local _, token = _G.UnitPowerType(unit)
+            local restsEmpty = SafeIndex(RealUI.ReversePowers, token) and true or false
+            local alternative = GetMiscDB().alternativeBarStyle and true or false
 
             local healthBarDB = (GetUnitsDB()[unit] or {}).healthBar or {}
-            local c = healthBarDB.foreground or {0.08, 0.08, 0.08}
-            element:SetStatusBarColor(c[1], c[2], c[3], healthBarDB.foregroundOpacity or 1.0)
+            local dark = healthBarDB.foreground or {0.08, 0.08, 0.08}
+            local darkOpacity = healthBarDB.foregroundOpacity or 1.0
+            local bgOpacity = healthBarDB.backgroundOpacity or 1.0
 
-            local PowerBG = parent.PowerBG
-            if PowerBG then
-                if color then
-                    r, g, b = color:GetRGB()
+            -- The bar's own background: black 0.5 (the factory's) unless the
+            -- standard style colours what is missing. In the alternative style
+            -- it is clear while PowerBG shows (SetBackgroundBar) and must not
+            -- keep a power colour from a style switch for when PowerBG hides.
+            -- SetBackgroundColor tests its arguments, so a secret colour (an
+            -- alternative power's r, g, b) leaves it as it was.
+            if alternative ~= restsEmpty then
+                -- colour what is missing: the fill dark, the colour behind it
+                element:SetStatusBarColor(dark[1], dark[2], dark[3], darkOpacity)
+                if alternative then
+                    element:SetBackgroundColor(0, 0, 0, 0.5)
+                    if parent.PowerBG and hasColor then
+                        parent.PowerBG:SetStatusBarColor(r, g, b, bgOpacity)
+                    end
+                elseif hasColor and not _G.issecretvalue(r) then
+                    element:SetBackgroundColor(r, g, b, bgOpacity)
                 end
-                if r then
-                    PowerBG:SetStatusBarColor(r, g, b, healthBarDB.backgroundOpacity or 1.0)
+            else
+                -- colour what you have: oUF has set the fill's colour
+                element:SetBackgroundColor(0, 0, 0, 0.5)
+                if alternative and parent.PowerBG then
+                    parent.PowerBG:SetStatusBarColor(dark[1], dark[2], dark[3], bgOpacity)
                 end
             end
         end
