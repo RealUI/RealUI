@@ -338,7 +338,6 @@ function TutorialSystem:GetConfigurationExplanation(setting)
         layout = "Layouts optimize the UI for different roles. DPS/Tank layout focuses on action bars, while Healing layout emphasizes raid frames.",
         modules = "Modules are independent components that can be enabled or disabled. Disabling unused modules can improve performance.",
         positions = "Frame positions can be customized in Config Mode. Each layout has independent positioning settings.",
-        reverseUnitFrameBars = "Reverses the fill direction of health and power bars on unit frames for better visual tracking."
     }
 
     return explanations[setting] or "No explanation available for this setting."

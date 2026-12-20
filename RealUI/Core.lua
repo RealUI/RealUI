@@ -271,7 +271,6 @@ do
             -- Dynamic UI settings
             settings = {
                 hudSize = 2,
-                reverseUnitFrameBars = false,
                 performanceMonitorEnabled = false
             }
         }

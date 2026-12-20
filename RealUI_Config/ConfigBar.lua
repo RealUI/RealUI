@@ -830,21 +830,6 @@ do -- UnitFrames
                         end,
                         order = 15,
                     },
-                    -- "Colored when full" — intended to make bars start full and drain.
-                    -- Not yet implemented correctly; disabled for now.
-                    -- FIXMELATER: Implement as a visual mode, not a reverse fill toggle.
-                    --[[
-                    reverseBars = {
-                        name = L["HuD_ReverseBars"],
-                        type = "toggle",
-                        get = function() return RealUI.db.profile.settings.reverseUnitFrameBars end,
-                        set = function(info, value)
-                            RealUI.db.profile.settings.reverseUnitFrameBars = value
-                            UnitFrames:RefreshUnits("ReverseBars")
-                        end,
-                        order = 20,
-                    },
-                    ]]
                     statusText = {
                         name = _G.STATUS_TEXT,
                         desc = _G.OPTION_TOOLTIP_STATUS_TEXT_DISPLAY,

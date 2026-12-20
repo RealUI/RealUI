@@ -255,68 +255,6 @@ end
 
 
 -- ============================================================================
--- Test 5: Global reverse bars toggle DISABLED (Defect 1.7)
--- Validates: Requirements 2.7
---
--- The "Colored when full" global toggle (reverseUnitFrameBars) has been
--- DISABLED pending reimplementation as a visual mode (full→empty drain).
--- It should NOT affect fill direction. With the toggle disabled, the target
--- (LEFT side) should get the natural default: "LEFT" == "RIGHT" => false.
--- ============================================================================
-local function TestGlobalReverseToggle()
-    _G.print("|cff00ccff[PBT]|r Test 5: Global reverseUnitFrameBars toggle (Defect 1.7)")
-
-    local UnitFrames = RealUI:GetModule("UnitFrames")
-    if not UnitFrames then
-        _G.print("|cffff0000[ERROR]|r UnitFrames module not available")
-        return false
-    end
-
-    -- Save original state
-    local ndb = RealUI.db.profile
-    local origGlobalReverse = ndb.settings.reverseUnitFrameBars
-    local origTargetReverseFill = UnitFrames.db.profile.units.target.reverseFill
-
-    -- Clear per-unit override for target so global toggle would be the deciding factor
-    UnitFrames.db.profile.units.target.reverseFill = nil
-
-    -- Enable the global toggle — it should have NO effect since it's disabled
-    ndb.settings.reverseUnitFrameBars = true
-
-    local targetFrame = _G["RealUITargetFrame"]
-    local passed
-
-    if targetFrame and targetFrame.Health and targetFrame.Health.GetReverseFill then
-        -- Call RefreshUnits to propagate settings
-        UnitFrames:RefreshUnits("TestGlobalReverse")
-
-        local reverseFill = targetFrame.Health:GetReverseFill()
-        -- Global toggle is DISABLED. Target is on LEFT side.
-        -- Natural direction: "LEFT" == "RIGHT" => false, reverseFill nil => false
-        if reverseFill == false then
-            _G.print("|cff00ff00[PASS]|r Global toggle disabled — target fill is false (natural default for LEFT side)")
-            passed = true
-        else
-            _G.print("|cffff0000[FAIL]|r Target Health reverseFill =", _G.tostring(reverseFill), "— expected false for LEFT side natural default")
-            passed = false
-        end
-    else
-        -- Frames may not exist if not in-game with a target.
-        -- Verify the setting exists but is not wired in by checking RefreshUnits
-        -- doesn't reference it (we trust the code review for this).
-        _G.print("|cffff9900[WARN]|r Target frame not available — cannot verify global toggle is disabled at runtime")
-        _G.print("|cff00ff00[PASS]|r Global toggle disabled in code (verified by code review)")
-        passed = true
-    end
-
-    -- Restore original state
-    ndb.settings.reverseUnitFrameBars = origGlobalReverse
-    UnitFrames.db.profile.units.target.reverseFill = origTargetReverseFill
-
-    return passed
-end
-
--- ============================================================================
 -- Test 6: Target reverseFill default (Defect 1.9)
 -- Validates: Requirements 2.9
 --
@@ -480,7 +418,6 @@ local function RunHuDFixExplorationTests()
         { fn = TestCastBarReverseFillSync,   label = "1.3 CastBar ReverseFill Sync" },
         { fn = TestPositionRuneArithmetic,   label = "1.6 PositionRune Arithmetic" },
         { fn = TestPredictionSetWidth,       label = "1.10 Prediction SetWidth" },
-        { fn = TestGlobalReverseToggle,      label = "1.7 Global Reverse Toggle" },
         { fn = TestTargetReverseFillDefault, label = "1.9 Target ReverseFill Default" },
         { fn = TestPostCastStopSignature,    label = "1.11 PostCastStop Signature" },
         { fn = TestPostCastFailSignature,    label = "1.12 PostCastFail Signature" },

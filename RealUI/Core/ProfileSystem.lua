@@ -100,7 +100,6 @@ function ProfileSystem:GetDatabaseDefaults()
             -- Dynamic UI settings
             settings = {
                 hudSize = 2,
-                reverseUnitFrameBars = false
             },
             profileVersion = PROFILE_VERSION
             -- scopeLinks moved to the char section above — ProfileCoordinator
