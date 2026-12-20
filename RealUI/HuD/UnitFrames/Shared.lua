@@ -292,7 +292,7 @@ local function CreateHealthBar(parent, info, isAngled, unitToken)
         -- B365: the shield fits in the missing health after the incoming heals;
         -- the rest (all of it at full health) shows as the glow below
         Health.damageAbsorbClampMode = _G.Enum.UnitDamageAbsorbClampMode.MissingHealth
-        Health.OverDamageAbsorbIndicator = Health:CreateEndGlow(_G.max(3, round(height / 3)), 0.75, 0.85, 1.0, 0.9)
+        Health.OverDamageAbsorbIndicator = Health:CreateEndGlow(1 / 3, 0.75, 0.85, 1.0, 0.9)
         Health.OverDamageAbsorbIndicator:SetAlpha(0)
 
         local HealAbsorb = parent:CreateAngle("Prediction", nil, Health)
@@ -652,8 +652,6 @@ local function CreatePowerBar(parent, info, isAngled, unitToken)
     -- recolour live. The power token can be secret: SafeIndex reads it.
     if isAngled then
         function Power.PostUpdateColor(element, unit, color, r, g, b)
-            if not GetMiscDB().alternativeBarStyle then return end
-
             if not b and color then
                 r, g, b = color:GetRGB()
             end
@@ -661,6 +659,14 @@ local function CreatePowerBar(parent, info, isAngled, unitToken)
 
             local _, token = _G.UnitPowerType(unit)
             local restsEmpty = SafeIndex(RealUI.ReversePowers, token)
+            local alternative = GetMiscDB().alternativeBarStyle
+
+            -- A coloured fill is opaque: oUF passes no alpha, and the mixin
+            -- would keep the dark fill's opacity from a form or style switch
+            if hasColor and (restsEmpty or not alternative) then
+                element:SetStatusBarColor(r, g, b, 1)
+            end
+            if not alternative then return end
 
             local healthBarDB = (GetUnitsDB()[unit] or {}).healthBar or {}
             local dark = healthBarDB.foreground or {0.08, 0.08, 0.08}

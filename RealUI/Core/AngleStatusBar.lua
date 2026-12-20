@@ -206,6 +206,7 @@ local UpdateAngle do
             SetRowShift(meta.trackFill, meta)
             if meta.endTextures then
                 for _, info in _G.ipairs(meta.endTextures) do
+                    PlaceEndTexture(meta, info)
                     SetRowShift(info.texture, meta)
                 end
             end
@@ -615,7 +616,8 @@ function PlaceEndTexture(meta, info)
     texture:ClearAllPoints()
     texture:SetPoint("TOP" .. side, meta.track)
     texture:SetPoint("BOTTOM" .. side, meta.track)
-    texture:SetWidth(info.width)
+    -- A share of the bar's height, so it follows a HuD size change
+    texture:SetWidth(_G.max(3, _G.floor(meta.minWidth * info.share + 0.5)))
     local clear, color = info.clear, info.color
     if meta.isReverseFill then
         texture:SetGradient("HORIZONTAL", color, clear)
@@ -627,7 +629,7 @@ end
 --- A glow over the fill at the bar's full end, inside the border, with the
 --- bar's slant (the track's row shift): the over-absorb mark (B365). It sits
 --- on the chrome, under the border. Follows the fill direction.
-function AngleStatusBarMixin:CreateEndGlow(width, r, g, b, a)
+function AngleStatusBarMixin:CreateEndGlow(share, r, g, b, a)
     local meta = bars[self]
     local texture = meta.chrome:CreateTexture(nil, "ARTWORK")
     texture:SetTexture([[Interface\Buttons\WHITE8x8]])
@@ -636,7 +638,7 @@ function AngleStatusBarMixin:CreateEndGlow(width, r, g, b, a)
     texture:SetSnapToPixelGrid(false)
     local info = {
         texture = texture,
-        width = width,
+        share = share,
         color = _G.CreateColor(r, g, b, a or 1),
         clear = _G.CreateColor(r, g, b, 0),
     }
@@ -671,9 +673,11 @@ end
 --- or the style switched off) the background comes back.
 function AngleStatusBarMixin:SetBackgroundBar(bgBar)
     local bg = self.bg
-    bgBar:HookScript("OnShow", function() bg:SetAlpha(0) end)
-    bgBar:HookScript("OnHide", function() bg:SetAlpha(1) end)
-    bg:SetAlpha(bgBar:IsVisible() and 0 or 1)
+    -- Shown state, not alpha: SetBackgroundColor resets the vertex colour,
+    -- which would bring an alpha 0 back (phase 6 review)
+    bgBar:HookScript("OnShow", function() bg:Hide() end)
+    bgBar:HookScript("OnHide", function() bg:Show() end)
+    bg:SetShown(not bgBar:IsVisible())
 end
 
 --- Opts a bar out of the track: the Lua fill on the outer bar becomes the one
