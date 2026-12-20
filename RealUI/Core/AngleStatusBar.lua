@@ -16,6 +16,18 @@ local bars = {}
 
 local Lerp = _G.Lerp
 
+-- hud-bar-fill, model A: every angled StatusBar has a child StatusBar, the
+-- track, w wide, whose native texture is the visible fill. The engine is that
+-- fill's one writer (values, timers, secret or not) and the slant is a row
+-- shift, so no fill width can cross the border. The outer bar keeps the
+-- background, border, anchors and the oUF interface, and holds no value,
+-- range or timer: the mixin's setters go to the track and its getters read it.
+-- Bars that call DisableNativeFill (Stagger, soul fragments: TOP trapezoids
+-- with plain values) drop the track and keep the Lua fill below.
+-- The native StatusBar methods, for calls past the mixin (the outer bar's own
+-- methods are the mixin's; the track is a plain StatusBar).
+local NativeStatusBar = _G.getmetatable(_G.CreateFrame("StatusBar")).__index
+
 -- Narrow-fill trapezoid geometry, shared by every value path. The narrow
 -- branch used to re-apply SetPoint + two SetVertexOffsets UNCONDITIONALLY on
 -- every SetValue — for bars whose steady state is a narrow fill (ToT at full
@@ -160,19 +172,37 @@ local UpdateAngle do
         tex:SetVertexOffset(meta.rightVertex, -meta.minWidth, 0)
     end
 
-    -- Prediction fills continue the parent bar's parallelogram slope.
-    -- All top vertices share one offset, all bottom vertices are at zero.
-    local function SetPredictionVertexOffset(tex, meta)
-        local topOffset
+    -- The row shift (model A): both vertices of one row move by h, so a
+    -- rectangle of any width, 0 included, stays a parallelogram with the
+    -- bar's slant. A TOPLEFT bar (odd leftVertex) shifts its top row, a
+    -- BOTTOMLEFT bar its bottom row. The track's fill and the prediction bars
+    -- share it, so a heal bar on the fill's edge starts flush with it.
+    local function SetRowShift(tex, meta)
+        local h = meta.minWidth
+        local top, bottom = 0, h
         if meta.leftVertex % 2 == 1 then
-            topOffset = meta.minWidth
-        else
-            topOffset = -meta.minWidth
+            top, bottom = h, 0
         end
-        tex:SetVertexOffset(1, topOffset, 0)
-        tex:SetVertexOffset(2, 0, 0)
-        tex:SetVertexOffset(3, topOffset, 0)
-        tex:SetVertexOffset(4, 0, 0)
+        tex:SetVertexOffset(1, top, 0)
+        tex:SetVertexOffset(3, top, 0)
+        tex:SetVertexOffset(2, bottom, 0)
+        tex:SetVertexOffset(4, bottom, 0)
+    end
+
+    -- The track: w wide from the outer bar's left edge, its fill row-shifted.
+    -- Both writes are change-guarded (K6); they only run on a size or vertex
+    -- change, never on a value update.
+    local function UpdateTrack(meta)
+        local width = meta.maxWidth - meta.minWidth
+        if width < 0 then width = 0 end
+        if meta.trackWidth ~= width then
+            meta.trackWidth = width
+            meta.track:SetWidth(width)
+        end
+        if meta.shiftVertex ~= meta.leftVertex or meta.shift ~= meta.minWidth then
+            meta.shiftVertex, meta.shift = meta.leftVertex, meta.minWidth
+            SetRowShift(meta.trackFill, meta)
+        end
     end
 
     function UpdateAngle(self)
@@ -184,12 +214,15 @@ local UpdateAngle do
         local meta = bars[self]
         local minWidth = meta.minWidth
         if meta.regions then
-            local setOffset = meta.isPredictionWidget and SetPredictionVertexOffset or SetVertexOffset
+            local setOffset = meta.isPredictionWidget and SetRowShift or SetVertexOffset
             for index = 1, #meta.regions do
                 setOffset(meta.regions[index], meta)
             end
         else
             SetVertexOffset(self, meta)
+        end
+        if meta.track then
+            UpdateTrack(meta)
         end
 
         if meta.hasBG then
@@ -230,7 +263,7 @@ local UpdateAngle do
             end
         end
 
-        if meta.value then
+        if meta.value and not meta.engine then
             -- The offsets above overwrote whatever the narrow-fill branch had
             -- applied; invalidate its cache so UpdateTrapezoid re-applies.
             meta.lastVertexOfs = nil
@@ -379,18 +412,20 @@ function AngleStatusBarMixin:SetStatusBarColor(r, g, b, a)
         self.fill:SetVertexColor(r, g, b, a)
     end
 
-    -- Forward to native StatusBar so the fill (which is the native texture)
-    -- shows correct color when driven by the C++ timer engine (secret values)
-    local nativeSetColor = _G.getmetatable(self).__index.SetStatusBarColor
-    if nativeSetColor then
-        nativeSetColor(self, r, g, b, a)
-    end
+    -- The native colour goes to whichever StatusBar owns the fill: the track,
+    -- a prediction bar itself, or the outer bar (whose native texture is the
+    -- hidden proxy on a Lua-filled bar).
+    NativeStatusBar.SetStatusBarColor(meta.engine or self, r, g, b, a)
 end
 function AngleStatusBarMixin:GetStatusBarColor()
     local color = bars[self].fillColor
     return color.r, color.g, color.b, color.a
 end
 
+-- A path or a file ID goes onto the existing fill through SetTexture (oUF's
+-- power colour update, the warlock points). Never the engine's own
+-- SetStatusBarTexture with a path: that makes a new texture, without the row
+-- shift and the snapping.
 function AngleStatusBarMixin:SetStatusBarTexture(texture, layer)
     if not texture then return end
     local texType = type(texture)
@@ -402,7 +437,7 @@ function AngleStatusBarMixin:SetStatusBarTexture(texture, layer)
         if layer and self.fill then
             self.fill:SetDrawLayer(layer)
         end
-    else
+    elseif not bars[self].engine then
         self.fill = texture
     end
 end
@@ -415,6 +450,17 @@ end
 
 function AngleStatusBarMixin:SetMinMaxValues(minVal, maxVal)
     local meta = bars[self]
+    if meta.engine then
+        -- Also releases a timer the bar holds (CHECKPOINT S.11 step 5): oUF's
+        -- fail and interrupt path sets the range before its SetValue.
+        NativeStatusBar.SetMinMaxValues(meta.engine, minVal, maxVal)
+        -- A plain range is kept for a later DisableNativeFill (soul fragments
+        -- set theirs first); nothing reads it while the engine fills.
+        if not (_G.issecretvalue(minVal) or _G.issecretvalue(maxVal)) then
+            meta.minVal, meta.maxVal = minVal, maxVal
+        end
+        return
+    end
     local oldMaxVal = meta.maxVal
 
     -- Forward to native StatusBar so oUF/WoW can read values back
@@ -447,6 +493,9 @@ function AngleStatusBarMixin:SetMinMaxValues(minVal, maxVal)
 end
 function AngleStatusBarMixin:GetMinMaxValues()
     local meta = bars[self]
+    if meta.engine then
+        return NativeStatusBar.GetMinMaxValues(meta.engine)
+    end
     if meta.hasSecretRange then
         -- Return native values when we have secret range
         local nativeGetMinMax = _G.getmetatable(self).__index.GetMinMaxValues
@@ -457,14 +506,20 @@ function AngleStatusBarMixin:GetMinMaxValues()
     return meta.minVal, meta.maxVal
 end
 
-function AngleStatusBarMixin:SetValue(value)
+function AngleStatusBarMixin:SetValue(value, interpolation)
     local meta = bars[self]
+    if meta.engine then
+        -- The engine sizes the fill, secret or not; the interpolation (oUF's
+        -- element.smoothing, BF-D5) is passed on as given.
+        NativeStatusBar.SetValue(meta.engine, value, interpolation)
+        if not _G.issecretvalue(value) then
+            meta.value = value
+        end
+        return
+    end
 
-    -- Forward to native StatusBar so oUF/WoW can read values back.
-    -- Since fill IS the native StatusBar texture, the C++ engine will
-    -- automatically size fill based on the value (even secret values).
-    -- Bars that called DisableNativeFill() are exempt: the native engine
-    -- sizes a hidden proxy instead, leaving fill under our Lua control.
+    -- A Lua-filled bar (DisableNativeFill): the native call only sizes the
+    -- hidden proxy; the Lua fill below is the one writer.
     local nativeSetValue = _G.getmetatable(self).__index.SetValue
     if nativeSetValue then
         nativeSetValue(self, value)
@@ -516,29 +571,88 @@ function AngleStatusBarMixin:SetValue(value)
     end
 end
 function AngleStatusBarMixin:GetValue()
-    return bars[self].value
+    local meta = bars[self]
+    if meta.engine then
+        return NativeStatusBar.GetValue(meta.engine)
+    end
+    return meta.value
 end
 
+-- Cast bars (oUF's castbar and its GCD bar): the engine runs the timer on the
+-- track. The outer bar gets none, and GetTimerDuration reads the track's.
+function AngleStatusBarMixin:SetTimerDuration(duration, interpolation, direction)
+    NativeStatusBar.SetTimerDuration(bars[self].engine or self, duration, interpolation, direction)
+end
+function AngleStatusBarMixin:GetTimerDuration()
+    return NativeStatusBar.GetTimerDuration(bars[self].engine or self)
+end
+
+-- The Lua smoothing ticker serves the Lua-filled bars only; on a bar with a
+-- track the engine eases (BF-D5, oUF's element.smoothing).
 function AngleStatusBarMixin:SetSmooth(isSmooth)
     bars[self].smooth = isSmooth
 end
 
---- Swap the native StatusBar texture from fill to a hidden proxy.
---- After this call the C++ engine sizes an invisible proxy instead of fill,
---- so our Lua Lerp-based width in SetBarValue is never overridden.
---- Use this on bars whose values are always non-secret (e.g. Stagger, Power).
+--- The fill's straight run, w: the track's width. Prediction bars are sized to
+--- it, so a heal of share p is as long as a health fill of share p.
+function AngleStatusBarMixin:GetTrackWidth()
+    local meta = bars[self]
+    local width = meta.maxWidth - meta.minWidth
+    return width > 0 and width or 0
+end
+
+--- The outer bar's levels: the track at the bar's level, the chrome (border,
+--- safe zone, ticks) one above it. Re-asserted on every change, so a later
+--- SetFrameLevel (HealthBG, PowerBG) does not leave them behind.
+function AngleStatusBarMixin:SetFrameLevel(level)
+    NativeStatusBar.SetFrameLevel(self, level)
+    local meta = bars[self]
+    if meta.track then
+        meta.track:SetFrameLevel(level)
+    end
+    if meta.chrome then
+        meta.chrome:SetFrameLevel(level + 1)
+    end
+end
+
+--- Pairs a bar with the alternative style's background bar (HealthBG,
+--- PowerBG) one level below it. While that bar is shown, this bar's own
+--- background goes to alpha 0: it sits over the background bar's fill and
+--- would dim it (CHECKPOINT S.7); the background bar keeps its own, so the
+--- fill still sits on the same black as on 4.3.3. When it is hidden (faded,
+--- or the style switched off) the background comes back.
+function AngleStatusBarMixin:SetBackgroundBar(bgBar)
+    local bg = self.bg
+    bgBar:HookScript("OnShow", function() bg:SetAlpha(0) end)
+    bgBar:HookScript("OnHide", function() bg:SetAlpha(1) end)
+    bg:SetAlpha(bgBar:IsVisible() and 0 or 1)
+end
+
+--- Opts a bar out of the track: the Lua fill on the outer bar becomes the one
+--- writer, as before model A. For bars whose values are always plain and whose
+--- shape no row shift draws: Stagger and soul fragments (TOP trapezoids).
 --- Bars that may receive secret values (Health, CastBar) must NOT call this.
 function AngleStatusBarMixin:DisableNativeFill()
-    local proxy = self:CreateTexture(nil, "ARTWORK")
-    proxy:SetPoint("TOP")
-    proxy:SetPoint("BOTTOM")
-    proxy:SetPoint("LEFT")
-    proxy:SetAlpha(0)
+    local meta = bars[self]
+    if not meta.track then return end
 
-    local nativeSetTexture = _G.getmetatable(self).__index.SetStatusBarTexture
-    if nativeSetTexture then
-        nativeSetTexture(self, proxy)
+    meta.track:Hide()
+    meta.track, meta.trackFill, meta.engine = nil, nil, nil
+
+    local fill = self:CreateTexture(nil, "ARTWORK")
+    fill:SetPoint("TOP")
+    fill:SetPoint("BOTTOM")
+    fill:SetPoint(meta.isReverseFill and "RIGHT" or "LEFT")
+    self.fill = fill
+    _G.tinsert(meta.regions, fill)
+    if meta.texture then
+        fill:SetTexture(meta.texture)
     end
+    if meta.fillColor.r then
+        self:SetStatusBarColor()
+    end
+    -- The native engine keeps sizing the hidden proxy set at creation.
+    UpdateAngle(self)
 end
 
 function AngleStatusBarMixin:SetReverseFill(isReverseFill)
@@ -558,6 +672,14 @@ function AngleStatusBarMixin:SetReverseFill(isReverseFill)
     -- native engine actually rewrites these anchors.)
     if meta.isReverseFill == isReverseFill then return end
     meta.isReverseFill = isReverseFill
+
+    -- On the engine's fill the native call is all: the engine moves the fill
+    -- to the other end itself and keeps the row shift (CHECKPOINT S.2). No
+    -- anchor is written; the engine owns the fill's points (S.1).
+    if meta.engine then
+        NativeStatusBar.SetReverseFill(meta.engine, isReverseFill)
+        return
+    end
 
     -- Re-anchoring the fill discards the narrow-fill SetPoint tweak;
     -- invalidate the trapezoid cache so the next value update re-applies it.
@@ -640,35 +762,58 @@ local function CreateAngleFrame(name, parent)
     return frame
 end
 
+-- Model A's frames (draw order, design.md "Draw order under model A"), at the
+-- outer bar's level L: its background, then the track's fill, then the chrome
+-- (L + 1) with the border and, on a cast bar, the safe zone and the ticks.
+-- Angled children of the bar (predictions, stripes, end boxes) go to L + 2 in
+-- CreateAngle. Returns the bar, the track and the chrome.
 local function CreateAngleStatusBar(name, parent)
     local bar = _G.CreateFrame("StatusBar", name, parent)
     SetAngleFrameDefaults(bar)
-    bar.top:SetDrawLayer("OVERLAY")
-    bar.bottom:SetDrawLayer("OVERLAY")
-    bar.left:SetDrawLayer("OVERLAY")
-    bar.right:SetDrawLayer("OVERLAY")
     bar:SetScript("OnSizeChanged", OnSizeChanged)
     _G.Mixin(bar, AngleFrameMixin)
+    local level = bar:GetFrameLevel()
 
-    local fill = bar:CreateTexture(nil, "ARTWORK")
+    -- The outer bar's own native texture: a hidden proxy. The outer bar holds
+    -- no value, so it is never sized (a Lua-filled bar's native calls size it).
+    local proxy = bar:CreateTexture(nil, "ARTWORK")
+    proxy:SetPoint("TOP")
+    proxy:SetPoint("BOTTOM")
+    proxy:SetPoint("LEFT")
+    proxy:SetAlpha(0)
+    NativeStatusBar.SetStatusBarTexture(bar, proxy)
+
+    -- The track: its native texture is the visible fill. RealUI sets the fill's
+    -- anchors, offsets and snapping once; the engine replaces the points with
+    -- its own on the first value and keeps the offsets (CHECKPOINT S.1).
+    local track = _G.CreateFrame("StatusBar", nil, bar)
+    track:SetPoint("TOPLEFT")
+    track:SetPoint("BOTTOMLEFT")
+    track:SetWidth(1)
+    track:SetFrameLevel(level)
+    local fill = track:CreateTexture(nil, "ARTWORK")
     fill:SetPoint("TOP")
     fill:SetPoint("BOTTOM")
     fill:SetPoint("LEFT")
+    SetPixels(fill)
+    track:SetStatusBarTexture(fill)
     bar.fill = fill
 
-    -- Set fill as the native StatusBar texture. This is critical for secret
-    -- values (enemy health/cast): the native C++ engine sizes the fill texture
-    -- directly when SetValue/SetTimerDuration is called with secret numbers.
-    -- We can then read fill:GetWidth() to compute trapezoid vertex offsets.
-    local nativeSetTexture = _G.getmetatable(bar).__index.SetStatusBarTexture
-    if nativeSetTexture then
-        nativeSetTexture(bar, fill)
+    -- The chrome: the border over the fill (S.7).
+    local chrome = _G.CreateFrame("Frame", nil, bar)
+    chrome:SetAllPoints()
+    chrome:SetFrameLevel(level + 1)
+    for _, piece in _G.ipairs({bar.top, bar.bottom, bar.left, bar.right}) do
+        piece:SetParent(chrome)
+        piece:SetDrawLayer("OVERLAY")
     end
 
-    return bar
+    return bar, track, chrome
 end
 
--- Lightweight StatusBar for prediction overlays (no background or borders)
+-- Lightweight StatusBar for prediction overlays (no background or borders).
+-- No track: the bar's own native texture is its fill, sized by the engine
+-- only, with the track's row shift (meta.engine is the bar itself).
 local function CreateAnglePredictionBar(name, parent)
     local bar = _G.CreateFrame("StatusBar", name, parent)
     bar:SetScript("OnSizeChanged", OnSizeChanged)
@@ -677,14 +822,41 @@ local function CreateAnglePredictionBar(name, parent)
     fill:SetPoint("TOP")
     fill:SetPoint("BOTTOM")
     fill:SetPoint("LEFT")
+    SetPixels(fill)
     bar.fill = fill
-
-    local nativeSetTexture = _G.getmetatable(bar).__index.SetStatusBarTexture
-    if nativeSetTexture then
-        nativeSetTexture(bar, fill)
-    end
+    NativeStatusBar.SetStatusBarTexture(bar, fill)
 
     return bar
+end
+
+local function NewBarMeta(smooth)
+    return {
+        regions = {},
+        children = {},
+        fillColor = {},
+        bgColor = {},
+        borderColor = {},
+        minWidth = 0,
+        maxWidth = 0,
+        minVal = 0,
+        maxVal = 0,
+        leftVertex = 1,
+        rightVertex = 4,
+        smooth = smooth,
+        value = 0,
+        isReverseFill = false,
+        hasSecretRange = false,
+        hasBG = true,
+    }
+end
+
+-- An angled child of a bar with a track (prediction bars, stripes, end boxes)
+-- sits above the bar's chrome, so the border stays under it as on 4.3.3
+-- (design.md, the level table: L + 2).
+local function RaiseOverChrome(child, parentMeta)
+    if parentMeta.chrome then
+        child:SetFrameLevel(parentMeta.chrome:GetFrameLevel() + 1)
+    end
 end
 
 --[[ CreateAngle factory ]]--
@@ -705,6 +877,13 @@ function AngleStatusBar:CreateAngle(frameType, name, parent)
         if parentMeta then
             _G.tinsert(parentMeta.regions, texture)
             texture:SetAngleVertex(parentMeta.leftVertex, parentMeta.rightVertex)
+            -- A cast bar's safe zone and ticks draw over the fill: they keep
+            -- the bar's vertices (its regions list) and move to its chrome,
+            -- which covers the bar exactly, so anchors without a relative
+            -- frame land where they did.
+            if parentMeta.chrome then
+                texture:SetParent(parentMeta.chrome)
+            end
         end
 
         return texture
@@ -729,68 +908,23 @@ function AngleStatusBar:CreateAngle(frameType, name, parent)
         local parentMeta = bars[parent]
         if parentMeta then
             _G.tinsert(parentMeta.children, frame)
+            RaiseOverChrome(frame, parentMeta)
             frame:SetAngleVertex(parentMeta.leftVertex, parentMeta.rightVertex)
         end
 
         return frame
 
-    elseif frameType == "CastBar" then
-        local bar = CreateAngleStatusBar(name, parent)
+    elseif frameType == "CastBar" or frameType == "StatusBar" then
+        local bar, track, chrome = CreateAngleStatusBar(name, parent)
         _G.Mixin(bar, AngleStatusBarMixin)
 
-        bars[bar] = {
-            regions = {},
-            children = {},
-            fillColor = {},
-            bgColor = {},
-            borderColor = {},
-            minWidth = 0,
-            maxWidth = 0,
-            minVal = 0,
-            maxVal = 0,
-            leftVertex = 1,
-            rightVertex = 4,
-            smooth = true,
-            value = 0,
-            isReverseFill = false,
-            hasSecretRange = false,
-            hasBG = true,
-        }
-        _G.tinsert(bars[bar].regions, bar.bg)
-        _G.tinsert(bars[bar].regions, bar.fill)
-
-        local parentMeta = bars[parent]
-        if parentMeta then
-            _G.tinsert(parentMeta.children, bar)
-            bar:SetAngleVertex(parentMeta.leftVertex, parentMeta.rightVertex)
-        end
-
-        return bar
-
-    elseif frameType == "StatusBar" then
-        local bar = CreateAngleStatusBar(name, parent)
-        _G.Mixin(bar, AngleStatusBarMixin)
-
-        bars[bar] = {
-            regions = {},
-            children = {},
-            fillColor = {},
-            bgColor = {},
-            borderColor = {},
-            minWidth = 0,
-            maxWidth = 0,
-            minVal = 0,
-            maxVal = 0,
-            leftVertex = 1,
-            rightVertex = 4,
-            smooth = true,
-            value = 0,
-            isReverseFill = false,
-            hasSecretRange = false,
-            hasBG = true,
-        }
-        _G.tinsert(bars[bar].regions, bar.bg)
-        _G.tinsert(bars[bar].regions, bar.fill)
+        local meta = NewBarMeta(true)
+        meta.track, meta.trackFill, meta.engine, meta.chrome = track, bar.fill, track, chrome
+        bars[bar] = meta
+        -- The track's fill is not a region: it takes the row shift, not the
+        -- pinch (UpdateTrack). Nor is the track a child: it is a plain
+        -- StatusBar, and SetAngleVertex would not reach it.
+        _G.tinsert(meta.regions, bar.bg)
 
         local parentMeta = bars[parent]
         if parentMeta then
@@ -804,30 +938,17 @@ function AngleStatusBar:CreateAngle(frameType, name, parent)
         local bar = CreateAnglePredictionBar(name, parent)
         _G.Mixin(bar, AngleStatusBarMixin)
 
-        bars[bar] = {
-            regions = {},
-            children = {},
-            fillColor = {},
-            bgColor = {},
-            borderColor = {},
-            minWidth = 0,
-            maxWidth = 0,
-            minVal = 0,
-            maxVal = 0,
-            leftVertex = 1,
-            rightVertex = 4,
-            smooth = false,
-            value = 0,
-            isReverseFill = false,
-            hasSecretRange = false,
-            hasBG = false,
-            isPredictionWidget = true,
-        }
-        _G.tinsert(bars[bar].regions, bar.fill)
+        local meta = NewBarMeta(false)
+        meta.hasBG = false
+        meta.isPredictionWidget = true
+        meta.engine = bar
+        bars[bar] = meta
+        _G.tinsert(meta.regions, bar.fill)
 
         local parentMeta = bars[parent]
         if parentMeta then
             _G.tinsert(parentMeta.children, bar)
+            RaiseOverChrome(bar, parentMeta)
             bar:SetAngleVertex(parentMeta.leftVertex, parentMeta.rightVertex)
         end
 
@@ -848,8 +969,14 @@ function AngleStatusBar:GetBarMeta(bar)
     return bars[bar]
 end
 
---[[ Expose SetBarValue for external callers (e.g. CastBar OnUpdate) ]]--
+--[[ Expose SetBarValue for external callers (the dev tests) ]]--
+-- A bar with a track has no Lua writer: there this is a plain SetValue.
 function AngleStatusBar:SetBarValue(bar, value)
+    local meta = bars[bar]
+    if meta and meta.engine then
+        bar:SetValue(value)
+        return
+    end
     SetBarValue(bar, value)
 end
 

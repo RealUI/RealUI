@@ -19,8 +19,10 @@ UnitFrames.targettarget = {
         dialog:Tag(dialog.Name, "[realui:name]")
     end,
     health = {
+        -- hud-bar-fill BF-D1 b (a): a parallelogram like pet and focus
+        -- target (was 2, 4, a trapezoid no row shift can draw)
         leftVertex = 2,
-        rightVertex = 4,
+        rightVertex = 3,
         point = "LEFT"
     },
 }

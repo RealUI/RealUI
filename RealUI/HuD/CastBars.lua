@@ -469,7 +469,6 @@ local function PostCastGlobal(self, unit, spellID, cooldownInfo, duration)
     else
         state.gcdEnd = _G.GetTime() + gcdDuration
     end
-    state.gcdDuration = gcdDuration
 
     -- `cooldownInfo.modRate` is ignored on purpose. It is 1 for the global
     -- cooldown in every observed case, and guessing whether it scales the
@@ -484,11 +483,8 @@ function CastBars:CreateCastBars(unitFrame, unit, unitData)
     unitFrame.Castbar = unitFrame:CreateAngle("CastBar", nil, unitFrame)
     local Castbar = unitFrame.Castbar
     Castbar:SetAngleVertex(info.leftVertex, info.rightVertex)
-    -- B355: the bar's background and border are drawn off the pixel grid
-    -- (AngleStatusBar SetPixels), the fill was not, so on a fractional
-    -- position (the target bar) it snapped a pixel past the border.
-    Castbar.fill:SetSnapToPixelGrid(false)
-    Castbar.fill:SetTexelSnappingBias(0)
+    -- B355: every angled fill is off the pixel grid like its background since
+    -- hud-bar-fill (AngleStatusBar, the track's fill), the cast bar included.
     Castbar:SetStatusBarColor(interruptible:GetRGB())
     -- Castbar:smoothing       (false)
     -- Castbar:SetSmooth(false)
@@ -562,111 +558,26 @@ function CastBars:CreateCastBars(unitFrame, unit, unitData)
         CreateSwingBars(unitFrame, Castbar)
     end
 
-    -- Custom OnUpdate that syncs the native timer to AngleStatusBar fill.
+    -- Custom OnUpdate: RealUI's cast hold, the GCD window's end and the reset.
     -- oUF checks element.OnUpdate before falling back to its default onUpdate,
     -- so setting this property ensures oUF uses our function.
     --
-    -- Blizzard's own CastingBarMixin:OnUpdate manually tracks self.value via
-    -- elapsed and calls SetValue each frame. oUF instead uses SetTimerDuration
-    -- which drives the native StatusBar C++ timer, but that doesn't call our
-    -- SetBarValue. We follow Blizzard's pattern: query UnitCastingInfo/
-    -- UnitChannelInfo for startTime/endTime (works for ALL units), compute
-    -- the current value, and drive SetBarValue directly.
-    -- oUF 14: state comes from _ruiState (fed by the callbacks); time text
-    -- left entirely to the DurationTextBinding on .Time — this OnUpdate's
-    -- only job is the AngleStatusBar trapezoid fill (plus hold/reset).
+    -- hud-bar-fill (model A): the fill is the engine's alone. oUF's
+    -- SetTimerDuration (casts, channels, the GCD bar) reaches the bar's track,
+    -- which runs the timer itself, secret durations included; this OnUpdate
+    -- writes no fill. Leaving a timer needs SetMinMaxValues before SetValue
+    -- (CHECKPOINT S.11 step 5): oUF's fail and interrupt path has that order.
     Castbar.OnUpdate = function(castbar, elapsed) -- luacheck: ignore 432
         local state = castbar._ruiState
-        if state.casting or state.channeling then
-            local ownerUnit = castbar.__owner and castbar.__owner.__unit
-            local startTime, endTime, duration, value
-
-            -- Query the API for cast times (works for ALL units).
-            -- startTime/endTime may be secret numbers for enemy units,
-            -- so we must check with issecretvalue before arithmetic.
-            if ownerUnit then
-                if state.casting then
-                    local _, _, _, st, et = _G.UnitCastingInfo(ownerUnit)
-                    if st and et and not _G.issecretvalue(st) and not _G.issecretvalue(et) then
-                        startTime = st / 1000
-                        endTime = et / 1000
-                    end
-                elseif state.channeling then
-                    local _, _, _, st, et = _G.UnitChannelInfo(ownerUnit)
-                    if st and et and not _G.issecretvalue(st) and not _G.issecretvalue(et) then
-                        startTime = st / 1000
-                        endTime = et / 1000
-                    end
-                end
-            end
-
-            if startTime and endTime then
-                local now = _G.GetTime()
-                duration = endTime - startTime
-                if duration > 0 then
-                    if state.channeling then
-                        value = endTime - now
-                    else
-                        value = now - startTime
-                    end
-                    if value < 0 then value = 0 end
-                    if value > duration then value = duration end
-
-                    -- Drive the AngleStatusBar fill
-                    local meta = ASB:GetBarMeta(castbar)
-                    if meta then
-                        meta.minVal = 0
-                        meta.maxVal = duration
-                        ASB:SetBarValue(castbar, value)
-                    end
-                end
-            else
-                -- Secret times fallback for enemy casts.
-                -- The native C++ timer engine (driven by oUF's SetTimerDuration)
-                -- is already sizing castbar.fill since fill IS the native StatusBar
-                -- texture. Read back the computed width for trapezoid vertex offsets.
-                local meta = ASB:GetBarMeta(castbar)
-                if meta then
-                    local width = castbar.fill:GetWidth()
-                    if not _G.issecretvalue(width) and width > 0.001 then
-                        castbar.fill:SetShown(true)
-                        if meta.isTrapezoid then
-                            if width < (meta.minWidth * 2) then
-                                local vertexOfs = width / 2
-                                castbar.fill:SetPoint(meta.isTrapezoid, 0, (meta.minWidth - vertexOfs) * (meta.isTrapezoid == "TOP" and -1 or 1))
-                                castbar.fill:SetVertexOffset(meta.leftVertex, vertexOfs, 0)
-                                castbar.fill:SetVertexOffset(meta.rightVertex, -vertexOfs, 0)
-                                meta.isLess = true
-                            elseif meta.isLess then
-                                castbar.fill:SetPoint(meta.isTrapezoid)
-                                castbar.fill:SetVertexOffset(meta.leftVertex, meta.minWidth, 0)
-                                castbar.fill:SetVertexOffset(meta.rightVertex, -meta.minWidth, 0)
-                                meta.isLess = false
-                            end
-                        end
-                    else
-                        -- Width is secret or zero — just show fill, native handles it
-                        castbar.fill:SetShown(true)
-                    end
-                end
-            end
+        if state.casting or state.channeling then -- luacheck: ignore 542
+            -- the engine runs the cast; nothing to do, and no reset below
         elseif state.holdTime and state.holdTime > 0 then
             state.holdTime = state.holdTime - elapsed
         elseif state.gcdEnd then
-            -- GCD window (showGlobalCooldown): drive the angled fill from
-            -- the PostCastGlobal-cached end time
-            local now = _G.GetTime()
-            if now < state.gcdEnd then
-                local duration = state.gcdDuration
-                local meta = ASB:GetBarMeta(castbar)
-                if meta and duration and duration > 0 then
-                    meta.minVal = 0
-                    meta.maxVal = duration
-                    ASB:SetBarValue(castbar, duration - (state.gcdEnd - now))
-                end
-            else
+            -- GCD window (showGlobalCooldown): oUF's CastGlobal runs the bar's
+            -- timer (RemainingTime, so it drains); hide it at the window's end
+            if _G.GetTime() >= state.gcdEnd then
                 state.gcdEnd = nil
-                state.gcdDuration = nil
                 castbar:Hide()
             end
         else
@@ -708,7 +619,10 @@ function CastBars:ToggleConfigMode(isConfigMode)
         castbar.config = isConfigMode
         if isConfigMode then
             CastBars:debug("Setup bar", castbar.__owner.__unit, castbar.config)
+            -- The range releases a timer the last cast left on the bar, and the
+            -- value draws again (a held timer ignores SetValue until then)
             castbar:SetMinMaxValues(0, 10)
+            castbar:SetValue(6)
             castbar.Text:SetText(_G.SPELL_CASTING)
             castbar.Icon:SetTexture([[Interface\Icons\INV_Misc_Dice_02]])
             castbar.SafeZone:Hide()

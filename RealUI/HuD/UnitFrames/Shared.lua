@@ -180,12 +180,13 @@ local function PositionHealthPredictions(Health, isReverse)
     -- (damageAbsorbClampMode = MaximumHealth), so a bar stacked after the
     -- fill edge would spill out past the end of the frame at full health;
     -- the overlay instead shows how much of the bar the shield covers.
+    -- It spans the track (the left edge, w wide, sized with the other
+    -- prediction bars), so its row shift matches the fill's shape.
     local DamageAbsorb = Health.DamageAbsorb
     DamageAbsorb:ClearAllPoints()
     DamageAbsorb:SetPoint("TOP", Health)
     DamageAbsorb:SetPoint("BOTTOM", Health)
     DamageAbsorb:SetPoint("LEFT", Health)
-    DamageAbsorb:SetPoint("RIGHT", Health)
     DamageAbsorb:SetReverseFill(not isReverse)
 
     -- Heal absorb: eats into the health fill from its moving edge
@@ -215,24 +216,23 @@ local function CreateHealthBar(parent, info, isAngled, unitToken)
         Health:SetPoint("TOP"..info.point, parent)
         Health:SetReverseFill(GetReverseFill(unitToken, info))
 
-        -- Set initial bg color: red when alternative style is active
-        -- Use a separate HealthBG StatusBar at the same frame level, with fill at BORDER layer
-        -- (above Health's bg at BACKGROUND, below Health's fill at ARTWORK)
+        -- Alternative style: a separate HealthBG StatusBar, full, one frame
+        -- level below Health (hud-bar-fill model A: the level orders it under
+        -- Health's fill; Health's own background goes clear while it shows)
         if GetMiscDB().alternativeBarStyle then
             local HealthBG = parent:CreateAngle("StatusBar", nil, parent.overlay)
             HealthBG:SetAngleVertex(info.leftVertex, info.rightVertex)
             HealthBG:SetSize(width, height)
             HealthBG:SetPoint("TOP"..info.point, parent)
             HealthBG:SetReverseFill(GetReverseFill(unitToken, info))
-            HealthBG:SetFrameLevel(Health:GetFrameLevel())
-            -- Hide HealthBG's own bg and borders
-            HealthBG.bg:SetAlpha(0)
+            HealthBG:SetFrameLevel(Health:GetFrameLevel() - 1)
+            -- Hide HealthBG's borders. Its own background stays: Health's goes
+            -- clear while HealthBG shows (SetBackgroundBar), so the red still
+            -- sits on the same black as on 4.3.3, one level down
             HealthBG.top:Hide()
             HealthBG.bottom:Hide()
             HealthBG.left:Hide()
             HealthBG.right:Hide()
-            -- Put fill at BORDER layer (between BACKGROUND and ARTWORK)
-            HealthBG.fill:SetDrawLayer("BORDER")
             HealthBG:SetMinMaxValues(0, 1)
             HealthBG:SetValue(1)
             local unitsDB = GetUnitsDB()
@@ -240,6 +240,7 @@ local function CreateHealthBar(parent, info, isAngled, unitToken)
             local bgColor = (hbDB and hbDB.background) or {0.78, 0.15, 0.15}
             local bgOpacity = (hbDB and hbDB.backgroundOpacity) or 1.0
             HealthBG:SetStatusBarColor(bgColor[1], bgColor[2], bgColor[3], bgOpacity)
+            Health:SetBackgroundBar(HealthBG)
             parent.HealthBG = HealthBG
         end
 
@@ -272,13 +273,17 @@ local function CreateHealthBar(parent, info, isAngled, unitToken)
         -- Health prediction sub-widgets
         local isReverse = GetReverseFill(unitToken, info)
 
+        -- The prediction bars are w wide, the fill's straight run (the track),
+        -- so a heal of share p is as long as a health fill of share p
+        -- (hud-bar-fill); oUF would size them to the whole bar, w + h
+        local trackWidth = Health:GetTrackWidth()
         local HealingAll = parent:CreateAngle("Prediction", nil, Health)
-        HealingAll:SetWidth(Health:GetWidth())
+        HealingAll:SetWidth(trackWidth)
         HealingAll:SetStatusBarColor(0.0, 0.659, 0.608, 0.4)
         Health.HealingAll = HealingAll
 
         local DamageAbsorb = parent:CreateAngle("Prediction", nil, Health)
-        DamageAbsorb:SetWidth(Health:GetWidth())
+        DamageAbsorb:SetWidth(trackWidth)
         DamageAbsorb:SetStatusBarColor(0.75, 0.75, 1.0, 0.35)
         Health.DamageAbsorb = DamageAbsorb
         -- Default clamp mode (MissingHealth=0) returns 0 absorb when HP is full.
@@ -286,9 +291,19 @@ local function CreateHealthBar(parent, info, isAngled, unitToken)
         Health.damageAbsorbClampMode = Enum.UnitDamageAbsorbClampMode.MaximumHealth
 
         local HealAbsorb = parent:CreateAngle("Prediction", nil, Health)
-        HealAbsorb:SetWidth(Health:GetWidth())
+        HealAbsorb:SetWidth(trackWidth)
         HealAbsorb:SetStatusBarColor(0.6, 0.15, 0.15, 0.5)
         Health.HealAbsorb = HealAbsorb
+
+        -- oUF's override for its own sizing, which runs when the bar's width
+        -- changes (oUF/elements/health.lua UpdatePredictionSize)
+        Health.UpdatePredictionSize = function(frame)
+            local element = frame.Health
+            local width = element:GetTrackWidth()
+            if element.HealingAll then element.HealingAll:SetWidth(width) end
+            if element.DamageAbsorb then element.DamageAbsorb:SetWidth(width) end
+            if element.HealAbsorb then element.HealAbsorb:SetWidth(width) end
+        end
 
         Health.predictionsReversed = isReverse
         PositionHealthPredictions(Health, isReverse)
@@ -567,23 +582,21 @@ local function CreatePowerBar(parent, info, isAngled, unitToken)
         Power:SetReverseFill(GetReverseFill(unitToken, info))
 
         -- Alternative bar style: power-type colored background revealed as
-        -- power drains, mirroring HealthBG (fill at BORDER layer, between
-        -- Power's bg at BACKGROUND and its fill at ARTWORK)
+        -- power drains, mirroring HealthBG (one frame level below Power)
         if GetMiscDB().alternativeBarStyle then
             local PowerBG = parent:CreateAngle("StatusBar", nil, parent.overlay)
             PowerBG:SetSize(width, height)
             PowerBG:SetPoint("BOTTOM"..info.point, parent, info.point == "RIGHT" and -xOffset or xOffset, 0)
             PowerBG:SetAngleVertex(info.leftVertex, info.rightVertex)
             PowerBG:SetReverseFill(GetReverseFill(unitToken, info))
-            PowerBG:SetFrameLevel(Power:GetFrameLevel())
-            PowerBG.bg:SetAlpha(0)
+            PowerBG:SetFrameLevel(Power:GetFrameLevel() - 1)
             PowerBG.top:Hide()
             PowerBG.bottom:Hide()
             PowerBG.left:Hide()
             PowerBG.right:Hide()
-            PowerBG.fill:SetDrawLayer("BORDER")
             PowerBG:SetMinMaxValues(0, 1)
             PowerBG:SetValue(1)
+            Power:SetBackgroundBar(PowerBG)
             parent.PowerBG = PowerBG
         end
     else
@@ -974,6 +987,17 @@ local function Shared(self, unit)
         RealUI:GetModule("CastBars"):CreateCastBars(self, unit, unitData)
     end
 
+    -- Smoothing (hud-bar-fill, BF-D5): the engine's ease, passed by oUF as
+    -- element.smoothing on every SetValue and forwarded to the bar's track.
+    -- It works on secret values too, which the old Lua ticker never did.
+    local Interpolation = _G.Enum.StatusBarInterpolation
+    if isAngled then
+        self.Health.smoothing = Interpolation.ExponentialEaseOut
+        if self.Power then
+            self.Power.smoothing = Interpolation.ExponentialEaseOut
+        end
+    end
+
     -- B24: the smooth-disable exists so a full refresh (unit change, spawn)
     -- snaps to the new unit's values instead of animating from the old ones.
     -- Eventless units (targettarget, focustarget) are updated ONLY by oUF's
@@ -983,9 +1007,9 @@ local function Shared(self, unit)
     -- real refreshes keep the snap.
     function self.PreUpdate(frame, event)
         if isAngled and event ~= "OnUpdate" then
-            frame.Health:SetSmooth(false)
+            frame.Health.smoothing = Interpolation.Immediate
             if frame.Power then
-                frame.Power:SetSmooth(false)
+                frame.Power.smoothing = Interpolation.Immediate
             end
         end
 
@@ -997,9 +1021,9 @@ local function Shared(self, unit)
     function self.PostUpdate(frame, event)
         if isAngled then
             if event ~= "OnUpdate" then
-                frame.Health:SetSmooth(true)
+                frame.Health.smoothing = Interpolation.ExponentialEaseOut
                 if frame.Power then
-                    frame.Power:SetSmooth(true)
+                    frame.Power.smoothing = Interpolation.ExponentialEaseOut
                 end
             end
             frame.EndBox.Update(frame, event)

@@ -193,15 +193,14 @@ function UnitFrames:RefreshUnits(event) --luacheck: ignore 561
                                 local healthHeight = frame.Health:GetHeight()
                                 HealthBG:SetSize(frame.Health:GetWidth() - healthHeight, healthHeight)
                                 HealthBG:SetPoint("TOP"..(unitData2.health.point or "RIGHT"), frame)
-                                HealthBG:SetFrameLevel(frame.Health:GetFrameLevel())
-                                HealthBG.bg:SetAlpha(0)
+                                HealthBG:SetFrameLevel(frame.Health:GetFrameLevel() - 1)
                                 HealthBG.top:Hide()
                                 HealthBG.bottom:Hide()
                                 HealthBG.left:Hide()
                                 HealthBG.right:Hide()
-                                HealthBG.fill:SetDrawLayer("BORDER")
                                 HealthBG:SetMinMaxValues(0, 1)
                                 HealthBG:SetValue(1)
+                                frame.Health:SetBackgroundBar(HealthBG)
                                 frame.HealthBG = HealthBG
                             end
                         else
@@ -274,15 +273,14 @@ function UnitFrames:RefreshUnits(event) --luacheck: ignore 561
                             PowerBG:SetPoint("BOTTOM"..(pInfo.point or "LEFT"), frame, pInfo.point == "RIGHT" and -xOffset or xOffset, 0)
                             PowerBG:SetAngleVertex(pInfo.leftVertex, pInfo.rightVertex)
                             PowerBG:SetReverseFill(UnitFrames.GetReverseFill(unitKey, pInfo))
-                            PowerBG:SetFrameLevel(frame.Power:GetFrameLevel())
-                            PowerBG.bg:SetAlpha(0)
+                            PowerBG:SetFrameLevel(frame.Power:GetFrameLevel() - 1)
                             PowerBG.top:Hide()
                             PowerBG.bottom:Hide()
                             PowerBG.left:Hide()
                             PowerBG.right:Hide()
-                            PowerBG.fill:SetDrawLayer("BORDER")
                             PowerBG:SetMinMaxValues(0, 1)
                             PowerBG:SetValue(1)
+                            frame.Power:SetBackgroundBar(PowerBG)
                             frame.PowerBG = PowerBG
                         end
                     else
