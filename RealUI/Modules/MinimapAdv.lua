@@ -70,6 +70,87 @@ function MinimapAdv:SetPositionScope(scope)
     self:UpdateMinimapPosition()
 end
 
+-- B280: Edit Mode places and sizes the minimap once the account's saved spot has been
+-- moved into its Edit Mode layouts. This is the one reader of that state. A character on
+-- per-character Edit Mode layouts has its own two layouts and so its own flag; nil is "no".
+function MinimapAdv:IsEditModePlaced()
+    if not self:IsEnabled() then return false end
+    if RealUI.EditModeManager:GetCurrentLayoutType() == 2 then
+        return self.db.char.editModePlaced == true
+    end
+    return self.db.global.editModePlaced == true
+end
+
+-------------------------
+-- EDIT MODE PLACEMENT --
+-------------------------
+-- B280: the arithmetic behind the minimap in Edit Mode's box. Pure functions: no frame is
+-- read here and the client is an argument. Lengths are in UIParent's units. Checked by
+-- /realdev minimapplacement.
+local Placement = {}
+MinimapAdv.Placement = Placement
+
+local MIN_PERCENT, MAX_PERCENT, PERCENT_STEP = 50, 200, 10 -- Edit Mode's Size setting
+local SIZE_TIE = 1 -- two Size steps this close to equally near: the larger
+
+--- The quarter of the screen a rect's centre is in, as an anchor name. A centre on a
+--- middle line counts as top, or as left. Nil without a rect.
+function Placement.CornerOf(left, bottom, width, height, screenLeft, screenBottom, screenWidth, screenHeight)
+    if not left then return nil end
+    local isTop = bottom + height / 2 >= screenBottom + screenHeight / 2
+    local isLeft = left + width / 2 <= screenLeft + screenWidth / 2
+    return (isTop and "TOP" or "BOTTOM") .. (isLeft and "LEFT" or "RIGHT")
+end
+
+--- Width and height of Edit Mode's Minimap box at a Size of 0.5 to 2. Measured fits, with
+--- the pieces of HideClusterPieces out of the box and Header Underneath off.
+function Placement.BoxSize(size, isForever)
+    if isForever then
+        return _G.math.max(253 * size + 20, 126.5 * size + 113), 253 * size + 27
+    end
+    return 215 * size + 20, 226 * size + 10
+end
+
+--- The side of the square map that fills the box at a Size.
+function Placement.MapSide(size, isForever)
+    return _G.math.min(Placement.BoxSize(size, isForever))
+end
+
+--- The Size step, in percent, whose map is nearest to a side.
+function Placement.NearestSize(side, isForever)
+    local nearest, nearestDistance
+    for percent = MIN_PERCENT, MAX_PERCENT, PERCENT_STEP do
+        local distance = _G.math.abs(Placement.MapSide(percent / 100, isForever) - side)
+        if not nearest or distance <= nearestDistance + SIZE_TIE then
+            nearest, nearestDistance = percent, distance
+        end
+    end
+    return nearest
+end
+
+--- RealUI's own position record as a Minimap entry for an Edit Mode layout. The corner of
+--- the map that faces its screen corner stays where it is.
+-- @param record table  anchorto, x, y, size, scale (MinimapAdv:GetPositionDB)
+-- @param containerScale number  the scale Edit Mode's Size gives the map today
+-- @return string, number, number, number  point (and relative point), its two offsets, and
+--   the value Edit Mode stores for Size
+function Placement.CarryOver(record, containerScale, isForever)
+    local isTop, isLeft = record.anchorto:find("TOP"), record.anchorto:find("LEFT")
+    local scale = record.scale * containerScale
+    local fromSide = _G.math.max(0, (isLeft and record.x or -record.x) * scale)
+    local fromEdge = _G.math.max(0, (isTop and -record.y or record.y) * scale)
+
+    -- The box is wider or higher than the map in its middle: it stands that much nearer.
+    local percent = Placement.NearestSize(record.size * scale, isForever)
+    local width, height = Placement.BoxSize(percent / 100, isForever)
+    local side = _G.math.min(width, height)
+    fromSide = _G.math.max(0, fromSide - (width - side) / 2)
+    fromEdge = _G.math.max(0, fromEdge - (height - side) / 2)
+
+    return record.anchorto, isLeft and fromSide or -fromSide, isTop and -fromEdge or fromEdge,
+        (percent - MIN_PERCENT) / PERCENT_STEP
+end
+
 ----------
 -- Zoom Out
 local function ZoomMinimapOut()
@@ -1730,6 +1811,31 @@ local function KeepHidden(frame)
     frame:Hide()
 end
 
+-- B280: Edit Mode's Minimap box measures every shown child of MinimapCluster, and is laid
+-- out once at login, before PLAYER_LOGIN. What RealUI takes out of the box has to be out by
+-- then, so this runs in OnInitialize. RealUI never lays the box out itself.
+local function HideClusterPieces()
+    local cluster = _G.MinimapCluster
+    -- 12.1.7: MinimapCluster re-shows it on every PLAYER_ENTERING_WORLD.
+    KeepHidden(cluster.ZoneTextButton)
+    cluster.IndicatorFrame:Hide() -- disable the mail icon -- FIXLATER to make configurable
+    -- disable the Instance Difficulty icon; built in code since Forever
+    -- 70450, and Camelot never creates it
+    if cluster.InstanceDifficulty then
+        cluster.InstanceDifficulty:Hide()
+    end
+    -- Forever 70450 moved BorderTop into ZoneTextButton (Camelot drops it).
+    if cluster.BorderTop then
+        cluster.BorderTop:Hide()
+    end
+    KeepHidden(_G.GameTimeFrame)
+    _G.AddonCompartmentFrame:SetParent(_G.UIParent)
+    -- Not on WoW Forever: without it the box fits the map worse at most sizes.
+    if not RealUI.isForever then
+        KeepHidden(cluster.Tracking)
+    end
+end
+
 function MinimapAdv:PLAYER_ENTERING_WORLD(event, ...)
     self:debug(event, ...)
     -- Hide persistent Minimap elements
@@ -2102,8 +2208,7 @@ local function CreateFrames()
     MMFrames.info.zoneIndicator.bg:SetVertexColor(0.5, 0.5, 0.5)
     MMFrames.info.zoneIndicator.bg:SetAllPoints(MMFrames.info.zoneIndicator)
 
-    Skin.DropdownButton(_G.AddonCompartmentFrame)
-    _G.AddonCompartmentFrame:SetParent(_G.UIParent)
+    Skin.DropdownButton(_G.AddonCompartmentFrame) -- on UIParent since HideClusterPieces
     _G.AddonCompartmentFrame:SetFrameLevel(10)
     PlaceAddonCompartment()
     _G.AddonCompartmentFrame:SetScale(0.7)
@@ -2181,16 +2286,10 @@ local function SetUpMinimapFrame()
     _G.Minimap.ZoomOut:ClearAllPoints()
     _G.Minimap.ZoomIn:Hide()
 
-    -- -- Disable MinimapCluster area
+    -- -- Disable MinimapCluster area; its other pieces are gone since HideClusterPieces
     _G.MinimapCluster:EnableMouse(false)
-    -- Forever 70450 moved BorderTop into ZoneTextButton (Camelot drops it).
-    if _G.MinimapCluster.BorderTop then
-        _G.MinimapCluster.BorderTop:Hide()
-    end
     _G.MinimapCluster.Tracking.Button:Hide()
     _G.MinimapCluster.Tracking.Background:Hide()
-    -- 12.1.7: MinimapCluster re-shows it on every PLAYER_ENTERING_WORLD.
-    KeepHidden(_G.MinimapCluster.ZoneTextButton)
 
     local landingButton = _G.ExpansionLandingPageMinimapButton or _G.GarrisonLandingPageMinimapButton
     if landingButton then
@@ -2262,15 +2361,6 @@ local function SetUpMinimapFrame()
                 MinimapAdv:UpdateQueueStatusPosition()
             end)
         end
-    end
-
-    -- _G.MinimapCluster.IndicatorFrame:SetPoint("TOPRIGHT",_G.Minimap,"TOPRIGHT",-1,-20) -- this is mail icon
-    -- _G.MinimapCluster.IndicatorFrame:SetScale(0.7)
-    _G.MinimapCluster.IndicatorFrame:Hide() -- disable the mail icon -- FIXLATER to make configurable
-    -- disable the Instance Difficulty icon; built in code since Forever
-    -- 70450, and Camelot never creates it
-    if _G.MinimapCluster.InstanceDifficulty then
-        _G.MinimapCluster.InstanceDifficulty:Hide()
     end
 end
 
@@ -2368,7 +2458,17 @@ function MinimapAdv:OnInitialize()
     })
     db = self.db.profile
 
+    -- B280: set once, at the first login with this code. A new account starts with Edit Mode
+    -- placing the map; an existing one stays on its own spot until it is moved over. No
+    -- default above for editModePlaced: AceDB would drop a stored value that equals it.
+    if self.db.global.editModePlaced == nil then
+        self.db.global.editModePlaced = RealUI.db.global.tags.firsttime == true
+    end
+
     self:SetEnabledState(RealUI:GetModuleEnabled(MODNAME))
+    if self:IsEnabled() then
+        HideClusterPieces()
+    end
 end
 
 function MinimapAdv:OnEnable()
@@ -2403,6 +2503,7 @@ function MinimapAdv:OnEnable()
     end
 
     -- Create frames, register events, begin the Minimap
+    HideClusterPieces() -- again: OnInitialize skips it while the module is off
     SetUpMinimapFrame()
     CreateFrames()
     self:RegEvents()
