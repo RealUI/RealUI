@@ -3027,11 +3027,33 @@ do -- UI Tweaks
                     disabled = function() if RealUI:GetModuleEnabled(MODNAME) then return false else return true end end,
                     order = 60,
                     args = {
+                        -- B280: once Edit Mode places the minimap, one line stands here in place
+                        -- of RealUI's own options, which are still there for everybody else.
+                        editmode = {
+                            name = function()
+                                if MinimapAdv:IsEditModePlaced() then
+                                    return "Edit Mode places and sizes the minimap. Open Edit Mode, click the Minimap box, drag it and set its Size. The spot and the size belong to the active Edit Mode layout, so a layout that is not RealUI's places the minimap its own way."
+                                end
+                                return "RealUI places the minimap with the options below. Edit Mode can take this over: it then places and sizes the minimap, and these options go away."
+                            end,
+                            type = "description",
+                            fontSize = "medium",
+                            order = 1,
+                        },
+                        moveover = {
+                            name = "Let Edit Mode place the minimap",
+                            type = "execute",
+                            width = "double",
+                            hidden = function() return MinimapAdv:IsEditModePlaced() end,
+                            func = function() MinimapAdv:ShowEditModePrompt() end,
+                            order = 2,
+                        },
                         scope = {
                             name = "Position Scope",
                             desc = "Per Character stores a separate position for each character. All Characters shares one position across your whole account.",
                             type = "select",
                             values = { char = "Per Character", global = "All Characters" },
+                            hidden = function() return MinimapAdv:IsEditModePlaced() end,
                             get = function(info) return MinimapAdv.db.global.positionScope end,
                             set = function(info, value) MinimapAdv:SetPositionScope(value) end,
                             order = 5,
@@ -3041,6 +3063,7 @@ do -- UI Tweaks
                             desc = "Note: Minimap will refresh to fit the new size upon player movement.",
                             type = "range",
                             min = 134, max = 250, step = 1,
+                            hidden = function() return MinimapAdv:IsEditModePlaced() end,
                             get = function(info) return MinimapAdv:GetPositionDB().size end,
                             set = function(info, value)
                                 MinimapAdv:GetPositionDB().size = value
@@ -3052,6 +3075,7 @@ do -- UI Tweaks
                             name = "Position",
                             type = "group",
                             inline = true,
+                            hidden = function() return MinimapAdv:IsEditModePlaced() end, -- the four in it too
                             order = 20,
                             args = {
                                 scale = {
