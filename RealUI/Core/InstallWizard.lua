@@ -709,6 +709,17 @@ function InstallWizard:Complete()
         debug("Applied install-owned defaults:", applied)
     end
 
+    -- B280: Edit Mode places a new account's minimap. RealUI layouts left on
+    -- the server by an earlier install are not rebuilt above, so the entry is
+    -- written here. The reload that ends the wizard follows.
+    if isFirstTimeAccount and RealUI.EditModeManager then
+        local EditModeManager = RealUI.EditModeManager
+        EditModeManager:BeginUserWrite()
+        local ok, wrote = _G.pcall(EditModeManager.ResetSystemToTemplate, EditModeManager, 2) -- Minimap
+        EditModeManager:EndUserWrite()
+        debug("Minimap entry for a new account:", ok, wrote)
+    end
+
     -- Seed the stored objective-tracker position into the freshly applied
     -- layout. This is the only sanctioned moment for that write: it is
     -- user-initiated and the wizard ends with a reload, which clears the
