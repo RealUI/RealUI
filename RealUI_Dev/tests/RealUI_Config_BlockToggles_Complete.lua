@@ -42,31 +42,10 @@ local function RunBlockTogglesTest()
         return 1, 0, nil -- vacuously true: no eligible blocks
     end
 
-    -- Ensure RealUI_Config (LoadOnDemand) is loaded and options are registered
-    if not _G.C_AddOns.IsAddOnLoaded("RealUI_Config") then
-        _G.C_AddOns.LoadAddOn("RealUI_Config")
-    end
-    local ACR = _G.LibStub("AceConfigRegistry-3.0")
-    if not ACR:GetOptionsTable("RealUI") then
-        _G.RealUI.ToggleConfig("RealUI")
-        _G.RealUI.ToggleConfig("RealUI")
-    end
-
-    -- Get the RealUI options table via AceConfigRegistry
-    local rootOptions = ACR:GetOptionsTable("RealUI", "dialog", "RealUI-1.0")
-    if not rootOptions or not rootOptions.args then
-        return 0, 1, "Could not retrieve RealUI options table from AceConfigRegistry"
-    end
-
     -- Navigate to the Infobar blocks args table
-    local core = rootOptions.args.core
-    if not core or not core.args then
-        return 0, 1, "Core section not found in RealUI options table"
-    end
-
-    local infobar = core.args.infobar
+    local infobar = ns.GetConfigTarget("infobar")
     if not infobar or not infobar.args then
-        return 0, 1, "Infobar section not found in Core options"
+        return 0, 1, "Infobar page not found"
     end
 
     local blocks = infobar.args.blocks
