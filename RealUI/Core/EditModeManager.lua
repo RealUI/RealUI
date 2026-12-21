@@ -2135,10 +2135,28 @@ local function SetEntrySetting(sysInfo, setting, value)
     table.insert(sysInfo.settings, { setting = setting, value = value })
 end
 
+--- The queue eye onto the map, where the template has it, if the layout still leaves it at
+--- Blizzard's default spot: that is beside the micro menu, which RealUI parks (12.1.7). An eye
+--- the player has moved stays. WoW Forever's template has no such entry.
+local function PlaceUnmovedQueueEye(layout, role)
+    local Templates = RealUI.EditModeTemplates
+    local system = Templates.SYSTEM_GROUP_FINDER
+    local sysInfo = system and EditModeManager:FindSystemInfo(layout, system, nil)
+    if not (sysInfo and sysInfo.isInDefaultPosition) then return end
+    local built = EditModeManager:BuildLayout(role, TemplatePresetId())
+    local entry = built and TemplateEntries(built, system)[1]
+    if entry then
+        sysInfo.anchorInfo = Templates.DeepCopy(entry.anchorInfo)
+        sysInfo.settings = Templates.DeepCopy(entry.settings)
+        sysInfo.isInDefaultPosition = false
+    end
+end
+
 --- B280: writes the Minimap entry (its point on the same point of UIParent, and its Size) into
 --- both RealUI layouts this character uses. Header Underneath goes off: RealUI hides
 --- the header, so it only makes the box higher than the map. Rotate and Icon Scale are left
---- as they are. Callers open the write scope (BeginUserWrite) and reload after; nothing in combat.
+--- as they are. The same save puts an unmoved queue eye on the map.
+--- Callers open the write scope (BeginUserWrite) and reload after; nothing in combat.
 --- @param sizeValue number  as Edit Mode stores it: 0 is 50%, one more is 10% more
 --- @return boolean  true if written and saved
 function EditModeManager:SetMinimapEntry(point, offsetX, offsetY, sizeValue)
@@ -2150,7 +2168,7 @@ function EditModeManager:SetMinimapEntry(point, offsetX, offsetY, sizeValue)
     end
     local targetType = self:GetUsedLayoutType(data) or self:GetCurrentLayoutType()
     local changed = false
-    for _, layoutName in pairs(LAYOUT_NAMES) do
+    for role, layoutName in pairs(LAYOUT_NAMES) do
         local index = FindLayoutIndex(data, layoutName, targetType)
         local layout = index and data.layouts[index]
         -- Only the set in use: FindLayoutIndex falls back to a layout of the other type.
@@ -2163,6 +2181,7 @@ function EditModeManager:SetMinimapEntry(point, offsetX, offsetY, sizeValue)
             sysInfo.isInDefaultPosition = false
             SetEntrySetting(sysInfo, MINIMAP_HEADER_UNDERNEATH, 0)
             SetEntrySetting(sysInfo, MINIMAP_SIZE, sizeValue)
+            PlaceUnmovedQueueEye(layout, role)
             changed = true
         end
     end
