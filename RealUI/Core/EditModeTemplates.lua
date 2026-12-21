@@ -274,10 +274,11 @@ Templates.base = {
 
     -- =====================================================================
     -- System 2: Minimap — top-left corner (B351, 2026-12-05: the owner's
-    -- spot, on both layouts). It places Blizzard's minimap cluster only:
-    -- RealUI's own map is anchored by MinimapAdv (TOPLEFT 7,-7, B280) and
-    -- does not read this. No display preset moves it (a corner needs no
-    -- per-resolution delta; the old 2_nil deltas were for the top-right).
+    -- spot, on both layouts). This entry is for an account whose map RealUI
+    -- still places itself: nothing the player sees hangs on it. Where Edit
+    -- Mode places the map (B280), Templates.PlaceMinimap writes RealUI's
+    -- default spot and Size over it at BuildLayout time. No display preset
+    -- moves it (a corner needs no per-resolution delta).
     -- =====================================================================
     Entry(SYSTEM_MINIMAP, nil,
         Anchor("TOPLEFT", "UIParent", "TOPLEFT", 0, 0),
@@ -1314,6 +1315,36 @@ function Templates.PlaceDamageMeter(layout, barsActive)
 end
 
 ---------------------------------------------------------------------------
+-- Utility: PlaceMinimap (B280)
+-- Where Edit Mode places the map, a layout built from the template starts
+-- with the map at RealUI's default spot, at the Size nearest to its default
+-- size: what the carry-over gives for a new account's position record. Any
+-- other account keeps the base entry.
+--
+-- @param layout table  Array of system entries (modified in place)
+---------------------------------------------------------------------------
+function Templates.PlaceMinimap(layout)
+    local MinimapAdv = RealUI:GetModule("MinimapAdv", true)
+    if not (MinimapAdv and MinimapAdv:IsEditModePlaced()) then return layout end
+
+    local Placement = MinimapAdv.Placement
+    local point, x, y, sizeValue = Placement.CarryOver(Placement.DEFAULT_RECORD, 1, RealUI.isForever)
+    for _, entry in ipairs(layout) do
+        if entry.system == SYSTEM_MINIMAP then
+            entry.anchorInfo = Anchor(point, "UIParent", point, x, y)
+            for _, setting in ipairs(entry.settings) do
+                if setting.setting == 2 then -- Size
+                    setting.value = sizeValue
+                end
+            end
+            break
+        end
+    end
+
+    return layout
+end
+
+---------------------------------------------------------------------------
 -- Utility: ApplyComputedAnchors (B126)
 --
 -- Some anchors cannot be constants in `Templates.base` because they depend on
@@ -1344,6 +1375,8 @@ function Templates.ApplyComputedAnchors(layout, role, barsActive)
     -- B386: the damage meter beside bar 6. Before the chat helper's early
     -- returns, which must not skip it.
     Templates.PlaceDamageMeter(layout, barsActive)
+    -- B280: the minimap's default spot, before those returns too.
+    Templates.PlaceMinimap(layout)
 
     if not RealUI.GetChatYOffset then return layout end
 
