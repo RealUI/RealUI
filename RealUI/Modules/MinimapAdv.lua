@@ -861,6 +861,9 @@ function MinimapAdv:ShowEditModePrompt()
     local who = EditModeFlags() == self.db.char and "on this character" or "on every character"
     local text = ("Edit Mode now places and sizes RealUI's minimap. Move it over now? RealUI writes the minimap's spot to your RealUI Edit Mode layouts at Size %d%%, the nearest to its size today, and reloads the UI. After that you move and size it in Edit Mode, %s, and RealUI's own position options are gone. Until you do this, nothing changes."):format(
         MIN_PERCENT + sizeValue * PERCENT_STEP, who)
+    if self:IsQueueEyeInLayout() then
+        text = text .. " The group finder eye goes onto the map with it, unless you have moved the eye yourself."
+    end
     if not IsRealUILayoutActive() then
         text = text .. " Your active Edit Mode layout is not one of RealUI's, so the minimap will stand where that layout puts it."
     end
