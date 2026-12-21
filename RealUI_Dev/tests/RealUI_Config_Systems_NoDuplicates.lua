@@ -8,7 +8,7 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 -- (Core, CombatText, Inventory, Skins, Tooltips, UI Tweaks).
 
 ---------------------------------------------------------------------------
--- The other Advanced_Options subgroup keys in the root options table
+-- The other Advanced_Options subgroups, by page name (configTargets)
 ---------------------------------------------------------------------------
 local OTHER_SUBGROUPS = {
     "core",
@@ -42,26 +42,10 @@ end
 -- Main test
 ---------------------------------------------------------------------------
 local function RunNoDuplicatesTest()
-    -- Ensure RealUI_Config (LoadOnDemand) is loaded and options are registered
-    if not _G.C_AddOns.IsAddOnLoaded("RealUI_Config") then
-        _G.C_AddOns.LoadAddOn("RealUI_Config")
-    end
-    local ACR = _G.LibStub("AceConfigRegistry-3.0")
-    if not ACR:GetOptionsTable("RealUI") then
-        _G.RealUI.ToggleConfig("RealUI")
-        _G.RealUI.ToggleConfig("RealUI")
-    end
-
-    -- Get the RealUI options table via AceConfigRegistry
-    local rootOptions = ACR:GetOptionsTable("RealUI", "dialog", "RealUI-1.0")
-    if not rootOptions or not rootOptions.args then
-        return 0, 1, "Could not retrieve RealUI options table from AceConfigRegistry"
-    end
-
     -- Find the Systems section
-    local systemsSection = rootOptions.args.systems
+    local systemsSection = ns.GetConfigTarget("systems")
     if not systemsSection or not systemsSection.args then
-        return 0, 1, "Systems section not found in RealUI options table"
+        return 0, 1, "Systems page not found"
     end
 
     -- Collect all direct child arg keys from Systems
@@ -72,7 +56,7 @@ local function RunNoDuplicatesTest()
 
     -- For each other subgroup, collect its direct child arg keys and check for overlap
     for _, subgroupKey in ipairs(OTHER_SUBGROUPS) do
-        local subgroup = rootOptions.args[subgroupKey]
+        local subgroup = ns.GetConfigTarget(subgroupKey)
         if subgroup and subgroup.args then
             local subgroupArgKeys = CollectDirectArgKeys(subgroup.args)
 
