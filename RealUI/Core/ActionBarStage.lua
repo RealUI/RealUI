@@ -12,7 +12,7 @@ local debug = RealUI.GetDebug("ActionBarStage") -- luacheck: ignore
 
      The install wizard never offered a bar-layout choice, so every fresh
      install landed on the shipped default and testers had to find
-     HuD config → Other → Action Bars afterwards.
+     HuD config → Action Bars → Layout afterwards.
 
      Two INDEPENDENT axes drive the layout (`RealUI:GetModule("ActionBars")`
      db, read by RealUI_ActionBars/Integration.lua):
