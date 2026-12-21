@@ -68,7 +68,7 @@ local tutorialMessages = {
         instructions = {
             "Access settings anytime with /realui or /real",
             "Use /configmode to reposition UI elements",
-            "Check /realadv for advanced options",
+            "Check /realadv for all settings in one window",
             "Visit the RealUI website for more information"
         }
     }
