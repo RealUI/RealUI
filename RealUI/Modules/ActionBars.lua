@@ -427,8 +427,8 @@ end
 
 function ActionBars:ToggleNagaCommand()
     if not db then return end
-    db.enableNagaBar = not db.enableNagaBar
-    self:ToggleNagaBar(db.enableNagaBar)
+    -- From bar 6 itself: the `/rab` window switches it without the flag.
+    self:ToggleNagaBar(not RealUI.InstallWizard:GetNagaBarState())
 end
 
 function ActionBars:OnProfileUpdate(...)
