@@ -1,10 +1,45 @@
 local ADDON_NAME, ns = ... -- luacheck: ignore
 
 -- Config Overhaul Test Suite Runner
--- Runs all 10 property tests from the realui-config-overhaul spec in sequence,
--- collects results, and prints a summary.
+-- Runs the property tests of the realui-config-overhaul spec and the one-home
+-- test of realui-settings-pass in sequence, collects results, and prints a
+-- summary.
 --
 -- Usage: /realdev configtests
+
+---------------------------------------------------------------------------
+-- Shared by the config tests: the options tables, by page name
+---------------------------------------------------------------------------
+
+--- Ensure RealUI_Config (LoadOnDemand) is loaded and its options registered.
+function ns.LoadConfigOptions()
+    if not _G.C_AddOns.IsAddOnLoaded("RealUI_Config") then
+        _G.C_AddOns.LoadAddOn("RealUI_Config")
+    end
+    if not _G.LibStub("AceConfigRegistry-3.0"):GetOptionsTable("RealUI") then
+        _G.RealUI.ToggleConfig("RealUI")
+        _G.RealUI.ToggleConfig("RealUI")
+    end
+end
+
+--- The options table of an app ("HuD", "RealUI"), or nil.
+function ns.GetConfigRoot(app)
+    ns.LoadConfigOptions()
+    local getOptions = _G.LibStub("AceConfigRegistry-3.0"):GetOptionsTable(app)
+    return getOptions and getOptions("dialog", "RealUI-1.0")
+end
+
+--- The group a page name stands for (configTargets in RealUI_Config/Config.lua),
+--- or nil when there is no such name or no such group.
+function ns.GetConfigTarget(name)
+    ns.LoadConfigOptions()
+    local target = _G.RealUI.ConfigTargets[name]
+    local group = target and ns.GetConfigRoot(target.app)
+    for i = 1, target and #target or 0 do
+        group = group and group.args and group.args[target[i]]
+    end
+    return group
+end
 
 local configTests = {
     { name = "auroraconfigrt",      label = "Property 1: AuroraConfig round-trip consistency" },
@@ -18,20 +53,13 @@ local configTests = {
     { name = "lockedoptionsdesc",   label = "Property 10: Locked options have explanatory descriptions" },
     { name = "blocktoggles",        label = "Property 4: Block toggles complete" },
     { name = "configunitchecks",    label = "Unit: Option existence and label checks" },
+    { name = "onehome",             label = "One home per setting, and every named page resolves" },
 }
 
 function ns.commands:configtests()
     _G.print("|cff00ccff[Config Overhaul Test Suite]|r Running all " .. #configTests .. " tests...")
 
-    -- Ensure RealUI_Config (LoadOnDemand) is loaded and options are registered
-    if not _G.C_AddOns.IsAddOnLoaded("RealUI_Config") then
-        _G.C_AddOns.LoadAddOn("RealUI_Config")
-    end
-    local ACR = _G.LibStub("AceConfigRegistry-3.0")
-    if not ACR:GetOptionsTable("RealUI") then
-        _G.RealUI.ToggleConfig("RealUI")
-        _G.RealUI.ToggleConfig("RealUI")
-    end
+    ns.LoadConfigOptions()
 
     _G.print("---")
 
