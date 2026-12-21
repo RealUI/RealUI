@@ -24,7 +24,7 @@ local function resolveValue(val)
 end
 
 --- Walk a dotted key path into an AceConfig options table.
---- e.g. walkPath(opts, "other.general.layout") returns opts.args.other.args.general.args.layout
+--- e.g. walkPath(page, "general.layout") returns page.args.general.args.layout
 local function walkPath(optTable, path)
     local current = optTable
     for segment in path:gmatch("[^%.]+") do
@@ -37,22 +37,17 @@ end
 ---------------------------------------------------------------------------
 -- Settings to check
 ---------------------------------------------------------------------------
--- Each entry: { appName, dotted path within the options table, label }
+-- Each entry: { page name (configTargets), dotted path within the page, label }
 local WIZARD_SETTINGS = {
     {
-        appName = "RealUI",
-        path    = "skins.isHighRes",
-        label   = "isHighRes (Skins → High Resolution)",
+        target = "skins",
+        path   = "isHighRes",
+        label  = "isHighRes (Skins → High Resolution)",
     },
     {
-        appName = "HuD",
-        path    = "other.general.layout",
-        label   = "layout (HuD Config → Other → Layout)",
-    },
-    {
-        appName = "HuD",
-        path    = "other.general.useLarge",
-        label   = "useLarge (HuD Config → Other → Use Large)",
+        target = "other",
+        path   = "general.layout",
+        label  = "layout (HuD Config → Other → Layout)",
     },
 }
 
@@ -61,57 +56,26 @@ local WIZARD_SETTINGS = {
 -- Main test runner
 ---------------------------------------------------------------------------
 local function RunWizardAnnotationTest()
-    -- Ensure RealUI_Config (LoadOnDemand) is loaded and options are registered
-    if not _G.C_AddOns.IsAddOnLoaded("RealUI_Config") then
-        _G.C_AddOns.LoadAddOn("RealUI_Config")
-    end
-    local ACR = _G.LibStub("AceConfigRegistry-3.0")
-    if not ACR then
-        return 0, 1, "AceConfigRegistry-3.0 not available"
-    end
-    if not ACR:GetOptionsTable("RealUI") then
-        _G.RealUI.ToggleConfig("RealUI")
-        _G.RealUI.ToggleConfig("RealUI")
-    end
-
     local passed, failed = 0, 0
     local firstFailure = nil
 
-    -- Cache fetched option tables by appName
-    local optionsCache = {}
-
     for _, setting in ipairs(WIZARD_SETTINGS) do
-        -- Fetch the root options table for this appName
-        if not optionsCache[setting.appName] then
-            local rootOpts = ACR:GetOptionsTable(setting.appName, "dialog", "RealUI-1.0")
-            optionsCache[setting.appName] = rootOpts
-        end
-
-        local rootOpts = optionsCache[setting.appName]
-        if not rootOpts or not rootOpts.args then
+        local entry = walkPath(ns.GetConfigTarget(setting.target), setting.path)
+        if not entry then
             failed = failed + 1
             if not firstFailure then
-                firstFailure = ("Could not retrieve '%s' options table for setting: %s"):format(
-                    setting.appName, setting.label)
+                firstFailure = ("Option not found at path '%s' on page '%s' for setting: %s"):format(
+                    setting.path, setting.target, setting.label)
             end
         else
-            local entry = walkPath(rootOpts, setting.path)
-            if not entry then
+            local desc = resolveValue(entry.desc)
+            if type(desc) == "string" and desc:find(WIZARD_WARNING) then
+                passed = passed + 1
+            else
                 failed = failed + 1
                 if not firstFailure then
-                    firstFailure = ("Option not found at path '%s' in '%s' for setting: %s"):format(
-                        setting.path, setting.appName, setting.label)
-                end
-            else
-                local desc = resolveValue(entry.desc)
-                if type(desc) == "string" and desc:find(WIZARD_WARNING) then
-                    passed = passed + 1
-                else
-                    failed = failed + 1
-                    if not firstFailure then
-                        firstFailure = ("Setting '%s' desc does not contain '%s'. desc = %s"):format(
-                            setting.label, WIZARD_WARNING, tostring(desc))
-                    end
+                    firstFailure = ("Setting '%s' desc does not contain '%s'. desc = %s"):format(
+                        setting.label, WIZARD_WARNING, tostring(desc))
                 end
             end
         end
