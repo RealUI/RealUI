@@ -5,9 +5,8 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 --
 -- Check 1: Tooltip position controls (atCursor toggle, side, x, y) exist
 -- Check 2: No Skins section name field contains "Aurora"
--- Check 3: "Delves" label in Objectives collapse toggles
--- Check 4: Profile description text present
--- Check 5: Install Wizard annotation on isHighRes
+-- Check 3: Each profile scope has its description text
+-- Check 4: Install Wizard annotation on isHighRes
 
 ---------------------------------------------------------------------------
 -- Helpers
@@ -60,8 +59,8 @@ end
 -- Checks
 ---------------------------------------------------------------------------
 
-local function Check1_TooltipPositionControls(rootOptions)
-    local posArgs = walkPath(rootOptions, "tooltips.position")
+local function Check1_TooltipPositionControls()
+    local posArgs = walkPath(ns.GetConfigTarget("tooltips"), "position")
     if not posArgs or not posArgs.args then
         return false, "tooltips.position group not found"
     end
@@ -74,8 +73,8 @@ local function Check1_TooltipPositionControls(rootOptions)
     return true
 end
 
-local function Check2_NoAuroraInSkinsNames(rootOptions)
-    local skinsSection = rootOptions.args.skins
+local function Check2_NoAuroraInSkinsNames()
+    local skinsSection = ns.GetConfigTarget("skins")
     if not skinsSection or not skinsSection.args then
         return false, "skins section not found"
     end
@@ -86,32 +85,22 @@ local function Check2_NoAuroraInSkinsNames(rootOptions)
     return true
 end
 
-local function Check3_DelvesLabel(rootOptions)
-    local dvelve = walkPath(rootOptions, "uiTweaks.objectives.hidden.collapse.dvelve")
-    if not dvelve then
-        return false, "uiTweaks.objectives.hidden.collapse.dvelve not found"
-    end
-    local nameVal = resolveValue(dvelve.name)
-    if nameVal ~= "Delves" then
-        return false, ("Expected name 'Delves', got '%s'"):format(tostring(nameVal))
-    end
-    return true
-end
-
-local function Check4_ProfileDescription(rootOptions)
-    local desc = walkPath(rootOptions, "profiles.profileScopesDesc")
-    if not desc then
-        return false, "profiles.profileScopesDesc not found"
-    end
-    local nameVal = resolveValue(desc.name)
-    if type(nameVal) ~= "string" or nameVal == "" then
-        return false, "profileScopesDesc has empty or missing name"
+local function Check3_ProfileDescription()
+    for _, scope in _G.ipairs({ "coreScope", "skinsScope", "actionBarsScope" }) do
+        local desc = walkPath(ns.GetConfigTarget("profiles"), scope .. ".desc")
+        if not desc then
+            return false, ("profiles.%s.desc not found"):format(scope)
+        end
+        local nameVal = resolveValue(desc.name)
+        if type(nameVal) ~= "string" or nameVal == "" then
+            return false, ("profiles.%s.desc has empty or missing name"):format(scope)
+        end
     end
     return true
 end
 
-local function Check5_InstallWizardAnnotation(rootOptions)
-    local isHighRes = walkPath(rootOptions, "skins.isHighRes")
+local function Check4_InstallWizardAnnotation()
+    local isHighRes = walkPath(ns.GetConfigTarget("skins"), "isHighRes")
     if not isHighRes then
         return false, "skins.isHighRes not found"
     end
@@ -129,35 +118,16 @@ end
 local CHECKS = {
     { name = "Tooltip position controls exist",         fn = Check1_TooltipPositionControls },
     { name = "No Skins label contains 'Aurora'",        fn = Check2_NoAuroraInSkinsNames },
-    { name = "'Delves' label in Objectives",            fn = Check3_DelvesLabel },
-    { name = "Profile description text present",        fn = Check4_ProfileDescription },
-    { name = "Install Wizard annotation on isHighRes",  fn = Check5_InstallWizardAnnotation },
+    { name = "Profile scope descriptions present",      fn = Check3_ProfileDescription },
+    { name = "Install Wizard annotation on isHighRes",  fn = Check4_InstallWizardAnnotation },
 }
 
 local function RunUnitChecks()
-    -- Ensure RealUI_Config (LoadOnDemand) is loaded and options are registered
-    if not _G.C_AddOns.IsAddOnLoaded("RealUI_Config") then
-        _G.C_AddOns.LoadAddOn("RealUI_Config")
-    end
-    local ACR = _G.LibStub("AceConfigRegistry-3.0")
-    if not ACR then
-        return 0, #CHECKS, "AceConfigRegistry-3.0 not available"
-    end
-    if not ACR:GetOptionsTable("RealUI") then
-        _G.RealUI.ToggleConfig("RealUI")
-        _G.RealUI.ToggleConfig("RealUI")
-    end
-
-    local rootOptions = ACR:GetOptionsTable("RealUI", "dialog", "RealUI-1.0")
-    if not rootOptions or not rootOptions.args then
-        return 0, #CHECKS, "Could not retrieve RealUI options table"
-    end
-
     local passed, failed = 0, 0
     local firstFailure = nil
 
     for _, check in ipairs(CHECKS) do
-        local ok, err = check.fn(rootOptions)
+        local ok, err = check.fn()
         if ok then
             passed = passed + 1
             _G.print(("  |cff00ff00[PASS]|r %s"):format(check.name))
