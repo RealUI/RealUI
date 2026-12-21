@@ -639,10 +639,11 @@ function RealUI:ChatCommand_Config(input)
     RealUI.LoadConfig("HuD")
 end
 
--- Open the config, or close it when the window is already open.
+-- Open the config at a page, or close it when it is open there already.
 -- `app` is a page name, `RealUI.LoadConfig("minimap")` (the names are in
--- RealUI_Config/Config.lua, configTargets), or an app with a group path:
--- `RealUI.LoadConfig("HuD")`, `RealUI.LoadConfig("RealUI", "inventory")`.
+-- RealUI_Config/Config.lua, configTargets). `LoadConfig("HuD")` slides in the
+-- HuD config bar, `LoadConfig("RealUI")` opens the window without it. Both
+-- still take a group path too: `LoadConfig("RealUI", "inventory")`.
 local configLoaded = false
 function RealUI.LoadConfig(app, section, ...)
     debug("RealUI.LoadConfig", app, section, ...)
@@ -958,7 +959,7 @@ _G.StaticPopupDialogs["REALUI_RESET_SCOPE"] = {
         .. "settings are kept.\n\n"
         .. "|cffff4444Everything|r wipes all RealUI settings for |cffff4444every|r character:\n"
         .. "layouts, positions, skins, bars, nameplates, auras, inventory.\n\n"
-        .. "To reset just one profile's settings, use Advanced \226\134\146 Profiles.",
+        .. "To reset just one profile's settings, use the Profiles page in /realadv.",
     button1 = "This Character",
     button2 = _G.CANCEL,
     button3 = "Everything...",
