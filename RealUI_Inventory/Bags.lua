@@ -1759,7 +1759,7 @@ local function CreateBag(bagType)
     if bagType == "main" then
         local settingsButton = CreateFeatureButton(main, nil, "cog",
         function(dialog)
-            RealUI.LoadConfig("RealUI", "inventory")
+            RealUI.LoadConfig("inventory")
         end,
         function(dialog)
             _G.GameTooltip:SetOwner(dialog, "ANCHOR_LEFT")
