@@ -42,6 +42,7 @@ tests\AngleStatusBarRoundTripTest.lua
 tests\AngleStatusBarFillMaxTest.lua
 tests\AngleStatusBarNoCrossTest.lua
 tests\BarFillSpike.lua
+tests\TabSystemSpike.lua
 tests\TagsHealthCompositionTest.lua
 tests\TagsPowerCompositionTest.lua
 tests\TagsBannedPatternTest.lua

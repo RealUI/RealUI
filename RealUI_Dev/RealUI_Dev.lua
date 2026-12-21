@@ -890,10 +890,10 @@ end
 -- Slash Commands
 _G.SLASH_DEV1 = "/realdev"
 function _G.SlashCmdList.DEV(msg, editBox)
-    local command, arg, arg2, arg3 = _G.strsplit(" ", msg)
+    local command, arg = _G.strsplit(" ", msg)
     ns.debug("msg:", command, arg, editBox)
     if ns.commands[command] then
-        ns.commands[command](ns.commands, arg, arg2, arg3)
+        ns.commands[command](ns.commands, _G.select(2, _G.strsplit(" ", msg)))
     else
         _G.print("Usage: /realdev |cff22dd22command|r")
         for cmd, value in next, ns.commands do
