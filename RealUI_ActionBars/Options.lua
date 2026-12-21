@@ -115,6 +115,11 @@ local function BarOptions(id)
                 type = "toggle", name = "Enabled", order = 1,
                 get = function() return db().enabled end,
                 set = function(_, v)
+                    if id == 6 then
+                        -- On every layout, as `/naga` and RealUI's Layout tab.
+                        private.SetBarEnabledAllLayouts(id, v)
+                        return
+                    end
                     db().enabled = v
                     if id <= 3 and AB:IsEnabled() then
                         -- B313 follow-up: a centre bar on or off moves the
@@ -137,7 +142,7 @@ local function BarOptions(id)
             layoutNote = {
                 type = "description", order = 3,
                 hidden = function() return not layoutOwned() end,
-                name = "|cffffcc00Rows, grow direction and position|r on this bar are set by the HuD layout — they follow layout swaps, spec changes and HuD size. Button size, padding, scale and everything below are yours. To place bars 1-5 yourself, set Bar Placement to Free (HuD config bar → Other → Action Bars → Position).",
+                name = "|cffffcc00Rows, grow direction and position|r on this bar are set by the HuD layout — they follow layout swaps, spec changes and HuD size. Button size, padding, scale and everything below are yours. To place bars 1-5 yourself, set Bar Placement to Free (/realui → Action Bars → Layout).",
             },
             rows = {
                 type = "range", name = "Rows", min = 1, max = 12, step = 1, order = 3,
@@ -499,6 +504,19 @@ local function BuildOptions()
     return options
 end
 
+--- The `/rab` window. The HuD layout's own controls are saved with RealUI's
+--- core settings and stand on RealUI's page, so the window names it.
+local function BuildWindowOptions()
+    local options = BuildOptions()
+    if _G.RealUI then
+        options.args.layoutPage = {
+            type = "description", order = 0.4, width = "full", fontSize = "medium",
+            name = "How the HuD layout stacks the bars, and Bar Placement: /realui → Action Bars → Layout.",
+        }
+    end
+    return options
+end
+
 -- Public: RealUI_Config embeds this into the RealUI options tree.
 function AB:GetConfigOptions()
     return BuildOptions()
@@ -516,7 +534,7 @@ local function EnsureRegistered()
     if not (registry and dialog) then return false end
     if not registered then
         registered = true
-        registry:RegisterOptionsTable("RealUI_ActionBars", BuildOptions)
+        registry:RegisterOptionsTable("RealUI_ActionBars", BuildWindowOptions)
         dialog:AddToBlizOptions("RealUI_ActionBars", "RealUI ActionBars")
     end
     return true
