@@ -348,7 +348,7 @@ The system can automatically switch layouts based on your specialization.
             else
                 self.stageText:SetText("Action bar layout options are unavailable; "
                     .. "the default arrangement will be used. You can change it later "
-                    .. "in HuD config > Other > Action Bars.")
+                    .. "in HuD config > Action Bars > Layout.")
             end
         end,
         onHide = function()
@@ -675,7 +675,7 @@ RealUI has been successfully configured!
 You can access RealUI settings at any time by typing:
 • /realui - Main configuration
 • /real - Quick access
-• /realadv - Advanced options
+• /realadv - All settings in one window
 
 To reposition UI elements, use Config Mode from the settings menu.
 
