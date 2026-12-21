@@ -77,25 +77,9 @@ local function RunAddonSkinsMatchTest()
         skinSet[addonSkins[i]] = true
     end
 
-    -- Ensure RealUI_Config (LoadOnDemand) is loaded and options are registered
-    if not _G.C_AddOns.IsAddOnLoaded("RealUI_Config") then
-        _G.C_AddOns.LoadAddOn("RealUI_Config")
-    end
-    local ACR = _G.LibStub("AceConfigRegistry-3.0")
-    if not ACR:GetOptionsTable("RealUI") then
-        _G.RealUI.ToggleConfig("RealUI")
-        _G.RealUI.ToggleConfig("RealUI")
-    end
-
-    -- Get the Skins options table via AceConfigRegistry
-    local rootOptions = ACR:GetOptionsTable("RealUI", "dialog", "RealUI-1.0")
-    if not rootOptions or not rootOptions.args then
-        return 0, 1, "Could not retrieve RealUI options table from AceConfigRegistry"
-    end
-
-    local skinsSection = rootOptions.args.skins
+    local skinsSection = ns.GetConfigTarget("skins")
     if not skinsSection or not skinsSection.args then
-        return 0, 1, "Skins section not found in RealUI options table"
+        return 0, 1, "Skins page not found"
     end
 
     local addonsGroup = skinsSection.args.addons
