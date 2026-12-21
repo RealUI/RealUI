@@ -1954,7 +1954,7 @@ do -- Skins
                     talentArtBackground = {
                         name = "Talent Artistic Background",
                         desc = "Show Blizzard's class-specific artwork behind the talent tree."
-                            .. "\n\n|cff888888Disabling hides the artwork and shows Aurora's flat dark background.|r",
+                            .. "\n\n|cff888888Disabling hides the artwork and shows a flat dark background.|r",
                         type = "toggle",
                         get = function() return auroraGetValue("talentArtBackground", true) end,
                         set = function(info, value) auroraSetValue("talentArtBackground", value) end,
@@ -1962,7 +1962,7 @@ do -- Skins
                     },
                     heroTalentsCustomAnchor = {
                         name = "Hero Talents Custom Position",
-                        desc = "Use Aurora's alternate Hero Talents container position in the Talents frame."
+                        desc = "Use an alternate Hero Talents container position in the Talents frame."
                             .. "\n\n|cff888888Disabled keeps Blizzard's default position.|r"
                             .. "\n|cffffcc00Requires UI reload to take effect.|r",
                         type = "toggle",
