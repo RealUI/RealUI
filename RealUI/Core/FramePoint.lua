@@ -263,7 +263,8 @@ function FramePoint:RestorePosition(mod)
     end
 end
 
---- Was this frame originally hung off a RealUI positioner frame?
+--- Was this frame originally hung off a RealUI positioner frame? Returns the
+-- positioner's name, or false.
 --
 -- `_framePointDefault` records the anchor the frame's own unit/module file gave
 -- it before FramePoint took over, so it is an exact record of which elements
@@ -279,7 +280,7 @@ local function WasPositionerAnchored(dragFrame)
     if type(rel) ~= "string" then
         name = rel.GetName and rel:GetName()
     end
-    return name and name:find("RealUIPositioners", 1, true) == 1 or false
+    return name and name:find("RealUIPositioners", 1, true) == 1 and name or false
 end
 
 --- Shift dragged, screen-anchored HuD elements by (dx, dy).
@@ -306,10 +307,14 @@ function FramePoint:ShiftScreenAnchored(dx, dy)
         local moved = false
         for _, meta in next, module.frames do
             local config = GetConfig(mod, meta.optionPath)
+            local positioner = WasPositionerAnchored(meta.dragFrame)
             if config and config.x and config.y
                 and not GetAnchorFrame(config)
-                and WasPositionerAnchored(meta.dragFrame) then
-                config.x = config.x + dx
+                and positioner then
+                -- HuDX is not in the boss positioner's keys (Positioners.lua)
+                if positioner ~= "RealUIPositionersBossFrames" then
+                    config.x = config.x + dx
+                end
                 config.y = config.y + dy
                 moved = true
             end
