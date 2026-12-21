@@ -860,6 +860,23 @@ function private.OnLoad()
         end
     end)
 
+    -- B293: the same look for the bottom tabs of the talents and spell book
+    -- window. Color and stripes go on Aurora's panel, never on the tab
+    -- (Skin.SetButtonColor would give the tab itself a backdrop). The skin may
+    -- run again on a tab it has done, so each panel is done once.
+    _G.hooksecurefunc(Skin, "TaintSafeTabSystemButtonTemplate", function(Button)
+        if Button.isTabOnTop then return end
+        local panel = Skin.GetButtonPanel(Button)
+        if not panel or frameStripes[panel] then return end
+
+        Aurora.Base.SetBackdropColor(panel, Color.frame, frameColor.a)
+        local stripes = RealUI:AddFrameStripes(panel)
+        if stripes then
+            -- A button panel's fill is at -6 and its edge at -5, above a frame's.
+            stripes:SetDrawLayer("BACKGROUND", -4)
+        end
+    end)
+
     _G.hooksecurefunc(private.AddOns, "Blizzard_BarbershopUI", function()
         local BarberShopFrame = _G.BarberShopFrame
         local CharCustomizeFrame = _G.CharCustomizeFrame
