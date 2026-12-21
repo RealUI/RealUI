@@ -12,11 +12,15 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 --                      icon tabs, no open plate (the comparison)
 --   strip mark         the open plate's four pairs (all or middle, highlight or light) per
 --                      shape, on bottom and top text tabs
---   strip icon         icon tabs per shape: Blizzard's glow kept, and in the highlight colour
+--   strip icon         icon tabs: Blizzard's pieces alone (R), and "fit": Aurora's panel drawn
+--                      round the icon instead of round the tab. Open mark: Blizzard's glow, the
+--                      glow in the highlight colour and, under fit, a plain outline
 --   apply <flat|panel|regions> [mark [all|middle] [light|highlight]] [alpha]
 --                      the same on the real window's tabs, until a /reload. "mark" alone is
 --                      "mark all highlight". "alpha" empties the plates by alpha instead of
 --                      by texture (S.2's fallback)
+--   apply panel fit [glow|tint|outline]
+--                      panel, with the icon tabs fitted as in "strip icon"; outline if unsaid
 --   under              flat shape only: the fill (normal and disabled texture) moves below
 --                      the open plate, on the mock-up and on the real tabs
 --   empty <tex|alpha>  step 1 of the skin alone, on the real tabs
@@ -259,6 +263,46 @@ local function StyleIcon(Aurora, tab, look)
     end
 end
 
+-- The icon tab after CHECKPOINT S load 7: the panel, and with it the hover and pressed
+-- textures (anchored to it), sits round the icon and not round the wider, lower tab.
+-- mark = "glow" (Blizzard's), "tint" (the same in the highlight colour) or "outline":
+-- the button's disabled texture as a 2px edge behind the icon. The open tab is a
+-- disabled button and no category tab is ever locked, so the engine shows it there only.
+local function StyleFittedIcon(Aurora, tab, mark)
+    local r, g, b = Aurora.Color.highlight:GetRGB()
+    tab.SquareBackground:SetAlpha(0)
+    Aurora.Base.CropIcon(tab.Icon)
+
+    local panel = Aurora.Skin.GetButtonPanel(tab)
+    panel:ClearAllPoints()
+    panel:SetPoint("TOPLEFT", tab.Icon, -1, 1)
+    panel:SetPoint("BOTTOMRIGHT", tab.Icon, 1, -1)
+    panel:SetBackdropBorderColor(0, 0, 0)
+
+    for i = 2, #SQUARE_KEYS do
+        local region = tab[SQUARE_KEYS[i]]
+        region:SetAlpha(mark == "outline" and 0 or 1)
+        region:SetDesaturated(mark == "tint")
+        if mark == "tint" then
+            region:SetVertexColor(r, g, b)
+        else
+            region:SetVertexColor(1, 1, 1)
+        end
+    end
+
+    if mark == "outline" then
+        tab:SetDisabledTexture([[Interface\Buttons\WHITE8x8]])
+        local edge = tab:GetDisabledTexture()
+        edge:SetVertexColor(r, g, b)
+        edge:SetAlpha(1)
+        edge:SetBlendMode("BLEND")
+        edge:SetDrawLayer("BACKGROUND", -1)
+        edge:ClearAllPoints()
+        edge:SetPoint("TOPLEFT", tab.Icon, -2, 2)
+        edge:SetPoint("BOTTOMRIGHT", tab.Icon, 2, -2)
+    end
+end
+
 -- The open tab draws the disabled texture, so both have to go under the mark.
 local function LowerFill(tab)
     for _, texture in _G.ipairs({ tab:GetNormalTexture(), tab:GetDisabledTexture() }) do
@@ -266,7 +310,8 @@ local function LowerFill(tab)
     end
 end
 
--- look = { shape, how = "tex"|"alpha", form = nil|"all"|"middle", colour = "highlight"|"light" }
+-- look = { shape, how = "tex"|"alpha", form = nil|"all"|"middle", colour = "highlight"|"light",
+--          fit = nil|"glow"|"tint"|"outline" (icon tabs, shape panel only) }
 local function StyleTab(Aurora, tab, look)
     local Color, Skin = Aurora.Color, Aurora.Skin
     if look.shape == "regions" then
@@ -282,7 +327,11 @@ local function StyleTab(Aurora, tab, look)
         end
     end
     if tab.squareMode then
-        StyleIcon(Aurora, tab, look)
+        if look.fit then
+            StyleFittedIcon(Aurora, tab, look.fit)
+        else
+            StyleIcon(Aurora, tab, look)
+        end
     end
 end
 
@@ -390,7 +439,7 @@ local function AddStrip(Aurora, x, kind, look)
             tab = strip:GetTabButton(strip:AddTab())
             MakeIconTab(tab, MOCK_ICONS[i])
             tab:SetTooltipText(MOCK_TEXT[i])
-            if i == 3 then
+            if i == 3 and not look.fit then -- no real icon tab is ever locked
                 -- not SetTabEnabled: on Forever it wraps the missing label in a colour
                 tab.forceDisabled, tab.errorReason = true, LOCK_REASON
             end
@@ -466,14 +515,17 @@ function sub.strip(mode)
             end
         end
     elseif mode == "icon" then
-        NewWindow("Icon tabs, TS-D1 b", 560)
-        AddHeaders({ { 130, "(a) Blizzard's glow" }, { 340, "(b) in the highlight colour" } })
-        for _, shape in _G.ipairs(SHAPES) do
-            probe:AddText(10, probe.y - 18, SHAPE_NAMES[shape])
-            AddStrip(Aurora, 130, "icon", { shape = shape, how = "tex" })
-            AddStrip(Aurora, 340, "icon", { shape = shape, how = "tex", form = "all", colour = "highlight" })
-            probe.y = probe.y - ROW_HEIGHT
+        NewWindow("Icon tabs, TS-D1 b", 770)
+        AddHeaders({ { 130, "(a) Blizzard's glow" }, { 340, "(b) in the highlight colour" }, { 550, "(c) outline" } })
+        probe:AddText(10, probe.y - 18, SHAPE_NAMES.regions)
+        AddStrip(Aurora, 130, "icon", { shape = "regions", how = "tex" })
+        AddStrip(Aurora, 340, "icon", { shape = "regions", how = "tex", form = "all", colour = "highlight" })
+        probe.y = probe.y - ROW_HEIGHT
+        probe:AddText(10, probe.y - 18, "P panel, fit")
+        for i, mark in _G.ipairs({ "glow", "tint", "outline" }) do
+            AddStrip(Aurora, 130 + (i - 1) * 210, "icon", { shape = "panel", how = "tex", fit = mark })
         end
+        probe.y = probe.y - ROW_HEIGHT
     else
         NewWindow("The three shapes, no open plate", 980)
         AddHeaders({ { 130, "bottom tabs" }, { 470, "top tabs" }, { 810, "icon tabs" } })
@@ -493,8 +545,10 @@ function sub.strip(mode)
     Print("  colours: button %s, highlight %s, light %s", RGB(Aurora.Color.button:GetRGB()),
         RGB(MarkColour(Aurora.Color, "highlight")), RGB(MarkColour(Aurora.Color, "light")))
     local flat = probe.flats[1]
-    Print("  F's fill as the engine places it: normal %s, disabled %s (the open plate is on BACKGROUND/0). Mark covered: |cffffff00/realdev tabprobe under|r",
-        LayerText(flat:GetNormalTexture()), LayerText(flat:GetDisabledTexture()))
+    if flat then
+        Print("  F's fill as the engine places it: normal %s, disabled %s (the open plate is on BACKGROUND/0). Mark covered: |cffffff00/realdev tabprobe under|r",
+            LayerText(flat:GetNormalTexture()), LayerText(flat:GetDisabledTexture()))
+    end
     if missingAtlas then
         Print("  the icon tabs' glow art is not on this client: judge the icon tabs on Forever")
     end
@@ -513,6 +567,10 @@ local function ParseLook(...)
             look.colour = word
         elseif word == "mark" then
             look.form = look.form or "all"
+        elseif word == "fit" then
+            look.fit = look.fit or "outline"
+        elseif word == "glow" or word == "tint" or word == "outline" then
+            look.fit = word
         else
             return
         end
@@ -550,8 +608,10 @@ end
 
 function sub.apply(shape, ...)
     local look = ParseLook(...)
-    if not SHAPE_NAMES[shape] or not look or (shape == "regions" and look.how == "alpha") then
+    if not SHAPE_NAMES[shape] or not look or (shape == "regions" and look.how == "alpha")
+        or (look.fit and shape ~= "panel") then
         Print("usage: /realdev tabprobe apply <flat | panel | regions> [mark [all | middle] [light | highlight]] [alpha]")
+        Print("       /realdev tabprobe apply panel fit [glow | tint | outline]")
         Print("  mark alone is \"mark all highlight\"; alpha is for flat and panel only")
         return
     end
@@ -560,9 +620,9 @@ function sub.apply(shape, ...)
     if not strips then return end
     look.shape = shape
 
-    local text = ("apply %s%s%s"):format(shape, look.form and (" mark %s %s"):format(look.form, look.colour) or "",
+    local text = ("apply %s%s%s%s"):format(shape, look.fit and (" fit %s"):format(look.fit) or "", look.form and (" mark %s %s"):format(look.form, look.colour) or "",
         look.how == "alpha" and " alpha" or "")
-    if not Claim(("%s/%s"):format(shape, look.how), text) then return end
+    if not Claim(("%s/%s%s"):format(shape, look.how, look.fit and "/fit" or ""), text) then return end
     applied.shape = shape
 
     Print("%s:", text)
@@ -572,8 +632,8 @@ function sub.apply(shape, ...)
             LowerFill(tab)
         end
     end)
-    Print("  icon tabs: %s. Another mark on this shape needs no /reload, another shape does",
-        look.form and "Blizzard's glow in the highlight colour" or "Blizzard's glow kept")
+    Print("  icon tabs: %s. Another mark on this shape needs no /reload, another shape (or fit) does",
+        look.fit and ("fitted, open mark " .. look.fit) or look.form and "Blizzard's glow in the highlight colour" or "Blizzard's glow kept")
 end
 
 function sub.empty(how)
