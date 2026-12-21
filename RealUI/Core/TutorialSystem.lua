@@ -38,7 +38,7 @@ local tutorialMessages = {
         instructions = {
             "The HuD (Heads-up Display) shows your player and target frames",
             "Action bars are positioned at the bottom of the screen",
-            "The minimap is in the top-right corner",
+            "The minimap is in the top-left corner; move it in Edit Mode",
             "Info bars at the bottom provide system information"
         }
     },
