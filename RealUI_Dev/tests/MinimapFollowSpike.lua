@@ -23,7 +23,8 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 --                      where the map stood during the last login or reload
 --   norect             what GetRect gives for the box, and for hidden or unplaced frames
 --                      of the spike's own
---   control            the scan's positive control. Taints Edit Mode until a /reload. Last
+--   control            the scan's positive control. Taints Edit Mode until a /reload. Last.
+--                      Open and close Edit Mode once before it: the key has to be empty
 --
 -- On Blizzard's frames: MinimapCluster, its Selection and EditModeManagerFrame are only
 -- read, apart from "control". The map (Minimap) is RealUI's to place, and is moved and
@@ -41,6 +42,7 @@ local MAX_NAMES = 12      -- addon-owned keys printed per table
 
 local SQUARE_MASK = [[Interface\AddOns\RealUI\Media\Minimap\SquareMinimapMask]] -- as MinimapAdv
 local ANCHOR_FLAG = "editModeSystemAnchorDirty"
+local PLANTED_KEY = "realuiScanControl" -- "control" writes it on the manager
 
 local following = false      -- "on"
 local editModeActive = false -- between EditMode.Enter and EditMode.Exit
@@ -479,13 +481,23 @@ function sub.control()
         Print("control: close Edit Mode first, it clears the key the control has to turn")
         return
     end
+    -- First run, 2026-12-21: written over a key that was true since login, it stayed secure.
+    if _G.rawget(manager, ANCHOR_FLAG) ~= nil then
+        Print("control: %s is already set, so writing it may not show. Open Edit Mode, close it, and type this again", ANCHOR_FLAG)
+        return
+    end
     if box:GetNumPoints() ~= 1 then
         Print("control: the box has %d points, one was expected. Nothing done", box:GetNumPoints())
         return
     end
-    Print("control, before: %s", AnchorFlagText())
+    Print("control, before: %s; the box's SetPoint is Edit Mode's: %s", AnchorFlagText(),
+        YesNo(box.SetPoint == box.SetPointOverride))
     box:SetPoint(box:GetPoint(1)) -- the one deliberate break of the rule: the box stays where it is
     Print("control, after: %s", AnchorFlagText())
+    -- Says only that the scan can see an addon's key on this table, whatever the call above did.
+    manager[PLANTED_KEY] = true
+    local plantedSecure, plantedOwner = _G.issecurevariable(manager, PLANTED_KEY)
+    Print("  a key planted on the manager: %s", plantedSecure and "secure" or "addon-owned by " .. tostring(plantedOwner))
     Print("  |cffff4040Edit Mode is tainted now.|r Do not open it. Run |cffffff00/realdev minimapfollow scan|r, then |cffffff00/reload|r")
 end
 
