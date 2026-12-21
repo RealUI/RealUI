@@ -437,7 +437,7 @@ args.actionBarsScope = {
         profileWarning = {
             name = "|cffff8800Profile management is handled by RealUI's Unified Profile Page. "
                 .. "Do not create or switch profiles from here \226\128\148 use the Unified Profile Page "
-                .. "in Advanced \226\134\146 Profiles instead.|r",
+                .. "(Profiles in the list on the left) instead.|r",
             type = "description",
             fontSize = "medium",
             order = 0,
