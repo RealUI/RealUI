@@ -103,6 +103,8 @@ tests\RealUI_Config_InstallWizard_Annotations.lua
 tests\RealUI_Config_LockedOptions_Desc.lua
 tests\RealUI_Config_BlockToggles_Complete.lua
 tests\RealUI_Config_UnitChecks.lua
+tests\SvDump.lua
+tests\RealUI_Config_OneHome.lua
 tests\RealUI_Config_TestRunner.lua
 
 tests\UnifiedProfiles_ProfileUpdateRefsTest.lua
