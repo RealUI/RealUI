@@ -46,6 +46,12 @@ local KNOWN = {
     ["RealUIDB profile.modules.SpellAlerts"] = true,
 }
 
+-- An account default a getter falls back to while the profile has no value of
+-- its own: the control's key is still the profile's.
+local STANDS_IN_FOR = {
+    ["RealUIDB global.layoutDefaults.boss"] = "RealUIDB/UnitFrames profile.boss.placement",
+}
+
 -- Whole tables shown in both windows (P02); phase 4 removes the second mounts.
 local KNOWN_MOUNTS = { actionbars = true, auras = true }
 
@@ -54,7 +60,7 @@ local KNOWN_MOUNTS = { actionbars = true, auras = true }
 ---------------------------------------------------------------------------
 -- One recorder for a run. `reads` is emptied before each getter.
 local function NewRecorder()
-    local rec = { reads = {}, probe = nil }
+    local rec = { reads = {}, probe = {} }
     local standIns = {} -- copy -> stand-in, so one table is always one stand-in
 
     function rec:Read(path, value)
@@ -67,7 +73,7 @@ local function NewRecorder()
             __index = function(_, key)
                 local value = tbl[key]
                 local keyPath = path .. "." .. _G.tostring(key)
-                if value == nil and rec.probe == keyPath then value = {} end
+                if value == nil and rec.probe[keyPath] then value = {} end
                 if type(value) == "table" then
                     return rec:StandIn(value, keyPath)
                 end
@@ -252,19 +258,24 @@ local function SavedKey(rec, app, path, option, get, handler, root)
     end
 
     -- Nothing saved there yet: it may be a table whose fields several controls
-    -- share (`infobar.autoRepair`). Ask again with an empty table in its place.
-    if read.value == nil then
+    -- share (`infobar.autoRepair`). Ask again with an empty table in its place,
+    -- one level deeper each time (`char.editmode`, then `.layouts`).
+    rec.probe = {}
+    local deeper = read.value == nil
+    while deeper do
+        deeper = false
         rec.reads = {}
-        rec.probe = read.path
+        rec.probe[read.path] = true
         ok, result = CallGetter(app, path, option, get, handler, root)
-        rec.probe = nil
         for i = #rec.reads, 1, -1 do
             if ok and rec.reads[i].path:sub(1, #read.path + 1) == read.path .. "." then
                 read = rec.reads[i]
+                deeper = read.value == nil
                 break
             end
         end
     end
+    rec.probe = {}
 
     return read.path
 end
@@ -292,7 +303,7 @@ local function CollectKeys(roots)
                 end
                 local key, why = SavedKey(rec, app, path, option, get, handler, root)
                 if key then
-                    key = WithoutLayout(key)
+                    key = WithoutLayout(STANDS_IN_FOR[key] or key)
                     keys[key] = keys[key] or {}
                     _G.table.insert(keys[key], name)
                 else
