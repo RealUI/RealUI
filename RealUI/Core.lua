@@ -639,6 +639,10 @@ function RealUI:ChatCommand_Config(input)
     RealUI.LoadConfig("HuD")
 end
 
+-- Open the config, or close it when the window is already open.
+-- `app` is a page name, `RealUI.LoadConfig("minimap")` (the names are in
+-- RealUI_Config/Config.lua, configTargets), or an app with a group path:
+-- `RealUI.LoadConfig("HuD")`, `RealUI.LoadConfig("RealUI", "inventory")`.
 local configLoaded = false
 function RealUI.LoadConfig(app, section, ...)
     debug("RealUI.LoadConfig", app, section, ...)
