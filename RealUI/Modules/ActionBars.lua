@@ -232,7 +232,7 @@ end
 function ActionBars:BarChatCommand()
     if not _G.InCombatLockdown() then
         RealUI.Debug("Config", "/bt")
-        RealUI.LoadConfig("HuD", "other", "actionbars")
+        RealUI.LoadConfig("actionbarsLayout")
     end
 end
 
