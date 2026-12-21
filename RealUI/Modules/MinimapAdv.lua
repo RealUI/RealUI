@@ -71,14 +71,24 @@ function MinimapAdv:SetPositionScope(scope)
 end
 
 -- B280: Edit Mode places and sizes the minimap once the account's saved spot has been
--- moved into its Edit Mode layouts. This is the one reader of that state. A character on
--- per-character Edit Mode layouts has its own two layouts and so its own flag; nil is "no".
-function MinimapAdv:IsEditModePlaced()
-    if not self:IsEnabled() then return false end
-    if RealUI.EditModeManager:GetCurrentLayoutType() == 2 then
-        return self.db.char.editModePlaced == true
+-- moved into its Edit Mode layouts. A character with RealUI layouts of its own has its own
+-- flags; nil is "no". The per-character option alone is not enough: with it on, a character
+-- can still be on the account's layouts, and then the account's flags are its flags.
+local usedLayoutType -- kept once it is known
+local function EditModeFlags()
+    local EditModeManager = RealUI.EditModeManager
+    if EditModeManager:GetCurrentLayoutType() == 2 then
+        usedLayoutType = usedLayoutType or EditModeManager:GetUsedLayoutType()
+        if usedLayoutType ~= 1 then
+            return MinimapAdv.db.char
+        end
     end
-    return self.db.global.editModePlaced == true
+    return MinimapAdv.db.global
+end
+
+-- The one reader of that state: everything else asks this.
+function MinimapAdv:IsEditModePlaced()
+    return self:IsEnabled() and EditModeFlags().editModePlaced == true
 end
 
 -------------------------
@@ -89,6 +99,9 @@ end
 -- /realdev minimapplacement.
 local Placement = {}
 MinimapAdv.Placement = Placement
+
+-- What the records hold on a new account (OnInitialize's defaults).
+Placement.DEFAULT_RECORD = { anchorto = "TOPLEFT", x = 7, y = -7, size = 134, scale = 1 }
 
 local MIN_PERCENT, MAX_PERCENT, PERCENT_STEP = 50, 200, 10 -- Edit Mode's Size setting
 local SIZE_TIE = 1 -- two Size steps this close to equally near: the larger
@@ -149,6 +162,38 @@ function Placement.CarryOver(record, containerScale, isForever)
 
     return record.anchorto, isLeft and fromSide or -fromSide, isTop and -fromEdge or fromEdge,
         (percent - MIN_PERCENT) / PERCENT_STEP
+end
+
+-- The box is MinimapCluster. It is only ever read: Edit Mode moves it and lays it out.
+local MIN_BOX_SIDE = 20 -- a smaller box has not been laid out
+local currentCorner = "TOPLEFT" -- the quarter of the screen the box is in
+
+-- Coordinates can be nil or secret (12.x): nothing is computed with one before this says yes.
+local function Readable(value)
+    return type(value) == "number" and not (_G.issecretvalue and _G.issecretvalue(value))
+end
+
+-- Whether the map can hang on the box. Without a point the box has no place on screen.
+local function IsBoxUsable()
+    local box = _G.MinimapCluster
+    local points, width, height = box:GetNumPoints(), box:GetSize()
+    return Readable(points) and Readable(width) and Readable(height)
+        and points >= 1 and _G.math.min(width, height) >= MIN_BOX_SIDE
+end
+
+-- The corner the box is in now, or nil when its rect can't be read.
+local function ReadBoxCorner()
+    local left, bottom, width, height = _G.MinimapCluster:GetRect()
+    local screenLeft, screenBottom, screenWidth, screenHeight = _G.UIParent:GetRect()
+    local boxScale, uiScale = _G.MinimapCluster:GetEffectiveScale(), _G.UIParent:GetEffectiveScale()
+    if not (Readable(left) and Readable(bottom) and Readable(width) and Readable(height)
+            and Readable(screenLeft) and Readable(screenBottom) and Readable(screenWidth) and Readable(screenHeight)
+            and Readable(boxScale) and Readable(uiScale) and uiScale > 0) then
+        return nil
+    end
+    local ratio = boxScale / uiScale
+    return Placement.CornerOf(left * ratio, bottom * ratio, width * ratio, height * ratio,
+        screenLeft, screenBottom, screenWidth, screenHeight)
 end
 
 ----------
@@ -220,6 +265,14 @@ local function GetPositionData()
     local mapPoints
     local pos = dbPos or { anchorto = "TOPLEFT", x = 7, y = -7, size = 134, scale = 1 }
 
+    -- B280: with the map in Edit Mode's box, the box says which corner everything turns
+    -- to, in Farm Mode too. Its spot and size are not in here: see PlaceInBox.
+    local corner = pos.anchorto
+    if MinimapAdv:IsEditModePlaced() and IsBoxUsable() then
+        corner = currentCorner
+        pos = { anchorto = corner, x = 0, y = 0, scale = 1 }
+    end
+
     if isInFarmMode then
         local expandPos = db.expand and db.expand.position or pos
         local expandApp = db.expand and db.expand.appearance or { scale = 1.4, opacity = 0.5 }
@@ -229,8 +282,8 @@ local function GetPositionData()
             anchor = expandPos.anchorto,
             scale = expandApp.scale,
             opacity = expandApp.opacity,
-            isTop = pos.anchorto:find("TOP"),
-            isLeft = pos.anchorto:find("LEFT"),
+            isTop = corner:find("TOP"),
+            isLeft = corner:find("LEFT"),
         }
     else
         mapPoints = {
@@ -239,8 +292,8 @@ local function GetPositionData()
             anchor = pos.anchorto,
             scale = pos.scale,
             opacity = 1,
-            isTop = pos.anchorto:find("TOP"),
-            isLeft = pos.anchorto:find("LEFT"),
+            isTop = corner:find("TOP"),
+            isLeft = corner:find("LEFT"),
         }
     end
 
@@ -565,13 +618,105 @@ function MinimapAdv:UpdateQueueStatusPosition()
     updatingQueueStatus = false
 end
 
--- Set Minimap position
-function MinimapAdv:UpdateMinimapPosition()
-    self:debug("UpdateMinimapPosition")
-    if _G.InCombatLockdown() then
-        return RealUI.TryInCombat(self.UpdateMinimapPosition, false, self)
-    end
+-- B280: the map in Edit Mode's box. Everything here is called out of combat only.
+local SCALE_TOLERANCE, LENGTH_TOLERANCE = 0.001, 0.05
+local isPlacedInBox = false -- what UpdateMinimapPosition did last
+local hasZoomedOut = false -- RealUI's zoom-out of the session (MINIMAP_UPDATE_ZOOM) has run
 
+local function Differs(value, wanted, tolerance)
+    return Readable(value) and _G.math.abs(value - wanted) > tolerance
+end
+
+-- The scale that gives the map the size on screen it would have on UIParent: Edit Mode's
+-- Size is a scale on the map's parent, and what stands on the map must not grow with it.
+local function ScaleInBox(wanted)
+    local uiScale, parentScale = _G.UIParent:GetEffectiveScale(), _G.Minimap:GetParent():GetEffectiveScale()
+    if not (Readable(uiScale) and Readable(parentScale) and parentScale > 0) then return nil end
+    return wanted * uiScale / parentScale
+end
+
+-- The box's shorter side, in UIParent's units. Farm Mode's scale comes on top of it.
+local function SideInBox()
+    local box = _G.MinimapCluster
+    local width, height = box:GetSize()
+    local boxScale, uiScale = box:GetEffectiveScale(), _G.UIParent:GetEffectiveScale()
+    if not (Readable(width) and Readable(height) and Readable(boxScale) and Readable(uiScale) and uiScale > 0) then
+        return nil
+    end
+    return _G.math.min(width, height) * boxScale / uiScale
+end
+
+-- Where the map hangs: in the middle of the box, or on Farm Mode's own spot.
+local function AnchorInBox(mapPoints)
+    if isInFarmMode then
+        return mapPoints.anchor, _G.UIParent, mapPoints.xofs, mapPoints.yofs
+    end
+    return "CENTER", _G.MinimapCluster, 0, 0
+end
+
+local function HangsAt(point, relativeTo, xofs, yofs)
+    if _G.Minimap:GetNumPoints() ~= 1 then return false end
+    local mapPoint, frame, relativePoint, x, y = _G.Minimap:GetPoint(1)
+    return mapPoint == point and frame == relativeTo and relativePoint == point
+        and not Differs(x, xofs, LENGTH_TOLERANCE) and not Differs(y, yofs, LENGTH_TOLERANCE)
+end
+
+-- SetSize leaves the map's picture at its old size until the player moves; a zoom step away
+-- and back draws it again (as HereBeDragons-Pins does).
+local function RedrawMap()
+    local map = _G.Minimap
+    local zoom, levels = map:GetZoom(), map:GetZoomLevels()
+    if levels < 2 then return end
+    -- Before the first step, which can bring MINIMAP_UPDATE_ZOOM and set the flag.
+    local target = hasZoomedOut and zoom or 0
+    map:SetZoom(zoom < levels - 1 and zoom + 1 or zoom - 1)
+    map:SetZoom(target)
+end
+
+local function PlaceInBox()
+    local map = _G.Minimap
+    currentCorner = ReadBoxCorner() or currentCorner
+    local mapPoints = GetPositionData()
+
+    local scale, side = ScaleInBox(mapPoints.scale), SideInBox()
+    if scale and Differs(map:GetScale(), scale, SCALE_TOLERANCE) then
+        map:SetScale(scale)
+    end
+    if side and (Differs(map:GetWidth(), side, LENGTH_TOLERANCE)
+            or Differs(map:GetHeight(), side, LENGTH_TOLERANCE)) then
+        map:SetSize(side, side)
+        RedrawMap()
+    end
+    map:SetAlpha(mapPoints.opacity)
+
+    local point, relativeTo, xofs, yofs = AnchorInBox(mapPoints)
+    if not HangsAt(point, relativeTo, xofs, yofs) then
+        map:ClearAllPoints()
+        map:SetPoint(point, relativeTo, point, xofs, yofs)
+    end
+    return mapPoints
+end
+
+-- Whether the box asks for something else than what is applied. Reads only.
+local function NeedsPlacement()
+    local isUsable = IsBoxUsable()
+    if isUsable ~= isPlacedInBox then return true end
+    if not isUsable then return false end
+
+    local corner = ReadBoxCorner()
+    if corner and corner ~= currentCorner then return true end
+
+    local map, mapPoints = _G.Minimap, GetPositionData()
+    local scale, side = ScaleInBox(mapPoints.scale), SideInBox()
+    return scale and Differs(map:GetScale(), scale, SCALE_TOLERANCE)
+        or side and (Differs(map:GetWidth(), side, LENGTH_TOLERANCE)
+            or Differs(map:GetHeight(), side, LENGTH_TOLERANCE))
+        or not HangsAt(AnchorInBox(mapPoints))
+end
+
+-- RealUI's own spot and size: an account that has not moved over to Edit Mode, or a box the
+-- map can't hang on.
+local function PlaceFromRecord()
     local mapPoints = GetPositionData()
 
     local xofs = mapPoints.xofs
@@ -579,8 +724,6 @@ function MinimapAdv:UpdateMinimapPosition()
     local anchor = mapPoints.anchor
     local scale = mapPoints.scale
     local opacity = mapPoints.opacity
-    local isTop = mapPoints.isTop
-    local isLeft = mapPoints.isLeft
 
     -- Set new size and position
     _G.Minimap:SetSize(dbPos.size, dbPos.size)
@@ -591,6 +734,20 @@ function MinimapAdv:UpdateMinimapPosition()
     _G.Minimap:ClearAllPoints()
     _G.Minimap:SetPoint(anchor, "UIParent", anchor, xofs, yofs)
     _G.Minimap:SetUserPlaced(true)
+    return mapPoints
+end
+
+-- Set Minimap position
+function MinimapAdv:UpdateMinimapPosition()
+    self:debug("UpdateMinimapPosition")
+    if _G.InCombatLockdown() then
+        return RealUI.TryInCombat(self.UpdateMinimapPosition, false, self)
+    end
+
+    isPlacedInBox = self:IsEditModePlaced() and IsBoxUsable()
+    local mapPoints = isPlacedInBox and PlaceInBox() or PlaceFromRecord()
+    local isTop = mapPoints.isTop
+    local isLeft = mapPoints.isLeft
 
     -- Garrisons
     UpdateGarrisonButton(isTop, isLeft)
@@ -624,6 +781,146 @@ function MinimapAdv:UpdateMinimapPosition()
     self:UpdateButtonsPosition()
     self:UpdateInfoPosition()
     self:UpdateClickthrough()
+end
+
+-- B280: the engine moves the map with the box, but the map's size and the corner have to be
+-- worked out again. The watcher is RealUI's own frame, on an account Edit Mode places the map
+-- for. It looks at the box while Edit Mode is open and for a second after an event that can
+-- move or size it: that event can reach us before Blizzard has acted on it.
+local WATCH_INTERVAL, WATCH_TIME = 0.1, 1
+local watcher
+local editModeActive = false
+local watchUntil, sinceLook = 0, 0
+
+local function OnWatchUpdate(self, elapsed)
+    sinceLook = sinceLook + elapsed
+    if sinceLook < WATCH_INTERVAL then return end
+    sinceLook = 0
+
+    if not _G.InCombatLockdown() and MinimapAdv:IsEditModePlaced() and NeedsPlacement() then
+        MinimapAdv:UpdateMinimapPosition()
+    end
+    if not editModeActive and _G.GetTime() >= watchUntil then
+        self:SetScript("OnUpdate", nil)
+    end
+end
+
+local function ArmWatcher()
+    if not watcher then return end
+    watchUntil = _G.GetTime() + WATCH_TIME
+    sinceLook = 0
+    watcher:SetScript("OnUpdate", OnWatchUpdate)
+end
+
+local function StartWatcher()
+    if watcher then return end
+    watcher = _G.CreateFrame("Frame")
+    editModeActive = _G.EditModeManagerFrame ~= nil and _G.EditModeManagerFrame:IsShown()
+
+    -- These two run inside Blizzard's EnterEditMode and ExitEditMode: a flag and the
+    -- watcher's own OnUpdate, and no frame of Blizzard's touched.
+    _G.EventRegistry:RegisterCallback("EditMode.Enter", function()
+        editModeActive = true
+        ArmWatcher()
+    end, watcher)
+    _G.EventRegistry:RegisterCallback("EditMode.Exit", function()
+        editModeActive = false
+        ArmWatcher()
+    end, watcher)
+
+    watcher:RegisterEvent("EDIT_MODE_LAYOUTS_UPDATED")
+    watcher:RegisterUnitEvent("PLAYER_SPECIALIZATION_CHANGED", "player")
+    watcher:RegisterEvent("PLAYER_REGEN_ENABLED")
+    watcher:RegisterEvent("UI_SCALE_CHANGED")
+    watcher:RegisterEvent("DISPLAY_SIZE_CHANGED")
+    watcher:SetScript("OnEvent", ArmWatcher)
+end
+
+------------------------------
+-- MOVING OVER TO EDIT MODE --
+------------------------------
+-- B280: an existing account is asked once, and can do it later from the options. The write
+-- into the Edit Mode layouts is this popup's Accept and nothing else, followed by a reload.
+local EDIT_MODE_POPUP = "REALUI_MINIMAP_EDITMODE"
+local PROMPT_DELAY = 10 -- seconds after the session's first PLAYER_ENTERING_WORLD
+local isPromptScheduled = false
+
+-- The spot and size in use now, as SetMinimapEntry's arguments.
+local function CarryOverNow()
+    local containerScale = _G.MinimapCluster.MinimapContainer:GetScale()
+    return Placement.CarryOver(dbPos, Readable(containerScale) and containerScale or 1, RealUI.isForever)
+end
+
+local function IsRealUILayoutActive()
+    local ok, data = _G.pcall(_G.C_EditMode.GetLayouts)
+    return ok and data and RealUI.EditModeManager:GetActiveRealUILayoutIndex(data) ~= nil
+end
+
+function MinimapAdv:ShowEditModePrompt()
+    local _, _, _, sizeValue = CarryOverNow()
+    local who = EditModeFlags() == self.db.char and "on this character" or "on every character"
+    local text = ("Edit Mode now places and sizes RealUI's minimap. Move it over now? RealUI writes the minimap's spot to your RealUI Edit Mode layouts at Size %d%%, the nearest to its size today, and reloads the UI. After that you move and size it in Edit Mode, %s, and RealUI's own position options are gone. Until you do this, nothing changes."):format(
+        MIN_PERCENT + sizeValue * PERCENT_STEP, who)
+    if not IsRealUILayoutActive() then
+        text = text .. " Your active Edit Mode layout is not one of RealUI's, so the minimap will stand where that layout puts it."
+    end
+    _G.StaticPopup_Show(EDIT_MODE_POPUP, text)
+end
+
+-- The one time it shows by itself.
+function MinimapAdv:OfferEditMode()
+    if _G.InCombatLockdown() then
+        return RealUI.TryInCombat(self.OfferEditMode, false, self)
+    end
+    if not self:IsEnabled() or self:IsEditModePlaced() or EditModeFlags().editModeAsked then return end
+    local init = RealUI.db.char.init
+    if not (init and init.initialized) or RealUI:IsInstallWizardActive() then return end
+    if _G.RealUINewDefaultsFrame and _G.RealUINewDefaultsFrame:IsShown() then return end
+    self:ShowEditModePrompt()
+end
+
+_G.StaticPopupDialogs[EDIT_MODE_POPUP] = {
+    text = "%s", -- built by ShowEditModePrompt
+    button1 = "Move over and reload",
+    button2 = "Later",
+    OnAccept = function()
+        if _G.InCombatLockdown() then
+            RealUI:Print("the minimap can't be moved over in combat. The same step is under Minimap > Position in RealUI's options.")
+            return
+        end
+        local EditModeManager = RealUI.EditModeManager
+        local point, x, y, sizeValue = CarryOverNow()
+        EditModeManager:BeginUserWrite()
+        local ok, wrote = _G.pcall(EditModeManager.SetMinimapEntry, EditModeManager, point, x, y, sizeValue)
+        EditModeManager:EndUserWrite()
+        if ok and wrote then
+            EditModeFlags().editModePlaced = true
+            _G.ReloadUI()
+        else
+            RealUI:Print("the minimap's spot could not be written to the Edit Mode layouts.")
+        end
+    end,
+    OnCancel = function(_, _, reason)
+        if reason ~= "clicked" then return end -- "Later" and Escape, not a popup lost another way
+        EditModeFlags().editModeAsked = true
+        RealUI:Print("the minimap stays as it is. The same step is under Minimap > Position in RealUI's options.")
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+}
+
+--- A character turns its own Edit Mode layouts on or off (EditModeManager:SetPerCharacter,
+--- before it writes them and after). New layouts come from the template, so on an account Edit Mode
+--- places the map for, they start with its default spot.
+function MinimapAdv:OnPerCharacterLayouts(enabled)
+    local char = self.db.char
+    char.editModePlaced = enabled and self.db.global.editModePlaced == true or nil
+    char.editModeAsked = nil
+    usedLayoutType = nil
+    if self:IsEditModePlaced() then
+        StartWatcher()
+    end
 end
 
 ---------------------
@@ -1698,7 +1995,7 @@ local function Garrison_OnEnter(self)
     MinimapAdv:debug("Garrison_OnEnter")
     if not self.title then return end
     landingMouseover = true
-    local isLeft = (dbPos and dbPos.anchorto or "TOPLEFT"):find("LEFT")
+    local isLeft = GetPositionData().isLeft
     _G.GameTooltip:SetOwner(self, "ANCHOR_" .. (isLeft and "RIGHT" or "LEFT"))
     _G.GameTooltip:SetText(self.title, 1, 1, 1)
     _G.GameTooltip:AddLine(self.description, nil, nil, nil, true)
@@ -1793,6 +2090,7 @@ end
 function MinimapAdv:MINIMAP_UPDATE_ZOOM(event, ...)
     self:debug(event, ...)
     ZoomMinimapOut()
+    hasZoomedOut = true
     self:UnregisterEvent("MINIMAP_UPDATE_ZOOM")
 end
 
@@ -1845,6 +2143,14 @@ function MinimapAdv:PLAYER_ENTERING_WORLD(event, ...)
     -- Update Minimap position and visible state
     self:UpdateShownState() -- Will also call MinimapAdv:Update
     self:UpdateMinimapPosition()
+    if self:IsEditModePlaced() then
+        StartWatcher() -- OnEnable did, unless the layouts were not there yet
+    end
+    ArmWatcher()
+    if not isPromptScheduled then
+        isPromptScheduled = true
+        _G.C_Timer.After(PROMPT_DELAY, function() self:OfferEditMode() end)
+    end
     self:UpdateButtonCollection()
     -- B349: some addons make their button after this event (Horizon Suite
     -- half a second later), so the box looks once more.
@@ -1989,9 +2295,8 @@ end
 local function PlaceAddonCompartment()
     if not MMFrames or not MMFrames.info.Coords then return end
 
-    local anchorto = dbPos and dbPos.anchorto or "TOPLEFT"
-    local isTop = anchorto:find("TOP")
-    local isLeft = anchorto:find("LEFT")
+    local mapPoints = GetPositionData()
+    local isTop, isLeft = mapPoints.isTop, mapPoints.isLeft
     local CompartmentFramePosition = _G.format("%s%s", isTop and "BOTTOM" or "TOP", isLeft and "LEFT" or "RIGHT")
 
     _G.AddonCompartmentFrame:ClearAllPoints()
@@ -2504,9 +2809,13 @@ function MinimapAdv:OnEnable()
 
     -- Create frames, register events, begin the Minimap
     HideClusterPieces() -- again: OnInitialize skips it while the module is off
+    currentCorner = ReadBoxCorner() or "TOPLEFT" -- B280: the frames below turn to it
     SetUpMinimapFrame()
     CreateFrames()
     self:RegEvents()
+    if self:IsEditModePlaced() then
+        StartWatcher()
+    end
     --self:POIUpdate("MinimapAdv:OnEnable")
     --self:UpdatePOIEnabled()
 
