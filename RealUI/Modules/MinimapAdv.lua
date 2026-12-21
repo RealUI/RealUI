@@ -98,8 +98,24 @@ local landingMouseover, landingShouldShow = false, false
 ---------------------------
 -- MINIMAP FRAME UPDATES --
 ---------------------------
+-- B405: the Minimap is implicitly protected, most likely because the world
+-- marker strip hangs its secure buttons on it (WorldMarker.lua). Sizing,
+-- scaling, anchoring, showing, hiding and EnableMouse are refused in combat.
+-- A click on the farm or toggle button is refused before it changes anything;
+-- the functions that place the map wait for combat to end and then read the
+-- state of that moment. RealUI.TryInCombat queues each function once.
+local function RefuseClickInCombat()
+    if not _G.InCombatLockdown() then return false end
+    _G.print("|cff0099ffRealUI|r: " .. (_G.ERR_NOT_IN_COMBAT or "You can't do that while in combat"))
+    return true
+end
+
 -- Clickthrough
 function MinimapAdv:UpdateClickthrough()
+    if _G.InCombatLockdown() then
+        return RealUI.TryInCombat(self.UpdateClickthrough, false, self)
+    end
+
     if isInFarmMode and db.expand.extras.clickthrough then
         _G.Minimap:EnableMouse(false)
     else
@@ -471,6 +487,10 @@ end
 -- Set Minimap position
 function MinimapAdv:UpdateMinimapPosition()
     self:debug("UpdateMinimapPosition")
+    if _G.InCombatLockdown() then
+        return RealUI.TryInCombat(self.UpdateMinimapPosition, false, self)
+    end
+
     local mapPoints = GetPositionData()
 
     local xofs = mapPoints.xofs
@@ -1241,7 +1261,7 @@ function MinimapAdv:Update()
     UpdateProcessing = false
 end
 
--- Set Minimap visibility
+-- Set Minimap visibility. Protected: callers check for combat first (B405).
 function MinimapAdv:Toggle(shown)
     if shown then
         _G.Minimap:Show()
@@ -1256,6 +1276,9 @@ end
 -- Determine what visibility state the Minimap should be in
 function MinimapAdv:UpdateShownState()
     local Inst, InstType = _G.IsInInstance()
+    -- B405: in combat the map keeps its size and visibility, and Farm Mode
+    -- stays on with it; all of this runs again when combat ends.
+    local inCombat = _G.InCombatLockdown()
     local MinimapShown = true
     if Inst then
         if db.hidden.enabled then
@@ -1271,8 +1294,9 @@ function MinimapAdv:UpdateShownState()
         end
 
         -- Disable Farm Mode while in dungeon
-        if isInFarmMode then
+        if isInFarmMode and not inCombat then
             isInFarmMode = false
+            MMFrames.farm.icon:SetTexture(Textures.Expand)
             self:ToggleGatherer()
             self:UpdateMinimapPosition()
         end
@@ -1280,7 +1304,15 @@ function MinimapAdv:UpdateShownState()
     else
         infoTexts.Coords.shown = true
     end
-    self:Toggle(MinimapShown)
+
+    if inCombat then
+        RealUI.TryInCombat(self.UpdateShownState, false, self)
+        -- The info lines are RealUI's own frames and can follow the zone now.
+        self:Update()
+        self:UpdateInfoPosition()
+    else
+        self:Toggle(MinimapShown)
+    end
 end
 
 
@@ -1335,6 +1367,8 @@ end
 
 ---- Toggle Button ----
 local function Toggle_OnMouseDown()
+    if RefuseClickInCombat() then return end
+
     local MinimapShown = _G.Minimap:IsVisible()
     if MinimapShown then
         _G.PlaySound(_G.SOUNDKIT.IG_MINIMAP_CLOSE)
@@ -1454,6 +1488,8 @@ function MinimapAdv:ToggleGatherer()
 end
 
 local function Farm_OnMouseDown()
+    if RefuseClickInCombat() then return end
+
     if isInFarmMode then
         isInFarmMode = false
         MMFrames.farm.icon:SetTexture(Textures.Expand)
