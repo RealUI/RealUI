@@ -500,9 +500,53 @@ local function InitializeOptions()
     Scale.Size(hudConfig, #tabs * width, height)
 end
 
+-- Named config pages: name -> the app and group path that hold the page today.
+-- Callers say `RealUI.LoadConfig("minimap")` and never a path, so a page that
+-- moves changes one line here (realui-settings-pass, design K4).
+-- `optional` says why a page may be missing on a character; the one-home test
+-- (/realdev onehome) fails on any other name that does not resolve.
+local configTargets = {
+    -- HuD config bar
+    other            = { app = "HuD", "other" },
+    actionbarsLayout = { app = "HuD", "other", "actionbars" },
+    unitframes       = { app = "HuD", "unitframes" },
+    castbars         = { app = "HuD", "castbars" },
+    classresource    = { app = "HuD", "classresource", optional = "the class has no resource display" },
+    nameplates       = { app = "HuD", "nameplates", optional = "RealUI_Nameplates is off" },
+    auras            = { app = "HuD", "auras", optional = "RealUI_Auras is off" },
+    actionbars       = { app = "HuD", "actionbars", optional = "RealUI_ActionBars is off or standing down" },
+
+    -- Advanced window
+    core             = { app = "RealUI", "core" },
+    infobar          = { app = "RealUI", "core", "infobar" },
+    components       = { app = "RealUI", "core", "components" },
+    combatText       = { app = "RealUI", "combatText" },
+    inventory        = { app = "RealUI", "inventory" },
+    skins            = { app = "RealUI", "skins" },
+    display          = { app = "RealUI", "display" },
+    tooltips         = { app = "RealUI", "tooltips" },
+    uiTweaks         = { app = "RealUI", "uiTweaks" },
+    altPowerBar      = { app = "RealUI", "uiTweaks", "altPowerBar" },
+    cooldown         = { app = "RealUI", "uiTweaks", "cooldown" },
+    eventNotify      = { app = "RealUI", "uiTweaks", "eventNotify" },
+    minimap          = { app = "RealUI", "uiTweaks", "minimap" },
+    mirrorBar        = { app = "RealUI", "uiTweaks", "mirrorBar" },
+    profiles         = { app = "RealUI", "profiles" },
+    systems          = { app = "RealUI", "systems" },
+    tracker          = { app = "RealUI", "tracker", optional = "RealUI_Tracker is off, or adds its page one frame after the config loads" },
+}
+RealUI.ConfigTargets = configTargets
+
+-- `app` is "HuD" or "RealUI" followed by a group path, or a name from
+-- configTargets on its own.
 function RealUI.ToggleConfig(app, ...)
     debug("Toggle", app, ...)
     if not initialized then InitializeOptions() end
+
+    local target = configTargets[app]
+    if target then
+        return RealUI.ToggleConfig(target.app, _G.unpack(target))
+    end
 
     if ACD.OpenFrames[app] then
         ACD:Close(app)
