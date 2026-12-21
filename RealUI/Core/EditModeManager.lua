@@ -342,6 +342,20 @@ function EditModeManager:GetCurrentLayoutType()
     return 1
 end
 
+--- The layoutType of the RealUI layouts this character really uses: with per-character
+-- layouts on and none of its own, FindLayoutIndex gives it the account's.
+-- @param data table|nil  What C_EditMode.GetLayouts() returned, when the caller has it
+-- @return number|nil  1 or 2; nil when there is no RealUI layout to read (yet)
+function EditModeManager:GetUsedLayoutType(data)
+    if not data then
+        local ok, layouts = pcall(C_EditMode.GetLayouts)
+        data = ok and layouts
+    end
+    if not (data and data.layouts) then return nil end
+    local index = FindLayoutIndex(data, LAYOUT_NAMES.dpstank, self:GetCurrentLayoutType())
+    return index and data.layouts[index].layoutType
+end
+
 --- Returns the saved-array index of the currently-active layout, but only
 -- if it is one of the RealUI-managed layouts (LAYOUT_NAMES values).
 -- Used by SetTrackerAnchor (and other future writers) to enforce the
@@ -508,7 +522,7 @@ function EditModeManager:BuildLayout(role, displayPresetId)
     -- together because Blizzard anchors those systems to one another.
     -- After the display deltas (B318 review F2): they carry 13_nil and 14_nil
     -- on some presets and must land on RealUI's entries, never on Blizzard's
-    -- Modern ones. Steps 2 and 2b touch other systems only (4, 6_3, 8, 20, 23).
+    -- Modern ones. Steps 2 and 2b touch other systems only (2, 4, 6_3, 8, 20, 23).
     if not barsActive then
         debug("RealUI_ActionBars not active; bar cluster takes Blizzard's Modern defaults")
         for _, system in ipairs(Templates.BLIZZARD_BAR_CLUSTER) do
@@ -794,6 +808,12 @@ function EditModeManager:SetPerCharacter(enabled)
     dbc.editmode = dbc.editmode or {}
     dbc.editmode.perCharacter = enabled
 
+    -- B280: before the writes, the template asks the minimap where its entry goes.
+    local MinimapAdv = RealUI:GetModule("MinimapAdv", true)
+    if MinimapAdv then
+        MinimapAdv:OnPerCharacterLayouts(enabled)
+    end
+
     if enabled then
         local role = state.currentRole or "dpstank"
         self:ApplyLayout(role, TemplatePresetId())
@@ -806,6 +826,13 @@ function EditModeManager:SetPerCharacter(enabled)
         self:RemovePerCharacterLayouts()
         self:ActivateLayout(role)
         self:EndUserWrite()
+    end
+
+    if MinimapAdv then
+        MinimapAdv:OnPerCharacterLayouts(enabled) -- again: which layouts are in use is known now
+        if MinimapAdv:IsEnabled() then
+            MinimapAdv:UpdateMinimapPosition()
+        end
     end
 end
 
@@ -2090,6 +2117,61 @@ function EditModeManager:SetDamageMeterAnchor(x, y)
     end
     if not SaveLayouts(data, "SetDamageMeterAnchor") then return false end
     debug("SetDamageMeterAnchor: wrote", x, y)
+    return true
+end
+
+-- Enum.EditModeSystem.Minimap, and Enum.EditModeMinimapSetting's HeaderUnderneath and Size.
+local SYSTEM_MINIMAP = 2
+local MINIMAP_HEADER_UNDERNEATH, MINIMAP_SIZE = 0, 2
+
+local function SetEntrySetting(sysInfo, setting, value)
+    sysInfo.settings = sysInfo.settings or {}
+    for _, saved in ipairs(sysInfo.settings) do
+        if saved.setting == setting then
+            saved.value = value
+            return
+        end
+    end
+    table.insert(sysInfo.settings, { setting = setting, value = value })
+end
+
+--- B280: writes the Minimap entry (its point on the same point of UIParent, and its Size) into
+--- both RealUI layouts this character uses. Header Underneath goes off: RealUI hides
+--- the header, so it only makes the box higher than the map. Rotate and Icon Scale are left
+--- as they are. Callers open the write scope (BeginUserWrite) and reload after; nothing in combat.
+--- @param sizeValue number  as Edit Mode stores it: 0 is 50%, one more is 10% more
+--- @return boolean  true if written and saved
+function EditModeManager:SetMinimapEntry(point, offsetX, offsetY, sizeValue)
+    if InCombatLockdown() then return false end
+    local ok, data = pcall(C_EditMode.GetLayouts)
+    if not ok or not data then
+        debug("SetMinimapEntry: C_EditMode.GetLayouts() failed:", data)
+        return false
+    end
+    local targetType = self:GetUsedLayoutType(data) or self:GetCurrentLayoutType()
+    local changed = false
+    for _, layoutName in pairs(LAYOUT_NAMES) do
+        local index = FindLayoutIndex(data, layoutName, targetType)
+        local layout = index and data.layouts[index]
+        -- Only the set in use: FindLayoutIndex falls back to a layout of the other type.
+        local sysInfo = layout and layout.layoutType == targetType and self:FindSystemInfo(layout, SYSTEM_MINIMAP, nil)
+        if sysInfo then
+            sysInfo.anchorInfo = sysInfo.anchorInfo or {}
+            local a = sysInfo.anchorInfo
+            a.point, a.relativeTo, a.relativePoint = point, "UIParent", point
+            a.offsetX, a.offsetY = offsetX, offsetY
+            sysInfo.isInDefaultPosition = false
+            SetEntrySetting(sysInfo, MINIMAP_HEADER_UNDERNEATH, 0)
+            SetEntrySetting(sysInfo, MINIMAP_SIZE, sizeValue)
+            changed = true
+        end
+    end
+    if not changed then
+        debug("SetMinimapEntry: no RealUI layout has a minimap entry")
+        return false
+    end
+    if not SaveLayouts(data, "SetMinimapEntry") then return false end
+    debug("SetMinimapEntry: wrote", point, offsetX, offsetY, sizeValue)
     return true
 end
 
