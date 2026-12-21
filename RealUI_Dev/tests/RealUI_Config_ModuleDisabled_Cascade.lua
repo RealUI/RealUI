@@ -8,7 +8,7 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 -- Tests AltPowerBar, CooldownCount, EventNotifier, MirrorBar, and MinimapAdv.
 
 ---------------------------------------------------------------------------
--- Module-to-section-key mapping in optArgs.uiTweaks.args
+-- Module to page name (configTargets in RealUI_Config/Config.lua)
 ---------------------------------------------------------------------------
 local MODULE_SECTIONS = {
     { modName = "AltPowerBar",      sectionKey = "altPowerBar" },
@@ -86,41 +86,18 @@ local function RunModuleDisabledCascadeTest()
         return 0, 1, "RealUI global not found"
     end
 
-    -- Ensure RealUI_Config (LoadOnDemand) is loaded and options are registered
-    if not _G.C_AddOns.IsAddOnLoaded("RealUI_Config") then
-        _G.C_AddOns.LoadAddOn("RealUI_Config")
-    end
-    local ACR = _G.LibStub and _G.LibStub("AceConfigRegistry-3.0")
-    if not ACR then
-        return 0, 1, "AceConfigRegistry-3.0 not found"
-    end
-    if not ACR:GetOptionsTable("RealUI") then
-        _G.RealUI.ToggleConfig("RealUI")
-        _G.RealUI.ToggleConfig("RealUI")
-    end
-
-    local optTable = ACR:GetOptionsTable("RealUI", "dialog", "RealUI-1.0")
-    if not optTable then
-        return 0, 1, "RealUI options table not registered"
-    end
-
-    local uiTweaks = optTable.args and optTable.args.uiTweaks
-    if not uiTweaks or not uiTweaks.args then
-        return 0, 1, "uiTweaks section not found in options table"
-    end
-
     local totalPassed, totalFailed = 0, 0
     local firstFailure = nil
 
     for _, entry in ipairs(MODULE_SECTIONS) do
         local modName = entry.modName
         local sectionKey = entry.sectionKey
-        local section = uiTweaks.args[sectionKey]
+        local section = ns.GetConfigTarget(sectionKey)
 
         if not section then
             totalFailed = totalFailed + 1
             if not firstFailure then
-                firstFailure = ("Section '%s' (module '%s') not found in uiTweaks.args"):format(
+                firstFailure = ("Page '%s' (module '%s') not found"):format(
                     sectionKey, modName)
             end
         elseif not section.args then
