@@ -232,6 +232,8 @@ function barMixin:Layout()
                 col * (size + gap) * dirH,
                 row * (size + gap) * dirV)
             button:Show()
+            -- B408: a Masque-owned button keeps the art size it was skinned at.
+            private.ReSkinBarButton(self, button, size)
         end
     end
 end

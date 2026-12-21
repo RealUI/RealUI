@@ -356,6 +356,17 @@ function private.ReSkinAdoptedBar(kind)
     end
 end
 
+--- Re-skin one Masque-owned bar button after Layout sized it (B408).
+-- Masque sizes its art from the button at skin time, and SetupSkins hands the
+-- buttons over at LAB's 45px template size, before the first layout. Runs only
+-- when the button's size changed, so repeated layout passes cost nothing.
+function private.ReSkinBarButton(bar, button, size)
+    local group = bar._ruiMasqueGroup
+    if not group or button._ruiMasqueSize == size then return end
+    button._ruiMasqueSize = size
+    group:ReSkin(button)
+end
+
 function private.SetupSkins()
     local Masque = _G.LibStub("Masque", true)
     private.usingMasque = Masque and true or false
@@ -366,6 +377,7 @@ function private.SetupSkins()
         local bar = AB.bars[id]
         if bar then
             local group = Masque and Masque:Group("RealUI ActionBars", "Bar " .. id)
+            bar._ruiMasqueGroup = group
             for i = 1, 12 do
                 local button = bar.buttons[i]
                 if group then
