@@ -6,8 +6,8 @@ The authoritative list of RealUI slash commands, including the diagnostics and t
 
 | Command | What it does |
 |---------|--------------|
-| `/realui` or `/real` | Open the RealUI configuration interface (HuD settings) |
-| `/realadv` | Open advanced configuration options |
+| `/realui` or `/real` | Open the settings bar with the HuD pages; an unknown word after it lists the ones there are |
+| `/realadv` | Open the window with all settings |
 | `/realui setup` or `/realuisetup` | Run the setup wizard (first-time config, re-run after upgrade) |
 | `/realuisetup check` | Show setup status: whether setup is needed, upgrade detection, old config found |
 | `/realuisetup migrate` | Manually run settings migration from a previous RealUI version |
@@ -27,9 +27,7 @@ The authoritative list of RealUI slash commands, including the diagnostics and t
 | `/layoutstatus` | Show current layout information |
 | `/layoutswitch <1\|2>` | Switch to layout 1 (DPS/Tank) or 2 (Healing) |
 | `/layouttoggle` | Toggle between layouts |
-| `/hudstatus` / `/hudsize` / `/hudrecalc` / `/hudoptimize` | HuD sizing and recalculation |
-| `/framemover status\|config\|reset` | Frame mover status / config mode / reset positions |
-| `/configmode` | Toggle configuration mode for moving UI elements |
+| `/hudstatus` / `/hudsize <1\|2>` / `/hudrecalc` / `/hudoptimize` | HuD sizing and recalculation |
 | `/ac` | Addon position control window |
 
 ## Diagnostics & health
@@ -45,7 +43,6 @@ The authoritative list of RealUI slash commands, including the diagnostics and t
 | `/perfmon start\|stop\|status\|gc\|alerts on\|off` | Performance monitor |
 | `/profilemgr status\|backup\|restore\|backups` | Profile backups |
 | `/compat status\|check\|safemode on\|off` | Compatibility checks and safe mode |
-| `/resoptimizer status\|optimize\|reset` | Resolution optimization |
 
 ## Taint debugging
 
