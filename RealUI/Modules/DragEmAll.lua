@@ -503,13 +503,25 @@ function DragEmAll:OnInitialize()
         },
     })
 
-    self:SetEnabledState(RealUI:GetModuleEnabled(MODNAME))
-    RealUI:GetModule("InterfaceTweaks"):AddTweak("dragFrames", {
+    -- One switch for every character and layout: the account's dragFrames. The
+    -- module's flag in the layout's profile only seeds it on a new account.
+    local InterfaceTweaks = RealUI:GetModule("InterfaceTweaks")
+    local isEnabled = _G.rawget(InterfaceTweaks.db.global, "dragFrames")
+    if isEnabled == nil then
+        isEnabled = RealUI:GetModuleEnabled(MODNAME)
+    end
+    self:SetEnabledState(isEnabled)
+    InterfaceTweaks:AddTweak("dragFrames", {
         name = "DragFrames",
         setEnabled = function(enabled)
-            RealUI:SetModuleEnabled(MODNAME, enabled)
+            if self:IsEnabled() == enabled then return end
+            if enabled then
+                self:Enable()
+            else
+                self:Disable()
+            end
         end,
-    }, RealUI:GetModuleEnabled(MODNAME))
+    }, isEnabled)
 end
 
 function DragEmAll:OnEnable()
