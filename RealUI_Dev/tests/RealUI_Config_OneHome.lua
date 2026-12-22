@@ -28,7 +28,7 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 
 local next, type, rawget, rawset = _G.next, _G.type, _G.rawget, _G.rawset
 
-local APPS = { "HuD", "RealUI" }
+local APPS = { "RealUI" }
 
 -- Saved keys with two controls on 2026-12-21, before any page moved (P09).
 -- [L] is the layout. Take a line out when its second control goes.
@@ -52,8 +52,9 @@ local STANDS_IN_FOR = {
     ["RealUIDB global.layoutDefaults.boss"] = "RealUIDB/UnitFrames profile.boss.placement",
 }
 
--- Whole tables shown in both windows (P02); phase 4 removes the second mounts.
-local KNOWN_MOUNTS = { actionbars = true, auras = true }
+-- Whole tables shown in two apps. None since phase 4 (one app); it stays so
+-- that an app added to APPS is checked for them.
+local KNOWN_MOUNTS = {}
 
 ---------------------------------------------------------------------------
 -- Stand-ins for the saved tables
@@ -382,15 +383,15 @@ local function RunOneHome(listUntraced)
         if not group and target.optional then
             _G.print(("  |cff808080[NOTE]|r page '%s' is not there (allowed: %s)"):format(name, target.optional))
         else
-            Check(group and group.type == "group", ("page '%s' does not resolve: %s %s"):format(
-                name, target.app, _G.table.concat(target, ".")))
+            Check(group and group.type == "group", ("page '%s' does not resolve: %s"):format(
+                name, _G.table.concat(target, ".")))
         end
     end
 
-    -- After phase 4 there is one window. Off until then: "HuD" is still a
-    -- registered app, and this would fail (realui-settings-pass, task 4.1a).
-    -- Check(not _G.LibStub("AceConfigRegistry-3.0"):GetOptionsTable("HuD"),
-    --     "the \"HuD\" app is still registered")
+    -- One window (realui-settings-pass, task 4.1a). A NotifyChange("HuD") left
+    -- somewhere would redraw nothing, and say nothing.
+    Check(not _G.LibStub("AceConfigRegistry-3.0"):GetOptionsTable("HuD"),
+        "the \"HuD\" app is still registered")
 
     -- Check 2: saved keys
     local roots = {}
