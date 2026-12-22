@@ -399,6 +399,13 @@ local function CreateNewBlock(name, dataObj, blockInfo)
             BlockMixin.OnLeave(block)
         end)
 
+        -- The overlay sits over the block and takes every click. The clicks it
+        -- has no action for (Alt, middle) are the block's own; the handler runs
+        -- after the overlay's secure action and sets nothing on it.
+        secureFrame:SetScript("PostClick", function(self, button)
+            BlockMixin.OnClick(block, button)
+        end)
+
         -- Keep block mouse enabled for fallback, but secure frame takes priority
         block:EnableMouse(true)
     end
@@ -1242,6 +1249,9 @@ function Infobar:RefreshMod()
     -- Only update settings if frame is initialized
     if self.frame then
         self:SettingsUpdate()
+    end
+    if self.UpdateHearthstones then -- set with the hearthstone block
+        self:UpdateHearthstones()
     end
 end
 
