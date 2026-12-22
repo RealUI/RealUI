@@ -12,7 +12,7 @@ local debug = RealUI.GetDebug("ActionBarStage") -- luacheck: ignore
 
      The install wizard never offered a bar-layout choice, so every fresh
      install landed on the shipped default and testers had to find
-     HuD config → Action Bars → Layout afterwards.
+     the Action Bars page, Layout tab, afterwards.
 
      Two INDEPENDENT axes drive the layout (`RealUI:GetModule("ActionBars")`
      db, read by RealUI_ActionBars/Integration.lua):
@@ -77,7 +77,7 @@ local HOVER_BG  = {r = 0.2, g = 0.2, b = 0.2, a = 0.9}
 -- content inset TOPLEFT 20,-200 / BOTTOMRIGHT -20,60), so everything here is
 -- budgeted against that. The intro spans both columns (two lines, 0 to -24).
 -- Left column, 262 wide (layout-blueprint 10.1; label lines ~12 tall):
---   "Main bars"            -30 to -42, then two rows of two  -46 to -102
+--   "Center bars"          -30 to -42, then two rows of two  -46 to -102
 --   "Side bars"           -108 to -120, then one row of three -124 to -150
 --   "Raid and party frames" -156 to -168, its scope or reason line to -180,
 --                           then two buttons                  -184 to -210
@@ -86,7 +86,7 @@ local HOVER_BG  = {r = 0.2, g = 0.2, b = 0.2, a = 0.9}
 -- buttons under it (-156 to -182), then the page-numbering row (to ~-232).
 -- The wizard's own scale (1 to 1.6) is uniform, so these units hold at every
 -- scale. Two-by-two buttons are 127 wide: 9 left inset, 16 right with the
--- default badge, so 102 for the label ("1 centre, 2 bottom" is 81 in Roboto 10).
+-- default badge, so 102 for the label ("1 Center - 2 Bottom" is about 90 in Roboto 10).
 local LEFT_WIDTH = 262
 local OPTION_HEIGHT = 26
 local OPTION_GAP = 4
@@ -130,7 +130,7 @@ local ORDER_OPTIONS = {
     {value = false, label = "Bars 1-2-3",
      tip = "Bar 1 on top, then bars 2 and 3 below it."},
     {value = true, label = "Bars 3-2-1",
-     tip = "Bar 3 on top and bar 1 lowest, the way Blizzard's bars stack."},
+     tip = "Reverse Bar Order: bar 3 on top and bar 1 lowest, the way Blizzard's bars stack."},
 }
 local DEFAULT_ORDER = false
 
@@ -458,7 +458,7 @@ local function CreateOptionButton(parent, width, labelText, value, isDefault, on
     btn.border = border
 
     -- Single line: at 26px there is no room for a heading plus a subtitle,
-    -- and the descriptive line ("1 centre, 2 bottom") is the useful half.
+    -- and the descriptive line ("1 Center - 2 Bottom") is the useful half.
     local name = btn:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     name:SetPoint("LEFT", 9, 0)
     name:SetPoint("RIGHT", isDefault and -16 or -6, 0)
@@ -520,11 +520,11 @@ local function Build(parent)
     -- in reading order: 0/3 and 1/2 on the first row, 2/1 and 3/0 below.
     local centerLabel = container:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     centerLabel:SetPoint("TOPLEFT", container, "TOPLEFT", 0, -30)
-    centerLabel:SetText("Main bars")
+    centerLabel:SetText(L["ActionBars_Center"])
 
     for i, option in ipairs(CENTER_OPTIONS) do
         local btn = CreateOptionButton(container, HALF_OPTION_WIDTH,
-            ("%d centre, %d bottom"):format(option.top, option.bottom),
+            L["ActionBars_CenterOption"]:format(option.top, option.bottom),
             option.value, option.value == DEFAULT_CENTER,
             function(value) ActionBarStage.centerPositions = value end)
         btn.axis = "center"
@@ -541,7 +541,7 @@ local function Build(parent)
     -- Side-bar options: one row underneath
     local sideLabel = container:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     sideLabel:SetPoint("TOPLEFT", centerButtons[#CENTER_OPTIONS - 1], "BOTTOMLEFT", 0, -ROW_GAP)
-    sideLabel:SetText("Side bars")
+    sideLabel:SetText(L["ActionBars_Sides"])
 
     for i, option in ipairs(SIDE_OPTIONS) do
         local btn = CreateOptionButton(container, SIDE_OPTION_WIDTH,
@@ -549,6 +549,7 @@ local function Build(parent)
             option.value, option.value == DEFAULT_SIDE,
             function(value) ActionBarStage.sidePositions = value end)
         btn.axis = "side"
+        btn.tip = L["ActionBars_SidesOption"]:format(option.left, option.right)
         if i == 1 then
             btn:SetPoint("TOPLEFT", sideLabel, "BOTTOMLEFT", 0, -4)
         else
@@ -617,7 +618,7 @@ local function Build(parent)
 
     local pageLabel = pageRow:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     pageLabel:SetPoint("TOPLEFT", 0, 0)
-    pageLabel:SetText("Bar page numbering")
+    pageLabel:SetText("Page numbering (this layout)")
 
     for i, option in ipairs(PAGE_OPTIONS) do
         local btn = CreateOptionButton(pageRow, PAGE_OPTION_WIDTH, option.label,
@@ -701,15 +702,6 @@ function ActionBarStage.Hide()
     end
 end
 
---- Write the chosen arrangement into RealUI's ActionBars module DB and
---- re-apply. Both layout keys of the active profile get a changed value; per-
---- layout tuning stays available in HuD config afterwards.
----
---- X9 (layout-blueprint task 9.4): a value is written only when the player
---- changed it on this step (it differs from what Show read), and then only
---- into a layout key where it differs from the stored one. Next on an
---- unchanged step writes nothing, even when the two layout keys hold
---- different values.
 --- Raid and party frames (layout-blueprint 10.2): the account default, written
 --- only when the player changed the choice on this step and it differs from
 --- the stored default. The stage is shown in a full run only (X9), so a later
@@ -719,13 +711,8 @@ local function ApplyGroupChoice()
     if not (group and seeded.groupPosition and group ~= seeded.groupPosition) then
         return
     end
-    local global = RealUI.db and RealUI.db.global
-    if not global then return end
-    if type(global.layoutDefaults) ~= "table" then
-        global.layoutDefaults = {}
-    end
-    if global.layoutDefaults.group ~= group then
-        global.layoutDefaults.group = group
+    if RealUI:GetLayoutDefault("group") ~= group then
+        RealUI:SetLayoutDefault("group", group)
         local UnitFrames = RealUI:GetModule("UnitFrames", true)
         if UnitFrames and UnitFrames.UpdateGroupAnchors then
             _G.pcall(UnitFrames.UpdateGroupAnchors, UnitFrames)
@@ -733,6 +720,13 @@ local function ApplyGroupChoice()
     end
 end
 
+--- Hand the chosen arrangement to the ActionBars module, for both layouts;
+--- per-layout tuning stays available on the Action Bars page afterwards.
+---
+--- X9 (layout-blueprint task 9.4): a value is written only when the player
+--- changed it on this step (it differs from what Show read), and then only
+--- where it differs from the stored one. Next on an unchanged step writes
+--- nothing, even when the two layouts hold different values.
 function ActionBarStage.Apply()
     -- Review note 8: first, so neither early return below (the bar choices'
     -- own preconditions) drops a group choice the player made.
@@ -750,32 +744,17 @@ function ActionBarStage.Apply()
         return false
     end
 
-    local chosen = {
+    local changed = {}
+    for key, value in next, {
         centerPositions = ActionBarStage.centerPositions,
         sidePositions = ActionBarStage.sidePositions,
         reverseCenterOrder = ActionBarStage.reverseOrder,
-    }
-    local wrote = false
-    for _, layout in ipairs({1, 2}) do
-        local settings = abModule.db.profile[layout]
-        if settings then
-            for key, value in next, chosen do
-                if value ~= seeded[key] and settings[key] ~= value then
-                    settings[key] = value
-                    wrote = true
-                end
-            end
-        end
+    } do
+        if value ~= seeded[key] then changed[key] = value end
     end
-
-    -- Same refresh pair the config sliders use (ConfigBar center/side setters).
-    if wrote then
-        if abModule.ApplyABSettings then
-            _G.pcall(abModule.ApplyABSettings, abModule)
-        end
-        if RealUI.UpdatePositioners then
-            _G.pcall(RealUI.UpdatePositioners, RealUI)
-        end
+    if next(changed) ~= nil then
+        local ok, err = _G.pcall(abModule.SetArrangement, abModule, changed, true)
+        if not ok then debug("Bar arrangement failed:", err) end
     end
 
     -- B151: only on a real change. Switching re-points every bar's slots, so
