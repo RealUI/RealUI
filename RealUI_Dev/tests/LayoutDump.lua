@@ -1478,9 +1478,9 @@ function ns.commands:layoutcycle()
     local function SetBarsY(value)
         -- The slider's own writer: marks a store that held no value.
         if HP and HP.WriteActionBarsY then
-            HP:WriteActionBarsY(store, value - 0.5)
+            HP:WriteActionBarsY(store, value)
         else
-            store.ActionBarsY = value - 0.5
+            store.ActionBarsY = value
         end
         Apply()
     end
