@@ -960,7 +960,7 @@ end
 -- FramePoint.OnDragStop converts drags into anchor-relative offsets.
 local function OnDragStop(frame)
     FramePoint.OnDragStop(frame)
-    _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("HuD")
+    _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("RealUI")
 end
 
 function ClassResource:OnEnable()

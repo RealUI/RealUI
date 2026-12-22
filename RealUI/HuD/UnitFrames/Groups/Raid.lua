@@ -1031,7 +1031,7 @@ function UnitFrames:SaveGroupDrag(dragFrame)
         -- nothing protected. The registry ships with RealUI_Config, which
         -- loads on demand: without it there is no panel to redraw (NOTE 3).
         local registry = _G.LibStub("AceConfigRegistry-3.0", true)
-        if registry then registry:NotifyChange("HuD") end
+        if registry then registry:NotifyChange("RealUI") end
     end
 
     if self:GetGroupPosition() == "bars" then

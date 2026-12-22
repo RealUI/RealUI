@@ -1,6 +1,4 @@
 local ADDON_NAME, private = ...
-local options = {}
-private.options = options
 
 -- Lua Globals --
 -- luacheck: globals next tonumber max min
@@ -28,6 +26,52 @@ local _, MOD_NAME = _G.strsplit("_", ADDON_NAME)
 local initialized = false
 local isHuDShown = false
 
+-- Every page is a group in this one table, the AceConfig app "RealUI"
+-- (realui-settings-pass phase 4). ConfigBar.lua, Advanced.lua and
+-- SystemsConfig.lua add theirs; `pages` below orders them.
+local APP = "RealUI"
+local options = {
+    RealUI = {
+        name = "|cffffffffRealUI|r "..RealUI:GetVerString(true),
+        type = "group",
+        args = {},
+    },
+}
+private.options = options
+
+-- The pages in the order of the tree. `icon` (a FontAwesome name) gives the
+-- page a button on the HuD config bar, in the same order. A `heading` is a
+-- greyed line in the tree. A page that is not built (a class without a
+-- resource display) is left out of both.
+local pages = {
+    { heading = "Around your character" },
+    { key = "other", icon = "sliders" },
+    { key = "unitframes", icon = "th" },
+    { key = "castbars", icon = "bolt" },
+    { key = "classresource", icon = "cogs" },
+    { key = "actionbars", icon = "keyboard-o" },
+    { key = "auras", icon = "magic" },
+    { key = "nameplates", icon = "crosshairs" },
+    { heading = "The rest of the screen" },
+    { key = "inventory" },
+    { key = "tooltips" },
+    { key = "combatText" },
+    { key = "tracker" },
+    { key = "skins" },
+    { key = "display" },
+    { key = "uiTweaks" },
+    { heading = "RealUI itself" },
+    { key = "core" },
+    { key = "profiles" },
+    { key = "systems" },
+}
+
+-- The page `/realadv` opens.
+local HOME_PAGE = "other"
+-- SP-D17: `/realui` slides in the bar and opens no page. A page name here in
+-- place of `false` opens the window with it.
+local BAR_PAGE = false
+
 local debug = RealUI.GetDebug(MOD_NAME)
 private.debug = debug
 
@@ -47,12 +91,19 @@ end)
 -- matter how the window closes, so hook that instead. The frame object is
 -- recycled from AceGUI's shared widget pool on each open/close, so re-hook
 -- (idempotently, via a weak-keyed set) every time we open a dialog.
-local reloadPromptHookedFrames = setmetatable({}, { __mode = "k" })
-local function HookReloadPromptOnClose(appName)
-    local widget = ACD.OpenFrames[appName]
-    if not widget or not widget.frame or reloadPromptHookedFrames[widget.frame] then return end
-    reloadPromptHookedFrames[widget.frame] = true
-    widget.frame:HookScript("OnHide", function()
+-- AceGUI shares its frames between windows (`/rab`, `/rnp`), so what is ours
+-- alone runs only when the frame that hides is the one our window had.
+local hookedFrames = setmetatable({}, { __mode = "k" })
+local windowFrame, OnWindowHide
+local function HookWindowHide(widget)
+    windowFrame = widget.frame
+    if hookedFrames[widget.frame] then return end
+    hookedFrames[widget.frame] = true
+    widget.frame:HookScript("OnHide", function(frame)
+        if frame == windowFrame then
+            windowFrame = nil
+            OnWindowHide(widget)
+        end
         if RealUI:ConsumeReloadPending() then
             RealUI:ReloadUIDialog()
         end
@@ -219,7 +270,7 @@ _G.StaticPopupDialogs["RUI_ChangeHuDSize"] = {
 }
 
 local width, height = 65, 50
-local hudConfig, hudToggle do
+local hudConfig, hudToggle, OpenWindow, FollowPage do
     -- The HuD Config bar
     hudConfig = _G.CreateFrame("Frame", "RealUIHuDConfig", _G.UIParent)
     Scale.Point(hudConfig, "BOTTOM", _G.UIParent, "TOP", 0, 1)
@@ -249,7 +300,12 @@ local hudConfig, hudToggle do
 
     hudConfig:SetScript("OnEvent", function(dialog, event, ...)
         if event == "PLAYER_REGEN_DISABLED" then
-            hudToggle(true)
+            -- Combat closes both, the window also when it is open on its own.
+            if isHuDShown then
+                hudToggle(true)
+            else
+                private.CloseHuDWindow()
+            end
         elseif event == "PLAYER_REGEN_ENABLED" then
             hudConfig:UnregisterEvent("PLAYER_REGEN_ENABLED")
             if pendingShown ~= nil then
@@ -257,6 +313,8 @@ local hudConfig, hudToggle do
             end
         end
     end)
+
+    hudConfig:RegisterEvent("PLAYER_REGEN_DISABLED")
 
     local slideAnim = hudConfig:CreateAnimationGroup()
     slideAnim:SetScript("OnFinished", function(dialog)
@@ -289,9 +347,70 @@ local hudConfig, hudToggle do
         highlight.hover = nil
         highlight.clicked = nil
 
-        ACD:Close("HuD")
+        ACD:Close(APP)
     end
     private.CloseHuDWindow = CloseHuDWindow
+
+    -- The window's title sits on its top edge; under the bar it has to stay
+    -- inside the frame.
+    local function SetTitleOffset(widget, y)
+        Scale.Point(widget.titlebg, "TOP", 0, y)
+    end
+
+    -- However it was closed (X, Escape, the icon, combat): the bar stays, with
+    -- no page marked.
+    function OnWindowHide(widget)
+        SetTitleOffset(widget, 12)
+        FollowPage(nil)
+    end
+
+    -- Mark the open page's icon on the bar; a page without one marks none.
+    -- While the mouse is on the bar the highlight is under it, and OnLeave
+    -- brings it back to the marked icon.
+    function FollowPage(page)
+        local index
+        for i, tab in next, hudConfig.tabs do
+            if page and tab.slug == page then index = i end
+        end
+        highlight.clicked = index
+        if highlight:IsShown() and hudConfig:IsMouseOver() then return end
+        hlAnim:Stop()
+        highlight.hover = index
+        if index then
+            highlight:SetAllPoints(hudConfig.tabs[index].button)
+        end
+        highlight:SetShown(index ~= nil)
+    end
+
+    -- A page picked in the tree goes through FeedGroup, as does every open and
+    -- redraw; `path` starts with the page's key.
+    _G.hooksecurefunc(ACD, "FeedGroup", function(_, appName, _, _, _, path)
+        if appName == APP and path[1] and isHuDShown then
+            FollowPage(path[1])
+        end
+    end)
+
+    -- Open the window at `path` (a list of group keys), under the bar when the
+    -- bar is out.
+    function OpenWindow(path)
+        ACD:SelectGroup(APP, _G.unpack(path))
+        ACD:Open(APP)
+        local widget = ACD.OpenFrames[APP]
+        HookWindowHide(widget)
+        RealUI:RegisterSkinnedFrame(widget.frame, Color.frame)
+        RealUI:RegisterSkinnedFrame(widget.frame:GetChildren(), Color.button)
+
+        if isHuDShown then
+            widget:ClearAllPoints()
+            Scale.Point(widget, "TOP", hudConfig, "BOTTOM")
+            SetTitleOffset(widget, 0)
+            -- the position will get reset via SetStatusTable, so we need to set our new positions there too.
+            local status = widget.status or widget.localstatus
+            status.top = widget.frame:GetTop()
+            status.left = widget.frame:GetLeft()
+        end
+    end
+
     hudToggle = function(skipAnim)
         if isHuDShown then
             CloseHuDWindow()
@@ -304,7 +423,6 @@ local hudConfig, hudToggle do
                 slideAnim:Play()
             end
             RealUI:HuDTestMode(false)
-            hudConfig:UnregisterEvent("PLAYER_REGEN_DISABLED")
             isHuDShown = false
         else
             -- slide in
@@ -314,7 +432,6 @@ local hudConfig, hudToggle do
                 slide:SetOffset(0, Scale.Value(-height))
                 slideAnim:Play()
             end
-            hudConfig:RegisterEvent("PLAYER_REGEN_DISABLED")
             isHuDShown = true
         end
     end
@@ -324,76 +441,66 @@ local hudConfig, hudToggle do
     RealUI.RegisterModdedFrame(hudConfig)
 end
 
+-- The bar's buttons: test mode, the pages that have an icon, close.
 local tabs = {}
+hudConfig.tabs = tabs
+
+local function IsPageOpen(path)
+    if not ACD.OpenFrames[APP] then return false end
+    local groups = ACD:GetStatusTable(APP).groups
+    local selected = groups and groups.selected
+    if selected == _G.table.concat(path, "\001") then return true end
+    if not path[2] or selected ~= path[1] then return false end
+    -- a tab of the open page
+    local tabGroups = ACD:GetStatusTable(APP, { path[1] }).groups
+    return tabGroups ~= nil and tabGroups.selected == path[2]
+end
+
 local function InitializeOptions()
-    debug("InitializeOptions", options.RealUI, options.HuD)
-    if not (options.RealUI and options.HuD) then
-        -- Not sure how people are getting this....
-        return _G.print("Options initialization failed. Please notify the developer.")
-    end
+    debug("InitializeOptions")
     local slideAnim = hudConfig.slideAnim
     local highlight = hudConfig.highlight
     local hlAnim = highlight.hlAnim
     local hl = hlAnim.hl
+    local args = options.RealUI.args
 
-    ACR:RegisterOptionsTable("RealUI", options.RealUI)
-    ACD:SetDefaultSize("RealUI", 800, 600)
+    tabs[1] = { slug = "toggle", name = L["HuD_ShowElements"] }
+    for i = 1, #pages do
+        local page = pages[i]
+        if page.heading then
+            args["heading" .. i] = {
+                name = page.heading,
+                type = "group",
+                disabled = true,
+                order = i,
+                args = {},
+            }
+        elseif args[page.key] then
+            args[page.key].order = i
+            if page.icon then
+                tabs[#tabs + 1] = { slug = page.key, name = args[page.key].name, icon = page.icon }
+            end
+        end
+    end
+    tabs[#tabs + 1] = {
+        slug = "close",
+        name = _G.CLOSE,
+        icon = "close",
+        onclick = function()
+            hudToggle()
+        end,
+    }
 
-    ACR:RegisterOptionsTable("HuD", options.HuD)
-    ACD:SetDefaultSize("HuD", 620, 480)
+    ACR:RegisterOptionsTable(APP, options.RealUI)
+    ACD:SetDefaultSize(APP, 800, 600)
     initialized = true
 
-    -- Buttons: one per HuD tab, in `order`, with close (order -1) last.
-    -- Collected, then sorted. The old way inserted each at `order + 2` while
-    -- `next` walked the keys in hash order; in Lua 5.1 an insert past the end
-    -- leaves a hole, and the result depended on the hash order. Adding the
-    -- Auras tab (4.3.0) changed that order and left nil tabs in the list
-    -- (aura-setup-review, task 4.5 note). A tab that is not built (no class
-    -- resource, an addon not loaded) leaves a gap in the orders, which is
-    -- fine now.
-    for slug, tab in next, options.HuD.args do
-        debug("init tabs", slug, tab.order)
-        tabs[#tabs + 1] = {
-            slug = slug,
-            name = tab.name,
-            icon = tab.icon,
-            order = tab.order,
-            onclick = tab.order == -1 and function(dialog, ...)
-                debug("OnClick", dialog.slug, ...)
-                highlight:Hide()
-                hudToggle()
-            end or nil,
-        }
-    end
-    _G.table.sort(tabs, function(a, b)
-        local aClose, bClose = a.order == -1, b.order == -1
-        if aClose ~= bClose then return bClose end -- close goes last
-        if a.order ~= b.order then return a.order < b.order end
-        return a.slug < b.slug -- equal orders: a fixed order all the same
-    end)
     local function tabOnClick(dialog, ...)
         debug("OnClick", dialog.slug, ...)
-        if highlight.clicked and tabs[highlight.clicked].frame then
-            tabs[highlight.clicked].frame:Hide()
-        end
-        local widget = ACD.OpenFrames["HuD"]
-        if widget and highlight.clicked == dialog.ID then
-            highlight.clicked = nil
-            Scale.Point(widget.titlebg, "TOP", 0, 12)
-            ACD:Close("HuD")
+        if ACD.OpenFrames[APP] and highlight.clicked == dialog.ID then
+            ACD:Close(APP)
         else
-            highlight.clicked = dialog.ID
-            ACD:Open("HuD", dialog.slug)
-            HookReloadPromptOnClose("HuD")
-            widget = ACD.OpenFrames["HuD"]
-            widget:ClearAllPoints()
-            Scale.Point(widget, "TOP", hudConfig, "BOTTOM")
-            widget:SetTitle(dialog.text:GetText())
-            Scale.Point(widget.titlebg, "TOP", 0, 0)
-            -- the position will get reset via SetStatusTable, so we need to set our new positions there too.
-            local status = widget.status or widget.localstatus
-            status.top = widget.frame:GetTop()
-            status.left = widget.frame:GetLeft()
+            OpenWindow({ dialog.slug })
         end
     end
     local prevFrame
@@ -496,93 +603,104 @@ local function InitializeOptions()
         tab.button = btn
         prevFrame = btn
     end
-    hudConfig.tabs = tabs
     Scale.Size(hudConfig, #tabs * width, height)
 end
 
--- Named config pages: name -> the app and group path that hold the page today.
+-- Named config pages: name -> the group path that holds the page today.
 -- Callers say `RealUI.LoadConfig("minimap")` and never a path, so a page that
 -- moves changes one line here (realui-settings-pass, design K4).
 -- `optional` says why a page may be missing on a character; the one-home test
 -- (/realdev onehome) fails on any other name that does not resolve.
 local configTargets = {
-    -- HuD config bar
-    other            = { app = "HuD", "other" },
-    actionbarsLayout = { app = "HuD", "other", "actionbars" },
-    unitframes       = { app = "HuD", "unitframes" },
-    castbars         = { app = "HuD", "castbars" },
-    classresource    = { app = "HuD", "classresource", optional = "the class has no resource display" },
-    nameplates       = { app = "HuD", "nameplates", optional = "RealUI_Nameplates is off" },
-    auras            = { app = "HuD", "auras", optional = "RealUI_Auras is off" },
-    actionbars       = { app = "HuD", "actionbars", optional = "RealUI_ActionBars is off or standing down" },
-
-    -- Advanced window
-    core             = { app = "RealUI", "core" },
-    infobar          = { app = "RealUI", "core", "infobar" },
-    components       = { app = "RealUI", "core", "components" },
-    combatText       = { app = "RealUI", "combatText" },
-    inventory        = { app = "RealUI", "inventory" },
-    skins            = { app = "RealUI", "skins" },
-    display          = { app = "RealUI", "display" },
-    tooltips         = { app = "RealUI", "tooltips" },
-    uiTweaks         = { app = "RealUI", "uiTweaks" },
-    altPowerBar      = { app = "RealUI", "uiTweaks", "altPowerBar" },
-    cooldown         = { app = "RealUI", "uiTweaks", "cooldown" },
-    eventNotify      = { app = "RealUI", "uiTweaks", "eventNotify" },
-    minimap          = { app = "RealUI", "uiTweaks", "minimap" },
-    mirrorBar        = { app = "RealUI", "uiTweaks", "mirrorBar" },
-    profiles         = { app = "RealUI", "profiles" },
-    systems          = { app = "RealUI", "systems" },
-    tracker          = { app = "RealUI", "tracker", optional = "RealUI_Tracker is off, or adds its page one frame after the config loads" },
+    other            = { "other" },
+    unitframes       = { "unitframes" },
+    castbars         = { "castbars" },
+    classresource    = { "classresource", optional = "the class has no resource display" },
+    actionbars       = { "actionbars" },
+    actionbarsLayout = { "actionbars", "layout", optional = "RealUI_ActionBars is off or standing down" },
+    auras            = { "auras" },
+    nameplates       = { "nameplates" },
+    inventory        = { "inventory" },
+    tooltips         = { "tooltips" },
+    combatText       = { "combatText" },
+    tracker          = { "tracker" },
+    skins            = { "skins" },
+    display          = { "display" },
+    uiTweaks         = { "uiTweaks" },
+    altPowerBar      = { "uiTweaks", "altPowerBar" },
+    cooldown         = { "uiTweaks", "cooldown" },
+    eventNotify      = { "uiTweaks", "eventNotify" },
+    minimap          = { "uiTweaks", "minimap" },
+    mirrorBar        = { "uiTweaks", "mirrorBar" },
+    core             = { "core" },
+    infobar          = { "core", "infobar" },
+    components       = { "core", "components" },
+    profiles         = { "profiles" },
+    systems          = { "systems" },
 }
 RealUI.ConfigTargets = configTargets
 
--- `app` is "HuD" or "RealUI" followed by a group path, or a name from
--- configTargets on its own.
+-- Old paths whose page has moved: path -> the name to use now.
+local movedPaths = {
+    ["other.actionbars"] = "actionbarsLayout",
+}
+
+-- The part of `path` that exists: a missing tab gives its page, a missing
+-- page the first one in the tree.
+local function GetExistingPath(path)
+    local existing, group = {}, options.RealUI
+    for i = 1, #path do
+        group = group.args and group.args[path[i]]
+        if not group then break end
+        existing[i] = path[i]
+    end
+    return existing
+end
+
+-- `app` is a name from configTargets on its own, or "HuD" or "RealUI" (the
+-- config's two windows until 4.3.3) with or without a group path. A page opens,
+-- and a second call for the open page closes the window. On its own, "HuD" is
+-- the bar and "RealUI" the window without it.
 function RealUI.ToggleConfig(app, ...)
     debug("Toggle", app, ...)
     if not initialized then InitializeOptions() end
 
-    local target = configTargets[app]
-    if target then
-        return RealUI.ToggleConfig(target.app, _G.unpack(target))
+    local path = configTargets[app]
+    if not path then
+        if app ~= "HuD" and app ~= APP then
+            _G.error(("RealUI config: there is no page named %q"):format(_G.tostring(app)), 2)
+        end
+        path = { ... }
+        path = configTargets[movedPaths[_G.table.concat(path, ".")]] or path
     end
 
-    if ACD.OpenFrames[app] then
-        ACD:Close(app)
-    elseif app == "HuD" then
-        if not isHuDShown then
-            hudToggle(...)
-        end
-
-        if ... then
-            debug("Highlight", #tabs, ...)
-            for i = 1, #tabs do
-                local tab = tabs[i]
-                if tab.slug == ... then
-                    tab.button:GetScript("OnClick")(tab.button)
-                    hudConfig.highlight.hover = i
-                    hudConfig.highlight:SetAllPoints(tab.button)
-                    hudConfig.highlight:Show()
-                end
+    if #path == 0 then
+        if app == "HuD" and not isHuDShown then
+            if BAR_PAGE then
+                return RealUI.ToggleConfig(BAR_PAGE)
             end
-
-            ACD:Open(app, ...)
-            HookReloadPromptOnClose(app)
-            ACD:SelectGroup(app, ...)
+            hudToggle()
+            if ACD.OpenFrames[APP] then
+                -- open already, from /realadv: mark its page
+                FollowPage((ACD:GetStatusTable(APP).groups.selected or ""):match("^[^\001]+"))
+            end
+        elseif ACD.OpenFrames[APP] then
+            private.CloseHuDWindow()
+        elseif app == APP then
+            OpenWindow(GetExistingPath({ HOME_PAGE }))
         end
-    else
-        ACD:Open(app)
-        HookReloadPromptOnClose(app)
-        if not RealUI:IsFrameSkinned(ACD.OpenFrames[app]) then
-            RealUI:RegisterSkinnedFrame(ACD.OpenFrames[app].frame, Color.frame)
-            RealUI:RegisterSkinnedFrame(ACD.OpenFrames[app].frame:GetChildren(), Color.button)
-        end
-
-        if ... then
-            ACD:SelectGroup(app, ...)
-        end
+        return
     end
+
+    path = GetExistingPath(path)
+    if IsPageOpen(path) then
+        return private.CloseHuDWindow()
+    end
+    if not isHuDShown and hudConfig[path[1]] then
+        -- a page of the bar: bring the bar in with it, without the slide
+        hudToggle(true)
+    end
+    OpenWindow(path)
 end
 
 function private.ValidateOffset(value, ...)

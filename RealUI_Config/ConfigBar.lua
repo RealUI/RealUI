@@ -43,10 +43,8 @@ local ANCHOR_TO_VALUES = {
 local ANCHOR_TO_ORDER = { "screen", "player", "target", "focus" }
 
 -- Where the aura rows of the HuD unit frames are set since 4.3.0 (spec
--- aura-setup-review, task 4.6). The Advanced page has a stub that explains
--- the case where RealUI_Auras is off.
-local AURAS_NOTE = "Buffs and debuffs on this frame are set on the Auras page:"
-    .. " the Auras button on this bar, or Auras in the advanced options."
+-- aura-setup-review, task 4.6). That page says so when RealUI_Auras is off.
+local AURAS_NOTE = "Buffs and debuffs on this frame are set on the Auras page."
 
 -- Safe position accessor: returns the positions table for the current layout,
 -- or nil if unavailable.
@@ -179,55 +177,28 @@ local function writePosition(key, value)
 end
 
 
-options.HuD = {
-    type = "group",
-    args = {
-        toggle = { -- This is for button creation
-            name = L["HuD_ShowElements"],
-            type = "group",
-            order = 0,
-            args = {
-            },
-        },
-        close = { -- This is for button creation
-            name = _G.CLOSE,
-            icon = "close",
-            type = "group",
-            order = -1,
-            args = {
-            },
-        },
-    }
-}
+-- The pages around the character. Each is a top-level group of the one options
+-- table; its place in the tree and its icon on the bar are in Config.lua, `pages`.
+local optArgs = options.RealUI.args
 
-local optArgs = options.HuD.args
+-- The Action Bars page's "Layout" tab, set below and mounted with the page.
+local actionBarsLayout
 
 
-do -- Other
+do -- HuD (key "other", its name until 4.3.3)
     debug("HuD Other")
     local MODNAME = "ActionBars"
     local ActionBars = RealUI:GetModule(MODNAME)
     optArgs.other = {
-        name = _G.BINDING_HEADER_OTHER,
-        icon = "sliders",
+        name = "HuD",
         type = "group",
         childGroups = "tab",
-        order = 1,
         args = {
-            advanced = {
-                name = _G.ADVANCED_OPTIONS,
-                type = "execute",
-                func = function(info, ...)
-                    RealUI.Debug("Config", "Config Bar")
-                    RealUI.LoadConfig("RealUI")
-                end,
-                order = 0,
-            },
             addon = {
                 name = L["Control_AddonControl"],
                 type = "execute",
                 func = function(info, ...)
-                    -- B61: toggle like Advanced Options, don't just open
+                    -- B61: toggle, don't just open
                     RealUI:GetModule("AddonControl"):ToggleOptionsWindow()
                 end,
                 order = 2,
@@ -373,6 +344,31 @@ do -- Other
                             end
                         end,
                     },
+                    hudHoriz = {
+                        name = L["HuD_Horizontal"],
+                        desc = "Adjust the horizontal position of the unit frames and what is pinned to them. The action bars and the boss and arena frames stay where they are.",
+                        type = "range",
+                        width = "full",
+                        min = -round(uiWidth * 0.3),
+                        max = round(uiWidth * 0.3),
+                        step = 1,
+                        bigStep = 4,
+                        order = 40.5,
+                        get = function(info)
+                            local pos = safePositions()
+                            return pos and pos["HuDX"] or 0
+                        end,
+                        -- As Vertical above, frames dragged by hand included.
+                        set = function(info, value)
+                            local pos = safePositions()
+                            if not pos then return end
+
+                            local previous = pos["HuDX"] or 0
+                            writePosition("HuDX", value)
+                            RealUI:UpdatePositioners()
+                            FramePoint:ShiftScreenAnchored(value - previous, 0)
+                        end,
+                    },
                     -- The tester's own ask: nothing on this panel said what
                     -- "Link Layouts" covers, so a per-spec Vertical difference
                     -- read as a bug in the toggle rather than as data it had
@@ -458,302 +454,294 @@ do -- Other
                     }
                 }
             },
-            actionbars = {
-                name = _G.ACTIONBARS_LABEL,
-                desc = L["ActionBars_ActionBarsDesc"],
+        }
+    }
+
+    -- The first tab of the Action Bars page (SP-D5): how the HuD layout stacks
+    -- the bars, saved with RealUI's core settings and not with the bars addon.
+    actionBarsLayout = {
+        name = L["Layout_Layout"],
+        desc = L["ActionBars_ActionBarsDesc"],
+        type = "group",
+        order = 0.9, -- before Bar 1; the page's own controls stand above the tabs
+        args = {
+            showDoodads = {
+                name = L["ActionBars_ShowDoodads"],
+                desc = L["ActionBars_ShowDoodadsDesc"],
+                type = "toggle",
+                get = function() return ActionBars.db.profile.showDoodads end,
+                set = function(info, value)
+                    ActionBars.db.profile.showDoodads = value
+                    ActionBars:RefreshDoodads()
+                end,
+                order = 20,
+            },
+            enableNagaBar = {
+                -- B151 follow-up: bars 7 and 8 exist since B369 (4.3.1), so the
+                -- toggle names its bar and points at the other two; bar 6's
+                -- automatic spot is right of the centre bars (Integration.lua
+                -- PlaceNagaBar), not the bottom centre.
+                name = "Bar 6 (Razer Naga)",
+                desc = "Switches action bar 6 on or off, on both layouts: 12 buttons in 4 rows of 3, for a Razer Naga or another mouse with many side buttons. It stands just right of the centre action bars until you move it. Bars 7 and 8 are extra bars with their own Enabled switch on this page.",
+                type = "toggle",
+                width = "full",
+                -- The one switch for bar 6 (SP-D10): it shows bar 6 itself, and
+                -- ToggleNagaBar writes it on every layout.
+                get = function() return RealUI.InstallWizard:GetNagaBarState() end,
+                set = function(info, value)
+                    ActionBars:ToggleNagaBar(value)
+                end,
+                order = 25,
+            },
+            header = {
+                name = L["General_Position"],
+                type = "header",
+                order = 39,
+            },
+            position = {
+                name = "",
                 type = "group",
+                inline = true,
                 args = {
-                    advanced = {
-                        name = "Action Bar Settings",
-                        type = "execute",
-                        func = function(info, ...)
+                    -- B239 (actionbars-free-placement): who places bars
+                    -- 1-5. Everything below goes through public methods
+                    -- of the RealUI_ActionBars addon object, never its
+                    -- database. The three dead "Move Stance Bar / Pet Bar
+                    -- / Extra Action Button" toggles that sat here were
+                    -- removed (AF-D12): nothing read `moveBars` since
+                    -- Bartender4 support went. Stored values are left.
+                    -- Orders 10-14 sit before Center (20): AceConfigDialog
+                    -- sorts negative orders AFTER every positive one, which
+                    -- is why Vertical (-1) and its note (-0.5) come last.
+                    barPlacement = {
+                        name = L["ActionBars_BarPlacement"],
+                        desc = L["ActionBars_BarPlacementDesc"],
+                        type = "select",
+                        values = function()
+                            return {
+                                layout = L["ActionBars_PlacementLayout"],
+                                free = L["ActionBars_PlacementFree"],
+                            }
+                        end,
+                        sorting = { "layout", "free" },
+                        disabled = function()
                             local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                            if rab and rab.OpenConfig then
-                                rab:OpenConfig()
-                            else
-                                _G.print("RealUI_ActionBars is not loaded.")
+                            return not (rab and rab:IsEnabled() and rab.SetPlacement)
+                        end,
+                        get = function(info)
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            return rab and rab.GetPlacement and rab:GetPlacement() or "layout"
+                        end,
+                        set = function(info, value)
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            if rab and rab.SetPlacement then
+                                rab:SetPlacement(value)
                             end
                         end,
                         order = 10,
                     },
-                    showDoodads = {
-                        name = L["ActionBars_ShowDoodads"],
-                        desc = L["ActionBars_ShowDoodadsDesc"],
-                        type = "toggle",
-                        get = function() return ActionBars.db.profile.showDoodads end,
+                    -- Shown in Free only: how bars are moved, and why
+                    -- the four layout controls below are disabled.
+                    freeNote = {
+                        name = function()
+                            return L["ActionBars_FreeNote"] .. "\n\n" .. L["ActionBars_FreeLayoutNote"]
+                        end,
+                        type = "description",
+                        fontSize = "medium",
+                        hidden = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            return not (rab and rab.GetPlacement and rab:GetPlacement() == "free")
+                        end,
+                        order = 11,
+                    },
+                    -- Shown while the bars scope link is off: then one
+                    -- bars profile serves both layouts.
+                    sharedNote = {
+                        name = L["ActionBars_PlacementShared"],
+                        type = "description",
+                        fontSize = "medium",
+                        hidden = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            if not (rab and rab.GetOtherLayoutProfile) then return true end
+                            local _, reason = rab:GetOtherLayoutProfile()
+                            return reason ~= "shared"
+                        end,
+                        order = 12,
+                    },
+                    resetPositions = {
+                        name = L["ActionBars_ResetPositions"],
+                        desc = L["ActionBars_ResetPositionsDesc"],
+                        type = "execute",
+                        confirm = function() return L["ActionBars_ResetPositionsConfirm"] end,
+                        disabled = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            return not (rab and rab:IsEnabled() and rab.GetPlacement and rab:GetPlacement() == "free")
+                        end,
+                        func = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            if rab and rab.ResetFreePositions then
+                                rab:ResetFreePositions()
+                            end
+                        end,
+                        order = 13,
+                    },
+                    -- AF-D3: a one-shot copy into the other layout's
+                    -- bars profile; no live mirroring. Hidden while the
+                    -- scope link is off (no other profile to copy to).
+                    copyPositions = {
+                        name = function()
+                            local other = (safeLayout() == 2) and L["Layout_DPSTank"] or L["Layout_Healing"]
+                            return L["ActionBars_CopyPositions"]:format(other)
+                        end,
+                        desc = function()
+                            local other = (safeLayout() == 2) and L["Layout_DPSTank"] or L["Layout_Healing"]
+                            return L["ActionBars_CopyPositionsDesc"]:format(other)
+                        end,
+                        type = "execute",
+                        confirm = function()
+                            local other = (safeLayout() == 2) and L["Layout_DPSTank"] or L["Layout_Healing"]
+                            return L["ActionBars_CopyPositionsConfirm"]:format(other)
+                        end,
+                        hidden = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            return not (rab and rab.GetOtherLayoutProfile and rab:GetOtherLayoutProfile())
+                        end,
+                        disabled = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            return not (rab and rab:IsEnabled() and rab.GetPlacement and rab:GetPlacement() == "free")
+                        end,
+                        func = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            if rab and rab.CopyFreePositionsTo then
+                                rab:CopyFreePositionsTo(rab:GetOtherLayoutProfile())
+                            end
+                        end,
+                        order = 14,
+                    },
+                    center = {
+                        name = L["ActionBars_Center"],
+                        desc = L["ActionBars_CenterDesc"],
+                        type = "select",
+                        disabled = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            return rab and rab.GetPlacement and rab:GetPlacement() == "free" or false
+                        end,
+                        values = function()
+                            return {
+                                L["ActionBars_CenterOption"]:format(0, 3),
+                                L["ActionBars_CenterOption"]:format(1, 2),
+                                L["ActionBars_CenterOption"]:format(2, 1),
+                                L["ActionBars_CenterOption"]:format(3, 0),
+                            }
+                        end,
+                        get = function(info)
+                            return ActionBars.db.profile[safeLayout()].centerPositions
+                        end,
                         set = function(info, value)
-                            ActionBars.db.profile.showDoodads = value
-                            ActionBars:RefreshDoodads()
+                            ActionBars.db.profile[safeLayout()].centerPositions = value
+                            ActionBars:ApplyABSettings()
+                            RealUI:UpdatePositioners()
                         end,
                         order = 20,
                     },
-                    enableNagaBar = {
-                        -- B151 follow-up: bars 7 and 8 exist since B369 (4.3.1), so the
-                        -- toggle names its bar and points at the other two; bar 6's
-                        -- automatic spot is right of the centre bars (Integration.lua
-                        -- PlaceNagaBar), not the bottom centre.
-                        name = "Enable action bar 6 (Razer Naga)",
-                        desc = "Switches action bar 6 on or off, on both layouts: 12 buttons in 4 rows of 3, for a Razer Naga or another mouse with many side buttons. It stands just right of the centre action bars until you move it. Bars 7 and 8 are extra bars with their own Enabled switch under Action Bar Settings.",
-                        type = "toggle",
-                        width = "full",
-                        get = function() return ActionBars.db.profile.enableNagaBar end,
-                        set = function(info, value)
-                            ActionBars.db.profile.enableNagaBar = value
-                            ActionBars:ToggleNagaBar(value)
+                    side = {
+                        name = L["ActionBars_Sides"],
+                        desc = L["ActionBars_SidesDesc"],
+                        type = "select",
+                        disabled = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            return rab and rab.GetPlacement and rab:GetPlacement() == "free" or false
                         end,
-                        order = 25,
-                    },
-                    header = {
-                        name = L["General_Position"],
-                        type = "header",
-                        order = 39,
-                    },
-                    position = {
-                        name = "",
-                        type = "group",
-                        inline = true,
-                        args = {
-                            -- B239 (actionbars-free-placement): who places bars
-                            -- 1-5. Everything below goes through public methods
-                            -- of the RealUI_ActionBars addon object, never its
-                            -- database. The three dead "Move Stance Bar / Pet Bar
-                            -- / Extra Action Button" toggles that sat here were
-                            -- removed (AF-D12): nothing read `moveBars` since
-                            -- Bartender4 support went. Stored values are left.
-                            -- Orders 10-14 sit before Center (20): AceConfigDialog
-                            -- sorts negative orders AFTER every positive one, which
-                            -- is why Vertical (-1) and its note (-0.5) come last.
-                            barPlacement = {
-                                name = L["ActionBars_BarPlacement"],
-                                desc = L["ActionBars_BarPlacementDesc"],
-                                type = "select",
-                                values = function()
-                                    return {
-                                        layout = L["ActionBars_PlacementLayout"],
-                                        free = L["ActionBars_PlacementFree"],
-                                    }
-                                end,
-                                sorting = { "layout", "free" },
-                                disabled = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    return not (rab and rab:IsEnabled() and rab.SetPlacement)
-                                end,
-                                get = function(info)
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    return rab and rab.GetPlacement and rab:GetPlacement() or "layout"
-                                end,
-                                set = function(info, value)
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    if rab and rab.SetPlacement then
-                                        rab:SetPlacement(value)
-                                    end
-                                end,
-                                order = 10,
-                            },
-                            -- Shown in Free only: how bars are moved, and why
-                            -- the four layout controls below are disabled.
-                            freeNote = {
-                                name = function()
-                                    return L["ActionBars_FreeNote"] .. "\n\n" .. L["ActionBars_FreeLayoutNote"]
-                                end,
-                                type = "description",
-                                fontSize = "medium",
-                                hidden = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    return not (rab and rab.GetPlacement and rab:GetPlacement() == "free")
-                                end,
-                                order = 11,
-                            },
-                            -- Shown while the bars scope link is off: then one
-                            -- bars profile serves both layouts.
-                            sharedNote = {
-                                name = L["ActionBars_PlacementShared"],
-                                type = "description",
-                                fontSize = "medium",
-                                hidden = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    if not (rab and rab.GetOtherLayoutProfile) then return true end
-                                    local _, reason = rab:GetOtherLayoutProfile()
-                                    return reason ~= "shared"
-                                end,
-                                order = 12,
-                            },
-                            resetPositions = {
-                                name = L["ActionBars_ResetPositions"],
-                                desc = L["ActionBars_ResetPositionsDesc"],
-                                type = "execute",
-                                confirm = function() return L["ActionBars_ResetPositionsConfirm"] end,
-                                disabled = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    return not (rab and rab:IsEnabled() and rab.GetPlacement and rab:GetPlacement() == "free")
-                                end,
-                                func = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    if rab and rab.ResetFreePositions then
-                                        rab:ResetFreePositions()
-                                    end
-                                end,
-                                order = 13,
-                            },
-                            -- AF-D3: a one-shot copy into the other layout's
-                            -- bars profile; no live mirroring. Hidden while the
-                            -- scope link is off (no other profile to copy to).
-                            copyPositions = {
-                                name = function()
-                                    local other = (safeLayout() == 2) and L["Layout_DPSTank"] or L["Layout_Healing"]
-                                    return L["ActionBars_CopyPositions"]:format(other)
-                                end,
-                                desc = function()
-                                    local other = (safeLayout() == 2) and L["Layout_DPSTank"] or L["Layout_Healing"]
-                                    return L["ActionBars_CopyPositionsDesc"]:format(other)
-                                end,
-                                type = "execute",
-                                confirm = function()
-                                    local other = (safeLayout() == 2) and L["Layout_DPSTank"] or L["Layout_Healing"]
-                                    return L["ActionBars_CopyPositionsConfirm"]:format(other)
-                                end,
-                                hidden = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    return not (rab and rab.GetOtherLayoutProfile and rab:GetOtherLayoutProfile())
-                                end,
-                                disabled = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    return not (rab and rab:IsEnabled() and rab.GetPlacement and rab:GetPlacement() == "free")
-                                end,
-                                func = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    if rab and rab.CopyFreePositionsTo then
-                                        rab:CopyFreePositionsTo(rab:GetOtherLayoutProfile())
-                                    end
-                                end,
-                                order = 14,
-                            },
-                            center = {
-                                name = L["ActionBars_Center"],
-                                desc = L["ActionBars_CenterDesc"],
-                                type = "select",
-                                disabled = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    return rab and rab.GetPlacement and rab:GetPlacement() == "free" or false
-                                end,
-                                values = function()
-                                    return {
-                                        L["ActionBars_CenterOption"]:format(0, 3),
-                                        L["ActionBars_CenterOption"]:format(1, 2),
-                                        L["ActionBars_CenterOption"]:format(2, 1),
-                                        L["ActionBars_CenterOption"]:format(3, 0),
-                                    }
-                                end,
-                                get = function(info)
-                                    return ActionBars.db.profile[safeLayout()].centerPositions
-                                end,
-                                set = function(info, value)
-                                    ActionBars.db.profile[safeLayout()].centerPositions = value
-                                    ActionBars:ApplyABSettings()
-                                    RealUI:UpdatePositioners()
-                                end,
-                                order = 20,
-                            },
-                            side = {
-                                name = L["ActionBars_Sides"],
-                                desc = L["ActionBars_SidesDesc"],
-                                type = "select",
-                                disabled = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    return rab and rab.GetPlacement and rab:GetPlacement() == "free" or false
-                                end,
-                                values = function()
-                                    return {
-                                        L["ActionBars_SidesOption"]:format(0, 2),
-                                        L["ActionBars_SidesOption"]:format(1, 1),
-                                        L["ActionBars_SidesOption"]:format(2, 0),
-                                    }
-                                end,
-                                get = function(info)
-                                    return ActionBars.db.profile[safeLayout()].sidePositions
-                                end,
-                                set = function(info, value)
-                                    ActionBars.db.profile[safeLayout()].sidePositions = value
-                                    ActionBars:ApplyABSettings()
-                                    RealUI:UpdatePositioners()
-                                end,
-                                order = 30,
-                            },
-                            reverseOrder = {
-                                name = "Reverse Bar Order",
-                                desc = "Stack the main bars 3-2-1 from the top, with bar 1 lowest, instead of 1-2-3.",
-                                type = "toggle",
-                                disabled = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    return rab and rab.GetPlacement and rab:GetPlacement() == "free" or false
-                                end,
-                                get = function(info)
-                                    return ActionBars.db.profile[safeLayout()].reverseCenterOrder
-                                end,
-                                set = function(info, value)
-                                    ActionBars.db.profile[safeLayout()].reverseCenterOrder = value
-                                    ActionBars:ApplyABSettings()
-                                    RealUI:UpdatePositioners()
-                                end,
-                                order = 35,
-                            },
-                            vertical = {
-                                name = L["HuD_Vertical"],
-                                desc = L["HuD_VerticalActionBarDesc"],
-                                type = "range",
-                                disabled = function()
-                                    local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-                                    return rab and rab.GetPlacement and rab:GetPlacement() == "free" or false
-                                end,
-                                width = "full",
-                                min = -round(uiHeight * 0.3), max = round(uiHeight * 0.3),
-                                step = 1, bigStep = 4,
-                                order = -1,
-                                get = function(info)
-                                    local pos = safePositions()
-                                    if pos and pos["ActionBarsY"] then
-                                        return pos["ActionBarsY"]
-                                    end
-                                    -- The fallback used to be a hard-coded
-                                    -- -161.5 — layout 1's baseline, shown on
-                                    -- layout 2 as well, where the baseline is
-                                    -- -115.5 (B104). Read the layout's own.
-                                    local layout = safeLayout()
-                                    local defaults = RealUI.defaultPositions
-                                    local base = defaults and defaults[layout]
-                                    return (base and base.ActionBarsY) or -138.0
-                                end,
-                                set = function(info, value)
-                                    local pos = safePositions()
-                                    if pos then
-                                        writePosition("ActionBarsY", value - .5)
-                                        ActionBars:ApplyABSettings()
-                                        RealUI:UpdatePositioners()
-                                    end
-                                end,
-                            },
-                            -- B104: this slider goes through `writePosition`,
-                            -- so "Link Layouts" governs it — but that toggle
-                            -- lives on HuD → General and nothing here said so.
-                            -- Reported as "the vertical for actionbar is shared
-                            -- between the two even tho there is no linked
-                            -- option there".
-                            --
-                            -- Shown only while linking is ON, so it reports the
-                            -- state the user is actually in rather than
-                            -- describing a feature they may not be using. The
-                            -- panel stays clean for everyone else.
-                            verticalNote = {
-                                name = L["Layout_LinkNoteBars"],
-                                type = "description",
-                                fontSize = "medium",
-                                order = -0.5,
-                                hidden = function()
-                                    local db = RealUI.db
-                                    return not (db and db.global and db.global.positionsLink)
-                                end,
+                        values = function()
+                            return {
+                                L["ActionBars_SidesOption"]:format(0, 2),
+                                L["ActionBars_SidesOption"]:format(1, 1),
+                                L["ActionBars_SidesOption"]:format(2, 0),
                             }
-                        }
+                        end,
+                        get = function(info)
+                            return ActionBars.db.profile[safeLayout()].sidePositions
+                        end,
+                        set = function(info, value)
+                            ActionBars.db.profile[safeLayout()].sidePositions = value
+                            ActionBars:ApplyABSettings()
+                            RealUI:UpdatePositioners()
+                        end,
+                        order = 30,
+                    },
+                    reverseOrder = {
+                        name = "Reverse Bar Order",
+                        desc = "Stack the main bars 3-2-1 from the top, with bar 1 lowest, instead of 1-2-3.",
+                        type = "toggle",
+                        disabled = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            return rab and rab.GetPlacement and rab:GetPlacement() == "free" or false
+                        end,
+                        get = function(info)
+                            return ActionBars.db.profile[safeLayout()].reverseCenterOrder
+                        end,
+                        set = function(info, value)
+                            ActionBars.db.profile[safeLayout()].reverseCenterOrder = value
+                            ActionBars:ApplyABSettings()
+                            RealUI:UpdatePositioners()
+                        end,
+                        order = 35,
+                    },
+                    vertical = {
+                        name = L["HuD_Vertical"],
+                        desc = L["HuD_VerticalActionBarDesc"],
+                        type = "range",
+                        disabled = function()
+                            local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                            return rab and rab.GetPlacement and rab:GetPlacement() == "free" or false
+                        end,
+                        width = "full",
+                        min = -round(uiHeight * 0.3), max = round(uiHeight * 0.3),
+                        step = 1, bigStep = 4,
+                        order = -1,
+                        get = function(info)
+                            local pos = safePositions()
+                            if pos and pos["ActionBarsY"] then
+                                return pos["ActionBarsY"]
+                            end
+                            -- The fallback used to be a hard-coded
+                            -- -161.5 — layout 1's baseline, shown on
+                            -- layout 2 as well, where the baseline is
+                            -- -115.5 (B104). Read the layout's own.
+                            local layout = safeLayout()
+                            local defaults = RealUI.defaultPositions
+                            local base = defaults and defaults[layout]
+                            return (base and base.ActionBarsY) or -138.0
+                        end,
+                        set = function(info, value)
+                            local pos = safePositions()
+                            if pos then
+                                writePosition("ActionBarsY", value - .5)
+                                ActionBars:ApplyABSettings()
+                                RealUI:UpdatePositioners()
+                            end
+                        end,
+                    },
+                    -- B104: this slider goes through `writePosition`,
+                    -- so "Link Layouts" governs it — but that toggle
+                    -- lives on the HuD page and nothing here said so.
+                    -- Reported as "the vertical for actionbar is shared
+                    -- between the two even tho there is no linked
+                    -- option there".
+                    --
+                    -- Shown only while linking is ON, so it reports the
+                    -- state the user is actually in rather than
+                    -- describing a feature they may not be using. The
+                    -- panel stays clean for everyone else.
+                    verticalNote = {
+                        name = L["Layout_LinkNoteBars"],
+                        type = "description",
+                        fontSize = "medium",
+                        order = -0.5,
+                        hidden = function()
+                            local db = RealUI.db
+                            return not (db and db.global and db.global.positionsLink)
+                        end,
                     }
                 }
             }
@@ -786,16 +774,14 @@ do -- UnitFrames
         local watcher = {}
         _G.LibStub("AceEvent-3.0"):Embed(watcher)
         watcher:RegisterMessage("REALUI_ACTIONBARS_LAYOUT_CHANGED", function()
-            _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("HuD")
+            _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("RealUI")
         end)
     end
 
     optArgs.unitframes = {
         name = _G.UNITFRAME_LABEL,
-        icon = "th",
         type = "group",
         childGroups = "tab",
-        order = 2,
         args = {
             enable = {
                 name = L["General_Enabled"],
@@ -1732,19 +1718,6 @@ do -- UnitFrames
                 end,
             }
         end
-        if unitSlug == "player" or unitSlug == "target" then
-            unit.args.reversePercent = {
-                name = L["UnitFrames_ReversePercent"],
-                desc = L["UnitFrames_ReversePercentDesc"],
-                type = "toggle",
-                order = 26,
-                get = function() return UnitFrames.db.profile.units[unitSlug].reversePercent end,
-                set = function(info, value)
-                    UnitFrames.db.profile.units[unitSlug].reversePercent = value
-                    UnitFrames:RefreshUnits("ReversePercent")
-                end,
-            }
-        end
         -- spec aura-setup-review, task 4.6: the buff and debuff rows on the
         -- unit frames are RealUI_Auras' since 4.3.0, set per layout on its page.
         if unitSlug == "player" or unitSlug == "target" then
@@ -2183,54 +2156,10 @@ do -- CastBars
         }
     end
 
-    do -- Nameplates (RealUI_Nameplates standalone addon)
-        local Nameplates = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Nameplates", true)
-        if Nameplates and Nameplates.GetConfigOptions then
-            local nameplateOpts = Nameplates:GetConfigOptions()
-            nameplateOpts.name = "Nameplates"
-            nameplateOpts.icon = "crosshairs"
-            nameplateOpts.order = 5 -- must be unique; the HuD bar sorts its buttons by order (gaps are fine)
-            optArgs.nameplates = nameplateOpts
-        end
-    end
-    do -- Auras (RealUI_Auras standalone addon; spec aura-setup-review, task 4.5, AS-D14 a)
-        -- A fresh table per call, so the Advanced page's copy keeps its own order.
-        local Auras = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras", true)
-        if Auras and Auras.GetConfigOptions then
-            local aurasOpts = Auras:GetConfigOptions()
-            aurasOpts.icon = "magic"
-            -- After Nameplates. The bar's button orders must be unique;
-            -- InitializeOptions sorts the buttons by order, so a gap (no
-            -- class resource, RealUI_Nameplates not loaded) is fine. Before
-            -- 4.3.0 they were inserted at order + 2 and had to be contiguous.
-            aurasOpts.order = optArgs.nameplates and 6 or 5
-            optArgs.auras = aurasOpts
-        end
-    end
-    do -- Action Bars (RealUI_ActionBars standalone addon; B342)
-        -- AceAddon name has no underscore. A fresh table per call
-        -- (BuildOptions), so the Advanced page's copy keeps its own name and
-        -- order. No tab while the addon is disabled or standing down for
-        -- Bartender4: its setters would queue layout passes for bars it does
-        -- not own then. The "Other" tab's Action Bars button stays as it is.
-        local AB = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-        if AB and AB.GetConfigOptions and AB:IsEnabled() then
-            local ok, abOpts = _G.pcall(AB.GetConfigOptions, AB)
-            if ok and _G.type(abOpts) == "table" then
-                abOpts.name = _G.ACTIONBARS_LABEL
-                abOpts.icon = "keyboard-o"
-                -- After Auras (5 or 6); unique, gaps are fine (see Auras).
-                abOpts.order = 7
-                optArgs.actionbars = abOpts
-            end
-        end
-    end
     optArgs.castbars = {
         name = L[MODNAME],
-        icon = "bolt",
         type = "group",
         childGroups = "tab",
-        order = 3,
         args = {
             enable = {
                 name = L["General_Enabled"],
@@ -2266,6 +2195,9 @@ do -- CastBars
             focus = CreateFrameOptions("focus", 30),
         }
     }
+    -- A tab of its own: the page's own controls stand above the tabs, where
+    -- six sliders would push them out of the window.
+    CombatFader:AddFadeConfig(MODNAME, optArgs.castbars, 40)
 end
 do -- ClassResource
     debug("HuD ClassResource")
@@ -2530,10 +2462,8 @@ do -- ClassResource
 
         optArgs.classresource = {
             name = L["Resource"],
-            icon = "cogs",
             type = "group",
             childGroups = "tab",
-            order = 4,
             args = {
                 enable = {
                     name = L["General_Enabled"],
@@ -2570,6 +2500,67 @@ do -- ClassResource
                 points = pointOptions,
             }
         }
+    end
+end
+
+do -- The suite addons' pages
+    -- Each addon's GetConfigOptions builds the content; its page, name and
+    -- place are RealUI_Config's. All four load long before this file does. A
+    -- page is always there: with the addon missing, off or standing down it
+    -- says so and has no controls, and a builder that fails costs its own page.
+    local function MountPage(key, name, folder, addonName, offText)
+        local text
+        local addon = _G.LibStub("AceAddon-3.0"):GetAddon(addonName, true)
+        if addon and addon:IsEnabled() then
+            local ok, page = _G.pcall(addon.GetConfigOptions, addon)
+            if ok and page then
+                page.name = name
+                optArgs[key] = page
+                return page
+            end
+            text = ("This page could not be built because of an error in %s."):format(folder)
+            _G.geterrorhandler()(tostring(page))
+        elseif addon then
+            text = ("%s is standing down because another addon does its job. Turn that addon off in the AddOn list and reload to use it."):format(folder)
+        elseif _G.C_AddOns.DoesAddOnExist(folder) then
+            text = ("%s is off. Turn it on under Core → Components, or in the AddOn list, and reload."):format(folder)
+        else
+            text = ("%s is not installed."):format(folder)
+        end
+        optArgs[key] = {
+            name = name,
+            type = "group",
+            args = {
+                off = {
+                    name = offText and text .. "\n\n" .. offText or text,
+                    type = "description",
+                    fontSize = "medium",
+                    order = 1,
+                },
+            },
+        }
+    end
+
+    local suitePages = {
+        { "actionbars", _G.ACTIONBARS_LABEL, "RealUI_ActionBars", "RealUIActionBars" },
+        { "auras", "Auras", "RealUI_Auras", "RealUI_Auras",
+            "Blizzard's buff and debuff frames at the top right of the screen show your own buffs and debuffs. "
+            .. "The target, focus, target of target, boss and arena frames show no auras." },
+        { "nameplates", "Nameplates", "RealUI_Nameplates", "RealUI_Nameplates" },
+        { "tracker", "Objective Tracker", "RealUI_Tracker", "RealUI_Tracker" },
+    }
+    for i = 1, #suitePages do
+        local page = MountPage(_G.unpack(suitePages[i]))
+        if page and page == optArgs.actionbars then
+            page.args.layout = actionBarsLayout
+            -- One switch for bar 6 (SP-D10), on the Layout tab.
+            page.args.bar6.args.enabled = {
+                name = "Switched on or off with \"Bar 6 (Razer Naga)\" on the Layout tab.",
+                type = "description",
+                fontSize = "medium",
+                order = 1,
+            }
+        end
     end
 end
 

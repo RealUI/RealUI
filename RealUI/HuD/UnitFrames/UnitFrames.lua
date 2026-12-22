@@ -1616,7 +1616,7 @@ end
 local function BossDragSaved()
     UnitFrames:RefreshBossRows()
     local registry = _G.LibStub("AceConfigRegistry-3.0", true)
-    if registry then registry:NotifyChange("HuD") end
+    if registry then registry:NotifyChange("RealUI") end
 end
 
 function UnitFrames.OnMoverDragStop(dragFrame)

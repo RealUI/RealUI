@@ -83,14 +83,6 @@ end
 -- Config panel (Task 14)
 ---------------------------------------------------------
 
--- AceConfigRegistry-3.0 ships inside RealUI_Config, which is LoadOnDemand, so it
--- does not exist when this file runs. Resolve it lazily instead.
-local ACR
-local function GetACR()
-    ACR = ACR or LibStub("AceConfigRegistry-3.0", true)
-    return ACR
-end
-
 -- Combat fade opacity key order and labels (matches CombatFader.lua keyOrder)
 local FADE_KEY_ORDER = {
     "incombat",
@@ -350,7 +342,6 @@ local function BuildTrackerOptions()
         name = "Tracker",
         type = "group",
         childGroups = "tab",
-        order = 7,
         args = {
             header = {
                 name = "RealUI Tracker",
@@ -391,38 +382,8 @@ local function BuildTrackerOptions()
     }
 end
 
----------------------------------------------------------
--- 14.2: Inject options into the RealUI config tree
----------------------------------------------------------
-
-local function InjectTrackerOptions()
-    local acr = GetACR()
-    if not acr then return end
-
-    local rootOptions = acr:GetOptionsTable("RealUI", "dialog", "RealUI-1.0")
-    if rootOptions and rootOptions.args then
-        rootOptions.args.tracker = BuildTrackerOptions()
-        acr:NotifyChange("RealUI")
-    end
-end
-
-function RealUI_Tracker:SetupConfig()
-    local RealUI_Core = _G.RealUI
-    if not RealUI_Core then return end
-
-    -- If RealUI_Config is already loaded, inject on next frame
-    if _G.C_AddOns.IsAddOnLoaded("RealUI_Config") then
-        _G.C_Timer.After(0, InjectTrackerOptions)
-        return
-    end
-
-    -- Otherwise wait for RealUI_Config to load
-    local frame = _G.CreateFrame("Frame")
-    frame:RegisterEvent("ADDON_LOADED")
-    frame:SetScript("OnEvent", function(f, _, addonName)
-        if addonName == "RealUI_Config" then
-            f:UnregisterEvent("ADDON_LOADED")
-            _G.C_Timer.After(0, InjectTrackerOptions)
-        end
-    end)
+-- Public: RealUI_Config puts this page into the RealUI options tree when it
+-- loads, as it does for the other suite addons (ConfigBar.lua, MountPage).
+function RealUI_Tracker:GetConfigOptions()
+    return BuildTrackerOptions()
 end

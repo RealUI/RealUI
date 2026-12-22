@@ -115,9 +115,6 @@ function RealUI_Tracker:PLAYER_LOGIN()
 
     -- 6.1–6.3: Set up CombatFader integration
     self:SetupCombatFader()
-
-    -- 14.2: Set up config panel (inject into RealUI options tree)
-    self:SetupConfig()
 end
 
 ---------------------------------------------------------

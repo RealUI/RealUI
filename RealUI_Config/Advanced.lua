@@ -40,15 +40,9 @@ local uiTweaks do
     }
 end
 ]]
-options.RealUI = {
-    name = "|cffffffffRealUI|r "..RealUI:GetVerString(true),
-    type = "group",
-    args = {
-        profiles = private.unifiedProfilePage or _G.LibStub("AceDBOptions-3.0"):GetOptionsTable(RealUI.db),
-    }
-}
-
 local optArgs = options.RealUI.args
+optArgs.profiles = private.unifiedProfilePage or _G.LibStub("AceDBOptions-3.0"):GetOptionsTable(RealUI.db)
+
 -- Only enhance with LibDualSpec if we fell back to the old table
 if not private.unifiedProfilePage then
     _G.LibStub("LibDualSpec-1.0"):EnhanceOptions(optArgs.profiles, RealUI.db)
@@ -914,8 +908,7 @@ do -- RealUI
                     .. "|cff88ccffScreen Saver|r: Dims the screen when you go AFK, with an optional combat warning sound.\n\n"
                     .. "|cff88ccffComponents|r: Turn RealUI's optional component addons (Combat Text, Inventory, Nameplates, ...) on or off without visiting the AddOn list.\n\n"
                     .. "|cffffcc00Configuration Layout|r\n\n"
-                    .. "|cff88ccffAdvanced Options|r (this window): Detailed configuration for all RealUI modules \226\128\148 Core, Skins, Tooltips, Inventory, CombatText, UI Tweaks, and Systems.\n\n"
-                    .. "|cff88ccffHuD Config|r (the slide-down bar at the top of the screen): HuD-related settings including UnitFrames, CastBars, and ClassResource.",
+                    .. "Every RealUI setting has its page in the list on the left. The first group is what stands around your character; those pages also have a button on the bar that |cff88ccff/realui|r slides in at the top of the screen.",
                 type = "description",
                 fontSize = "medium",
                 order = 0,
@@ -1688,8 +1681,8 @@ do -- Skins
             -- the following settings during first-time setup or upgrade:
             --
             -- 1. isHighRes (Skins → High Resolution) — Advanced.lua
-            -- 2. layout (HuD Config → Other → Layout) — ConfigBar.lua
-            -- 3. useLarge / hudSize (HuD Config → Other → Use Large) — ConfigBar.lua
+            -- 2. layout (HuD → General → Layout) — ConfigBar.lua
+            -- 3. useLarge / hudSize (HuD → General → Use Large) — ConfigBar.lua
             -- 4. Resolution Optimizer re-optimization — triggered by wizard, not a direct config control
             -- 5. Chat settings (RealUI_Chat) — not in RealUI_Config
             -- 6. CVars (nameplateShowFriendlyNPCs, etc.) — set directly by wizard, not config controls
@@ -3600,67 +3593,6 @@ do -- UI Tweaks
                     info.setEnabled(value)
                 end
             end
-        }
-    end
-end
-
-do -- Auras (RealUI_Auras standalone addon)
-    debug("Adv Auras")
-    local Auras = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras", true)
-    if Auras and Auras.GetConfigOptions then
-        optArgs.auras = Auras:GetConfigOptions()
-    else
-        -- spec aura-setup-review, task 4.6 (Requirement 7.5): RealUI_Auras
-        -- owns every aura row on the unit frames, so without it this page
-        -- says what draws what instead of disappearing.
-        optArgs.auras = {
-            name = "Auras",
-            type = "group",
-            order = 6,
-            args = {
-                notLoaded = {
-                    name = "RealUI_Auras is off.\n\n"
-                        .. "Blizzard's buff and debuff frames at the top right of the screen show your own buffs and debuffs. "
-                        .. "The target, focus, target of target, boss and arena frames show no auras.\n\n"
-                        .. "Turn it on under Core \226\134\146 Components (Auras), or in the AddOn list, and reload.",
-                    type = "description",
-                    fontSize = "medium",
-                    order = 1,
-                },
-            },
-        }
-    end
-end
-
-do -- Action Bars (RealUI_ActionBars standalone addon) — spec task 8.2
-    debug("Adv ActionBars")
-    -- AceAddon name has no underscore (see ConfigBar's passthrough button).
-    local AB = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
-    if AB and AB.GetConfigOptions then
-        local ok, abOptions = _G.pcall(AB.GetConfigOptions, AB)
-        if ok and type(abOptions) == "table" then
-            -- The standalone window keeps its own title; inside RealUI's tree
-            -- it is just another section, so name/order are set here rather
-            -- than in the addon.
-            abOptions.name = "Action Bars"
-            abOptions.order = 20
-            optArgs.actionbars = abOptions
-        end
-    elseif _G.C_AddOns.IsAddOnLoaded("RealUI_ActionBars") then
-        -- Loaded but disabled (component toggle / BT4 coexistence stand-down).
-        optArgs.actionbars = {
-            name = "Action Bars",
-            type = "group",
-            order = 20,
-            args = {
-                notEnabled = {
-                    name = "RealUI's action bars are not active. This happens when the "
-                        .. "component is switched off (Core > Components).",
-                    type = "description",
-                    fontSize = "medium",
-                    order = 1,
-                },
-            },
         }
     end
 end

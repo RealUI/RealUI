@@ -602,7 +602,7 @@ end
 
 local function OnDragStop(castbar)
     FramePoint.OnDragStop(castbar)
-    _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("HuD")
+    _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("RealUI")
 end
 
 function CastBars:ToggleConfigMode(isConfigMode)
