@@ -213,12 +213,7 @@ do -- HuD (key "other", its name until 4.3.3)
                             return RealUI.db.char.layout.current
                         end,
                         set = function(info, value)
-                            RealUI.db.char.layout.spec[RealUI.charInfo.specs.current.index] = value
-                            if _G.issecretvalue(value) then
-                                _G.print("Layout_Layout value is secret. Changing layout skipped.")
-                                _G.print("Please report this to the RealUI author.")
-                            end
-                            RealUI:UpdateLayout(value)
+                            RealUI.LayoutManager:SetLayout(value)
                         end,
                         order = 10,
                     },
@@ -280,15 +275,7 @@ do -- HuD (key "other", its name until 4.3.3)
                         type = "toggle",
                         get = function() return RealUI.db.profile.settings.hudSize == 2 end,
                         set = function(info, value)
-                            RealUI.db.profile.settings.hudSize = value and 2 or 1
-                            -- hudSize is the transform every position value is
-                            -- rendered through (`Positioners.GetKeyAdjust` adds
-                            -- `hudSizeOffsets[hudSize][key]`), so while Link
-                            -- Layouts is on it has to travel with them — else
-                            -- the two layouts hold matching numbers and draw in
-                            -- different places.
-                            RealUI.LayoutManager:MirrorLinkedSettings()
-                            _G.StaticPopup_Show("RUI_ChangeHuDSize")
+                            RealUI.LayoutManager:SetHuDSize(value and 2 or 1)
                         end,
                         order = 30,
                     },
@@ -599,6 +586,16 @@ do -- HuD (key "other", its name until 4.3.3)
                         end,
                         order = 14,
                     },
+                    -- SP-D8: what these write, next to the wizard's.
+                    layoutNote = {
+                        name = function()
+                            local layout = (safeLayout() == 2) and L["Layout_Healing"] or L["Layout_DPSTank"]
+                            return L["ActionBars_ArrangementScope"]:format(layout)
+                        end,
+                        type = "description",
+                        fontSize = "medium",
+                        order = 19,
+                    },
                     center = {
                         name = L["ActionBars_Center"],
                         desc = L["ActionBars_CenterDesc"],
@@ -619,9 +616,7 @@ do -- HuD (key "other", its name until 4.3.3)
                             return ActionBars.db.profile[safeLayout()].centerPositions
                         end,
                         set = function(info, value)
-                            ActionBars.db.profile[safeLayout()].centerPositions = value
-                            ActionBars:ApplyABSettings()
-                            RealUI:UpdatePositioners()
+                            ActionBars:SetArrangement({ centerPositions = value })
                         end,
                         order = 20,
                     },
@@ -644,9 +639,7 @@ do -- HuD (key "other", its name until 4.3.3)
                             return ActionBars.db.profile[safeLayout()].sidePositions
                         end,
                         set = function(info, value)
-                            ActionBars.db.profile[safeLayout()].sidePositions = value
-                            ActionBars:ApplyABSettings()
-                            RealUI:UpdatePositioners()
+                            ActionBars:SetArrangement({ sidePositions = value })
                         end,
                         order = 30,
                     },
@@ -662,9 +655,7 @@ do -- HuD (key "other", its name until 4.3.3)
                             return ActionBars.db.profile[safeLayout()].reverseCenterOrder
                         end,
                         set = function(info, value)
-                            ActionBars.db.profile[safeLayout()].reverseCenterOrder = value
-                            ActionBars:ApplyABSettings()
-                            RealUI:UpdatePositioners()
+                            ActionBars:SetArrangement({ reverseCenterOrder = value })
                         end,
                         order = 35,
                     },
@@ -1285,6 +1276,32 @@ do -- UnitFrames
                                 end,
                                 order = 3,
                             },
+                            -- SP-D8: the account default (the setup wizard's
+                            -- choice) and the way back to it.
+                            groupDefaultNote = {
+                                name = function()
+                                    return L["General_AccountDefault"]:format(
+                                        UnitFrames:GetGroupPositionDefault() == "side" and L["UnitFrames_GroupPositionSide"]
+                                        or L["UnitFrames_GroupPositionBars"])
+                                end,
+                                type = "description",
+                                hidden = GroupsOff,
+                                order = 3.05,
+                            },
+                            groupUseDefault = {
+                                name = L["General_UseAccountDefault"],
+                                desc = L["UnitFrames_GroupUseDefaultDesc"],
+                                type = "execute",
+                                disabled = function()
+                                    return GroupsOff() or not UnitFrames:HasOwnGroupPosition()
+                                end,
+                                func = function()
+                                    ApplyGroupPosition(function()
+                                        UnitFrames:SetGroupPosition(nil)
+                                    end)
+                                end,
+                                order = 3.06,
+                            },
                             groupDraggedNote = {
                                 name = L["UnitFrames_GroupPositionDragged"],
                                 type = "description",
@@ -1362,7 +1379,7 @@ do -- UnitFrames
                             -- "RealUI" (B301), so a value on one layout alone
                             -- was not the one a live party used.
                             partyHorizontal = {
-                                name = "Horizontal party layout",
+                                name = "Party frames in a row",
                                 desc = "Arrange the party frames in a row instead of a column, on both layouts (and on the custom profile in use, if any). Requires a UI reload.",
                                 type = "toggle",
                                 disabled = function() return _G.Grid2 ~= nil end,
@@ -1802,6 +1819,30 @@ do -- UnitFrames
         get = function() return UnitFrames:GetBossPlacement() end,
         set = function(_, value)
             if UnitFrames:SetBossPlacement(value) and _G.InCombatLockdown() then
+                _G.print(L["UnitFrames_BossPlacementCombat"])
+            end
+        end,
+    }
+    -- SP-D8: the account default (the 4.3.0 new-defaults item, or the setup
+    -- wizard on a new account) and the way back to it.
+    args.placementDefaultNote = {
+        name = function()
+            return L["General_AccountDefault"]:format(
+                UnitFrames:GetBossPlacementDefault() == "target" and L["UnitFrames_BossPlacementTarget"]
+                or L["UnitFrames_BossPlacementEdge"])
+        end,
+        type = "description",
+        order = 1.1,
+    }
+    args.placementUseDefault = {
+        name = L["General_UseAccountDefault"],
+        desc = L["UnitFrames_BossUseDefaultDesc"],
+        type = "execute",
+        order = 1.2,
+        disabled = function() return not UnitFrames:HasOwnBossPlacement() end,
+        func = function()
+            UnitFrames:SetBossPlacement(nil)
+            if _G.InCombatLockdown() then
                 _G.print(L["UnitFrames_BossPlacementCombat"])
             end
         end,
