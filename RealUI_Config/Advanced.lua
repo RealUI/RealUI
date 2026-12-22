@@ -460,6 +460,12 @@ do -- Overview, Infobar, Components
         end
 
         -- Hearthstone Block Settings
+        local function UpdateHearthstones()
+            local bar = RealUI:GetModule("Infobar")
+            if bar.UpdateHearthstones then -- not while the Infobar is off
+                bar:UpdateHearthstones()
+            end
+        end
         infobar.args.hearthstoneSettings = {
             name = "Hearthstone Settings",
             type = "group",
@@ -527,25 +533,11 @@ do -- Overview, Infobar, Components
                         }
                     end,
                     get = function()
-                        if not RealUI.db.profile.infobar then
-                            RealUI.db.profile.infobar = {}
-                        end
-                        if not RealUI.db.profile.infobar.hearthstone then
-                            RealUI.db.profile.infobar.hearthstone = {
-                                primary = 6948,
-                                secondary = 140192,
-                            }
-                        end
-                        return RealUI.db.profile.infobar.hearthstone.primary or 6948
+                        return RealUI.db.profile.infobar.hearthstone.primary
                     end,
                     set = function(info, value)
-                        if not RealUI.db.profile.infobar then
-                            RealUI.db.profile.infobar = {}
-                        end
-                        if not RealUI.db.profile.infobar.hearthstone then
-                            RealUI.db.profile.infobar.hearthstone = {}
-                        end
                         RealUI.db.profile.infobar.hearthstone.primary = value
+                        UpdateHearthstones()
                     end,
                     order = 10,
                 },
@@ -605,30 +597,29 @@ do -- Overview, Infobar, Components
                         }
                     end,
                     get = function()
-                        if not RealUI.db.profile.infobar then
-                            RealUI.db.profile.infobar = {}
-                        end
-                        if not RealUI.db.profile.infobar.hearthstone then
-                            RealUI.db.profile.infobar.hearthstone = {
-                                primary = 6948,
-                                secondary = 140192,
-                            }
-                        end
-                        return RealUI.db.profile.infobar.hearthstone.secondary or 140192
+                        return RealUI.db.profile.infobar.hearthstone.secondary
                     end,
                     set = function(info, value)
-                        if not RealUI.db.profile.infobar then
-                            RealUI.db.profile.infobar = {}
-                        end
-                        if not RealUI.db.profile.infobar.hearthstone then
-                            RealUI.db.profile.infobar.hearthstone = {}
-                        end
                         RealUI.db.profile.infobar.hearthstone.secondary = value
+                        UpdateHearthstones()
                     end,
                     order = 20,
                 },
             }
         }
+
+        local function GetRepairMountNames()
+            local mounts = {}
+            for _, mount in ipairs(RealUI:GetRepairMounts()) do
+                mounts[mount.id] = mount.name
+            end
+            if next(mounts) == nil then
+                mounts[280] = "Traveler's Tundra Mammoth (Horde)"
+                mounts[284] = "Traveler's Tundra Mammoth (Alliance)"
+            end
+            mounts[0] = _G.NONE -- the setup wizard offers it too
+            return mounts
+        end
 
         -- Durability Block Settings
         infobar.args.durabilitySettings = {
@@ -648,15 +639,10 @@ do -- Overview, Infobar, Components
                     type = "toggle",
                     order = 0.2,
                     get = function()
-                        local cfg = RealUI.db.profile.infobar and RealUI.db.profile.infobar.autoRepair
-                        -- Absent means "not configured yet", which is on.
-                        return cfg == nil or cfg.enabled == true
+                        return RealUI.db.profile.infobar.autoRepair.enabled
                     end,
                     set = function(info, value)
-                        RealUI.db.profile.infobar = RealUI.db.profile.infobar or {}
-                        local cfg = RealUI.db.profile.infobar.autoRepair or {}
-                        cfg.enabled = value
-                        RealUI.db.profile.infobar.autoRepair = cfg
+                        RealUI.db.profile.infobar.autoRepair.enabled = value
                     end,
                 },
                 autoRepairGuild = {
@@ -665,18 +651,13 @@ do -- Overview, Infobar, Components
                     type = "toggle",
                     order = 0.3,
                     disabled = function()
-                        local cfg = RealUI.db.profile.infobar and RealUI.db.profile.infobar.autoRepair
-                        return not (cfg == nil or cfg.enabled == true)
+                        return not RealUI.db.profile.infobar.autoRepair.enabled
                     end,
                     get = function()
-                        local cfg = RealUI.db.profile.infobar and RealUI.db.profile.infobar.autoRepair
-                        return cfg and cfg.useGuildFunds or false
+                        return RealUI.db.profile.infobar.autoRepair.useGuildFunds
                     end,
                     set = function(info, value)
-                        RealUI.db.profile.infobar = RealUI.db.profile.infobar or {}
-                        local cfg = RealUI.db.profile.infobar.autoRepair or {}
-                        cfg.useGuildFunds = value
-                        RealUI.db.profile.infobar.autoRepair = cfg
+                        RealUI.db.profile.infobar.autoRepair.useGuildFunds = value
                     end,
                 },
                 autoRepairConfirm = {
@@ -688,19 +669,13 @@ do -- Overview, Infobar, Components
                     step = 1, bigStep = 500,
                     order = 0.4,
                     disabled = function()
-                        local cfg = RealUI.db.profile.infobar and RealUI.db.profile.infobar.autoRepair
-                        return not (cfg == nil or cfg.enabled == true)
+                        return not RealUI.db.profile.infobar.autoRepair.enabled
                     end,
                     get = function()
-                        local cfg = RealUI.db.profile.infobar and RealUI.db.profile.infobar.autoRepair
-                        return cfg and cfg.confirmAbove or 10000 -- CONFIRM_ABOVE_DEFAULT in Infobar/Blocks.lua
+                        return RealUI.db.profile.infobar.autoRepair.confirmAbove
                     end,
                     set = function(info, value)
-                        RealUI.db.profile.infobar = RealUI.db.profile.infobar or {}
-                        -- Seed enabled like GetAutoRepairConfig, or a first touch here turns auto-repair off.
-                        local cfg = RealUI.db.profile.infobar.autoRepair or { enabled = true }
-                        cfg.confirmAbove = value
-                        RealUI.db.profile.infobar.autoRepair = cfg
+                        RealUI.db.profile.infobar.autoRepair.confirmAbove = value
                     end,
                 },
                 header = {
@@ -712,32 +687,14 @@ do -- Overview, Infobar, Components
                     name = "Repair Mount",
                     desc = "Select which repair mount to summon on right-click of the Durability block",
                     type = "select",
-                    values = function()
-                        local mounts = {}
-                        for _, mount in ipairs(RealUI:GetRepairMounts()) do
-                            mounts[mount.id] = mount.name
-                        end
-                        if next(mounts) == nil then
-                            mounts[280] = "Traveler's Tundra Mammoth (Horde)"
-                            mounts[284] = "Traveler's Tundra Mammoth (Alliance)"
-                        end
-                        mounts[0] = _G.NONE -- the setup wizard offers it too
-                        return mounts
-                    end,
+                    values = GetRepairMountNames,
+                    -- A mount this character does not own summons nothing: None,
+                    -- as the setup wizard shows it.
                     get = function()
-                        if not RealUI.db.profile.infobar then
-                            RealUI.db.profile.infobar = {}
-                        end
-                        if not RealUI.db.profile.infobar.repairMount then
-                            local faction = _G.UnitFactionGroup("player")
-                            RealUI.db.profile.infobar.repairMount = (faction == "Alliance") and 284 or 280
-                        end
-                        return RealUI.db.profile.infobar.repairMount
+                        local mountID = RealUI:GetRepairMount()
+                        return GetRepairMountNames()[mountID] and mountID or 0
                     end,
                     set = function(info, value)
-                        if not RealUI.db.profile.infobar then
-                            RealUI.db.profile.infobar = {}
-                        end
                         RealUI.db.profile.infobar.repairMount = value
                     end,
                     order = 10,
@@ -1184,6 +1141,7 @@ do -- Inventory
                 name = _G.DELETE,
                 type = "execute",
                 width = "half",
+                confirm = function() return L.Inventory_DeleteFilterConfirm:format(filter.name) end,
                 func = function()
                     filter:Delete()
 
@@ -1235,6 +1193,11 @@ do -- Inventory
         end
     end
 
+    -- The junk bag holds what is sold, and it is empty while its filter is off.
+    local function IsJunkFilterOn()
+        return Inventory:GetFilter("junk"):IsEnabled()
+    end
+
     debug("Module", Inventory)
     if Inventory then
         args = {
@@ -1250,7 +1213,16 @@ do -- Inventory
             },
             sellJunk = {
                 name = L.Inventory_SellJunk,
+                -- Under the box, not in a tooltip: a greyed box shows none.
+                desc = function()
+                    if not IsJunkFilterOn() then
+                        return L.Inventory_SellJunkOff:format(Inventory:GetFilter("junk").name)
+                    end
+                end,
+                descStyle = "inline",
                 type = "toggle",
+                width = "double",
+                disabled = function() return not IsJunkFilterOn() end,
                 get = appGet,
                 set = appSet,
                 order = 2,
@@ -2084,7 +2056,7 @@ do -- Minimap, Frames and positions, Extras
                             set = function(info, value)
                                 value = ValidateOffset(value)
                                 AltPowerBar.db.profile.size.width = value
-                                altPowerBar:UpdatePosition()
+                                AltPowerBar:UpdatePosition()
                             end,
                             order = 10,
                         },
@@ -2096,7 +2068,7 @@ do -- Minimap, Frames and positions, Extras
                             set = function(info, value)
                                 value = ValidateOffset(value)
                                 AltPowerBar.db.profile.size.height = value
-                                altPowerBar:UpdatePosition()
+                                AltPowerBar:UpdatePosition()
                             end,
                             order = 20,
                         },
@@ -2129,7 +2101,7 @@ do -- Minimap, Frames and positions, Extras
                                     set = function(info, value)
                                         value = ValidateOffset(value)
                                         AltPowerBar.db.profile.position.x = value
-                                        altPowerBar:UpdatePosition()
+                                        AltPowerBar:UpdatePosition()
                                     end,
                                     order = 10,
                                 },
@@ -2141,7 +2113,7 @@ do -- Minimap, Frames and positions, Extras
                                     set = function(info, value)
                                         value = ValidateOffset(value)
                                         AltPowerBar.db.profile.position.y = value
-                                        altPowerBar:UpdatePosition()
+                                        AltPowerBar:UpdatePosition()
                                     end,
                                     order = 20,
                                 },
@@ -2156,7 +2128,7 @@ do -- Minimap, Frames and positions, Extras
                                     end,
                                     set = function(info, value)
                                         AltPowerBar.db.profile.position.anchorto = RealUI.globals.anchorPoints[value]
-                                        altPowerBar:UpdatePosition()
+                                        AltPowerBar:UpdatePosition()
                                     end,
                                     order = 30,
                                 },
@@ -2171,7 +2143,7 @@ do -- Minimap, Frames and positions, Extras
                                     end,
                                     set = function(info, value)
                                         AltPowerBar.db.profile.position.anchorfrom = RealUI.globals.anchorPoints[value]
-                                        altPowerBar:UpdatePosition()
+                                        AltPowerBar:UpdatePosition()
                                     end,
                                     order = 40,
                                 },
