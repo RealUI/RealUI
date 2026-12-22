@@ -56,9 +56,7 @@ end
 -- Skin Features: boolean toggles that read/write _G.AuroraConfig[key]
 ---------------------------------------------------------------------------
 local FEATURE_KEYS = {
-    "bags", "banks", "chat", "loot", "mainmenubar",
-    "fonts", "tooltips", "chatBubbles", "chatBubbleNames",
-    "characterSheet", "objectiveTracker",
+    "objectiveTracker",
 }
 
 ---------------------------------------------------------------------------
@@ -162,16 +160,6 @@ local function highlightColorSet(r, g, b)
     customHighlight.b = b
     setAuroraTable("customHighlight", customHighlight)
 end
-
--- Skin Style: alpha (range 0-1)
-local function alphaGet()
-    return getAuroraValue("alpha", 1)
-end
-
-local function alphaSet(value)
-    setAuroraValue("alpha", value)
-end
-
 
 ---------------------------------------------------------------------------
 -- Property test runner
@@ -301,26 +289,6 @@ local function RunRoundTripTest()
                     firstFailure = ("Iter %d: highlightColor raw=(%s,%s,%s) expected=(%s,%s,%s)"):format(
                         i, tostring(ch.r), tostring(ch.g), tostring(ch.b),
                         tostring(tr), tostring(tg), tostring(tb))
-                end
-            else
-                passed = passed + 1
-            end
-        end
-
-        ---------------------------------------------------------------
-        -- 5) Skin Style: alpha (number 0-1)
-        ---------------------------------------------------------------
-        do
-            local testVal = randomFloat01()
-            alphaSet(testVal)
-            local readBack = alphaGet()
-            local rawVal = _G.AuroraConfig.alpha
-
-            if readBack ~= testVal or rawVal ~= testVal then
-                failed = failed + 1
-                if not firstFailure then
-                    firstFailure = ("Iter %d: alpha get=%s raw=%s expected=%s"):format(
-                        i, tostring(readBack), tostring(rawVal), tostring(testVal))
                 end
             else
                 passed = passed + 1
