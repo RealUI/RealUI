@@ -107,3 +107,28 @@ else
         end
     end)
 end
+
+--[[ RealUI's entry in Blizzard's Settings > AddOns, there from login (B372,
+     SP-D3). RealUI_Config loads on demand, so the entry is a small page with
+     a button; LoadConfig loads it, and refuses in combat with a notice. ]]--
+do
+    local page = _G.CreateFrame("Frame")
+    page:Hide()
+    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("RealUI")
+    local text = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    text:SetText("RealUI's settings have a window of their own. /realadv opens it too, /realui the bar at the top of the screen.")
+
+    local button = _G.CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+    button:SetSize(200, 24)
+    button:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -12)
+    button:SetText("Open RealUI's settings")
+    button:SetScript("OnClick", function()
+        RealUI.LoadConfig("overview")
+    end)
+    Aurora.Skin.UIPanelButtonTemplate(button)
+
+    _G.Settings.RegisterAddOnCategory(_G.Settings.RegisterCanvasLayoutCategory(page, "RealUI"))
+end
