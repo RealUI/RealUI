@@ -1796,18 +1796,8 @@ function Infobar:CreateBlocks()
             {slot = "SecondaryHand", hasDura = true},
         }
 
-        -- profile.infobar has no registered defaults anywhere; the whole table
-        -- is created lazily, so the auto-repair settings are seeded on first use.
         local function GetAutoRepairConfig()
-            local infobar = RealUI.db.profile.infobar
-            if not infobar then
-                infobar = {}
-                RealUI.db.profile.infobar = infobar
-            end
-            if not infobar.autoRepair then
-                infobar.autoRepair = { enabled = true, useGuildFunds = false }
-            end
-            return infobar.autoRepair
+            return RealUI.db.profile.infobar.autoRepair
         end
 
         --[[ B165: what a repair would cost right now, away from a merchant.
@@ -1876,9 +1866,7 @@ function Infobar:CreateBlocks()
         end
 
         -- B185: a bill over the threshold, or one that looks bugged, asks first.
-        -- confirmAbove is in gold; 0 never asks for size alone. Advanced.lua
-        -- repeats the default.
-        local CONFIRM_ABOVE_DEFAULT = 10000
+        -- confirmAbove is in gold; 0 never asks for size alone.
         _G.StaticPopupDialogs["REALUI_REPAIR_CONFIRM"] = {
             text = "%s",
             button1 = _G.YES,
@@ -1928,20 +1916,8 @@ function Infobar:CreateBlocks()
                         block.dataObj.OnEnter(block)
                     end
                 elseif button == "RightButton" then
-                    -- Get configured repair mount or use default
-                    if not RealUI.db.profile.infobar then
-                        RealUI.db.profile.infobar = {}
-                    end
-
-                    local repairMountID = RealUI.db.profile.infobar.repairMount
-                    if not repairMountID then
-                        repairMountID = 280 -- Traveler's Tundra Mammoth (Horde)
-                        if _G.UnitFactionGroup("player") == "Alliance" then
-                            repairMountID = 284 -- Traveler's Tundra Mammoth (Alliance)
-                        end
-                    end
-
-                    if _G.C_MountJournal and _G.C_MountJournal.GetMountInfoByID then
+                    local repairMountID = RealUI:GetRepairMount() -- 0: none
+                    if repairMountID ~= 0 and _G.C_MountJournal and _G.C_MountJournal.GetMountInfoByID then
                         local _, _, _, _, isUsable = _G.C_MountJournal.GetMountInfoByID(repairMountID)
                         if isUsable and not _G.InCombatLockdown() then
                             _G.C_MountJournal.SummonByID(repairMountID)
@@ -2026,7 +2002,7 @@ function Infobar:CreateBlocks()
                             -- the bill; bags can add some, not ten times as much.
                             local totalSuspect = not suspect and estimate and estimate > 0
                                 and cost > estimate * SANE_RATE_FACTOR
-                            local askAbove = (cfg.confirmAbove or CONFIRM_ABOVE_DEFAULT) * _G.COPPER_PER_GOLD
+                            local askAbove = cfg.confirmAbove * _G.COPPER_PER_GOLD
 
                             local question
                             if suspect then
@@ -3167,8 +3143,27 @@ function Infobar:CreateBlocks()
             if tooltip:IsMouseOver() then
                 hintRow:GetCell(1):SetText(L["Currency_EraseData"])
             else
-                hintRow:GetCell(1):SetText(L["Currency_Cycle"])
+                hintRow:GetCell(1):SetText(L["Currency_Clicks"])
             end
+        end
+
+        -- The overlay's own clicks. "type1" and "type2" answer a click with no
+        -- modifier key only, so Alt+Click is left to OnClick (cycles the currency).
+        local function SetCurrencyActions(secureFrame)
+            -- Left-click: Toggle all bags
+            secureFrame:SetAttribute("type1", "macro")
+            secureFrame:SetAttribute("macrotext1", "/run ToggleAllBags()")
+
+            -- Right-click: Cast Mobile Warbank
+            local spellName = "Mobile Warbank"
+            if _G.C_Spell and _G.C_Spell.GetSpellName then
+                local fetchedName = _G.C_Spell.GetSpellName(460905)
+                if fetchedName then
+                    spellName = fetchedName
+                end
+            end
+            secureFrame:SetAttribute("type2", "spell")
+            secureFrame:SetAttribute("spell2", spellName)
         end
 
         local tableWidth = 250
@@ -3221,28 +3216,15 @@ function Infobar:CreateBlocks()
 
                 -- Set up secure frame actions
                 if block.secureFrame then
-                    -- Left-click: Toggle all bags
-                    block.secureFrame:SetAttribute("type1", "macro")
-                    block.secureFrame:SetAttribute("macrotext1", "/run ToggleAllBags()")
-
-                    -- Right-click: Cast Mobile Warbank
-                    local spellName = "Mobile Warbank"
-                    if _G.C_Spell and _G.C_Spell.GetSpellName then
-                        local fetchedName = _G.C_Spell.GetSpellName(460905)
-                        if fetchedName then
-                            spellName = fetchedName
-                        end
-                    end
-                    block.secureFrame:SetAttribute("type2", "spell")
-                    block.secureFrame:SetAttribute("spell2", spellName)
+                    RealUI.TryInCombat(SetCurrencyActions, false, block.secureFrame)
                 end
             end,
             OnClick = function(block, ...)
                 local button = ...
                 Infobar:debug("currency: OnClick", block.side, button, ...)
 
-                -- Secure frame handles left and right clicks
-                -- This handler is only for fallback or when secure frame isn't active
+                -- The secure overlay does the plain left and right click itself and
+                -- passes every click on to here (Bar.lua).
                 if _G.IsAltKeyDown() then
                     UpdateState(block)
                 elseif button == "MiddleButton" then
@@ -3347,7 +3329,7 @@ function Infobar:CreateBlocks()
                 tooltip:AddRow(L["Currency_TotalMoney_Account"]..GetMoneyString(accountMoneyTotal))
                 tooltip:AddRow(" ")
 
-                hintRow = tooltip:AddRow(L["Currency_Cycle"])
+                hintRow = tooltip:AddRow(L["Currency_Clicks"])
                 hintRow:SetTextColor(Color.green:GetRGB())
 
                 -- Add right-click hint for Mobile Warbank
@@ -3581,6 +3563,35 @@ function Infobar:CreateBlocks()
             return false, _G.string.format("%02d:%02d", min, sec)
         end
 
+        --[[ The two clicks of the block, from the profile in use. Called when the
+             block is made, by the Infobar page's selects and on a profile switch;
+             in combat it waits for the end of it. It takes no arguments because
+             TryInCombat keeps one waiting call per function. ]]
+        local hearthstoneBlock
+        local function SetHearthstoneActions()
+            local secureFrame = hearthstoneBlock and hearthstoneBlock.secureFrame
+            if not secureFrame then return end
+
+            local hearthstone = RealUI.db.profile.infobar.hearthstone
+            for button, id in _G.ipairs({hearthstone.primary, hearthstone.secondary}) do
+                local data = hearthstones[id]
+                if not data then
+                    secureFrame:SetAttribute("type" .. button, nil)
+                elseif data.type == "spell" then
+                    local spellName = _G.GetSpellInfo and _G.GetSpellInfo(id) or data.name
+                    secureFrame:SetAttribute("type" .. button, "spell")
+                    secureFrame:SetAttribute("spell" .. button, spellName)
+                else
+                    -- Toys and items are both item actions; use item ID for reliability
+                    secureFrame:SetAttribute("type" .. button, "item")
+                    secureFrame:SetAttribute("item" .. button, "item:" .. id)
+                end
+            end
+        end
+        function Infobar:UpdateHearthstones()
+            RealUI.TryInCombat(SetHearthstoneActions, false)
+        end
+
         LDB:NewDataObject("hearthstone", {
             name = "Hearthstone",
             type = "RealUI",
@@ -3590,70 +3601,14 @@ function Infobar:CreateBlocks()
             value = 1,
             useSecureActions = true,  -- Enable secure frame for this block
             OnEnable = function(block)
-                -- Initialize infobar table if it doesn't exist
-                if not RealUI.db.profile.infobar then
-                    RealUI.db.profile.infobar = {}
-                end
-
-                -- Default to standard hearthstone and Dalaran Hearthstone
-                if not RealUI.db.profile.infobar.hearthstone then
-                    RealUI.db.profile.infobar.hearthstone = {
-                        primary = 6948,   -- Hearthstone
-                        secondary = 140192, -- Dalaran Hearthstone
-                    }
-                end
-                block.hearthstone = RealUI.db.profile.infobar.hearthstone
-
-                -- Set up secure frame attributes
-                if block.secureFrame then
-                    local primaryID = block.hearthstone.primary
-                    local secondaryID = block.hearthstone.secondary
-                    local primaryData = hearthstones[primaryID]
-                    local secondaryData = hearthstones[secondaryID]
-
-                    if primaryData then
-                        if primaryData.type == "spell" then
-                            local spellName = _G.GetSpellInfo and _G.GetSpellInfo(primaryID) or primaryData.name
-                            block.secureFrame:SetAttribute("type1", "spell")
-                            block.secureFrame:SetAttribute("spell1", spellName)
-                        else
-                            -- Toys and items are both item actions; use item ID for reliability
-                            block.secureFrame:SetAttribute("type1", "item")
-                            block.secureFrame:SetAttribute("item1", "item:" .. primaryID)
-                        end
-                    end
-
-                    if secondaryData then
-                        if secondaryData.type == "spell" then
-                            local spellName = _G.GetSpellInfo and _G.GetSpellInfo(secondaryID) or secondaryData.name
-                            block.secureFrame:SetAttribute("type2", "spell")
-                            block.secureFrame:SetAttribute("spell2", spellName)
-                        else
-                            -- Toys and items are both item actions; use item ID for reliability
-                            block.secureFrame:SetAttribute("type2", "item")
-                            block.secureFrame:SetAttribute("item2", "item:" .. secondaryID)
-                        end
-                    end
-                end
+                hearthstoneBlock = block
+                Infobar:UpdateHearthstones()
             end,
             -- OnClick is handled by the secure frame automatically
             OnEnter = function(block, ...)
                 if qTip:IsAcquired(block) then return end
 
-                -- Ensure hearthstone data is initialized
-                if not block.hearthstone then
-                    if not RealUI.db.profile.infobar then
-                        RealUI.db.profile.infobar = {}
-                    end
-                    if not RealUI.db.profile.infobar.hearthstone then
-                        RealUI.db.profile.infobar.hearthstone = {
-                            primary = 6948,
-                            secondary = 140192,
-                        }
-                    end
-                    block.hearthstone = RealUI.db.profile.infobar.hearthstone
-                end
-
+                local hearthstone = RealUI.db.profile.infobar.hearthstone
                 local tooltip = qTip:Acquire(block, 2, "LEFT", "RIGHT")
                 SetupTooltip(tooltip, block)
 
@@ -3671,9 +3626,9 @@ function Infobar:CreateBlocks()
                 end
 
                 -- Primary hearthstone
-                local primaryHS = hearthstones[block.hearthstone.primary]
+                local primaryHS = hearthstones[hearthstone.primary]
                 if primaryHS then
-                    local ready, cooldownText = GetHearthstoneCooldown(block.hearthstone.primary)
+                    local ready, cooldownText = GetHearthstoneCooldown(hearthstone.primary)
                     local primaryRow = tooltip:AddRow(primaryHS.name, cooldownText)
                     if ready then
                         primaryRow:GetCell(2):SetTextColor(0.1, 1, 0.1)
@@ -3683,9 +3638,9 @@ function Infobar:CreateBlocks()
                 end
 
                 -- Secondary hearthstone
-                local secondaryHS = hearthstones[block.hearthstone.secondary]
+                local secondaryHS = hearthstones[hearthstone.secondary]
                 if secondaryHS then
-                    local ready, cooldownText = GetHearthstoneCooldown(block.hearthstone.secondary)
+                    local ready, cooldownText = GetHearthstoneCooldown(hearthstone.secondary)
                     local secondaryRow = tooltip:AddRow(secondaryHS.name, cooldownText)
                     if ready then
                         secondaryRow:GetCell(2):SetTextColor(0.1, 1, 0.1)
