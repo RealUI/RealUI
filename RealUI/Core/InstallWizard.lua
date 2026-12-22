@@ -665,15 +665,13 @@ function InstallWizard:Complete()
             end
         end
 
-        -- Repair mount (account). Compared with what the dropdown started
-        -- from (the stored mount when this character owns it, else None), so
-        -- a character that does not own the stored mount does not clear it.
+        -- Repair mount (SP-D8): the Infobar page's key, on both layouts.
+        -- Compared with what the dropdown started from (the mount in effect
+        -- when this character owns it, else None), so a character that does
+        -- not own the stored mount does not clear it.
         local repairMountID = installState.stageData.repairMountID
         if repairMountID ~= nil and repairMountID ~= installState.stageData.repairMountSeed then
-            if not RealUI.db.global.qol then
-                RealUI.db.global.qol = {}
-            end
-            RealUI.db.global.qol.repairMountID = repairMountID
+            RealUI:SetRepairMountAllLayouts(repairMountID)
         end
     end
 
