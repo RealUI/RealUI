@@ -56,6 +56,7 @@ function AltPowerBar:UpdatePosition()
         return
     end
 
+    bar:ClearAllPoints() -- a new "Anchor From" would add a second anchor
     bar:SetPoint(db.position.anchorfrom, _G.UIParent, db.position.anchorto, db.position.x, db.position.y)
 
     bar:SetFrameStrata("MEDIUM")
