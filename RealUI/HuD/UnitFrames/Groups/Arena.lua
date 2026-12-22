@@ -38,7 +38,9 @@ local function UpdateCC(self, event, unit)
                 local restricted = restrictions and restrictions.IsAgeVerificationRestricted
                     and restrictions.IsAgeVerificationRestricted()
                 if arenaDB.announceUse and not restricted then
-                    local chat = arenaDB.announceChat
+                    -- The settings page used to store "group" and "say", which
+                    -- are no chat types: both spellings are read.
+                    local chat = _G.strupper(arenaDB.announceChat)
                     if chat == "GROUP" then
                         chat = "INSTANCE_CHAT"
                     end
