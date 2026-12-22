@@ -638,9 +638,18 @@ function UnitFrames:GetBossPlacement()
     local profile = self.db and self.db.profile
     local own = profile and profile.boss and profile.boss.placement
     if VALID_BOSS_PLACEMENT[own] then return own end
+    return self:GetBossPlacementDefault()
+end
+
+--- The account default on its own, and whether this profile has a choice that
+--- wins over it (SP-D8: the Boss and arena tab shows both).
+function UnitFrames:GetBossPlacementDefault()
     local account = RealUI:GetLayoutDefault("boss")
-    if VALID_BOSS_PLACEMENT[account] then return account end
-    return "edge"
+    return VALID_BOSS_PLACEMENT[account] and account or "edge"
+end
+function UnitFrames:HasOwnBossPlacement()
+    local profile = self.db and self.db.profile
+    return VALID_BOSS_PLACEMENT[profile and profile.boss and profile.boss.placement] or false
 end
 
 --- The near-target definition for the current layout; a missing entry falls
@@ -841,10 +850,10 @@ local function ClearTargetDrag(unitKey)
     return false
 end
 
---- @param value "target" or "edge"
+--- @param value "target" or "edge", nil to follow the account default
 --- @return true when the value was valid and written
 function UnitFrames:SetBossPlacement(value)
-    if not VALID_BOSS_PLACEMENT[value] then return false end
+    if value ~= nil and not VALID_BOSS_PLACEMENT[value] then return false end
     local profile = self.db and self.db.profile
     if not (profile and profile.boss) then return false end
     profile.boss.placement = value
@@ -1188,7 +1197,7 @@ end
 --[[ The party orientation choice (LB-D29 b), one place for its writers: the
      4.3.0 round's `partyRow` item (Core/NewDefaults.lua), the setup wizard's
      "Party Frames" stage (Core/FramesStage.lua) and the Party / Raid tab's
-     "Horizontal party layout" (RealUI_Config/ConfigBar.lua). All cover the
+     "Party frames in a row" (RealUI_Config/ConfigBar.lua). All cover the
      profiles barGap covers: each layout's layout profile ("RealUI",
      "RealUI-Healing"), and the current core profile when it is neither (a
      custom profile runs both layouts). The orientation is a header attribute
