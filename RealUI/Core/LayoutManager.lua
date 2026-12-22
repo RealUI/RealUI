@@ -211,6 +211,45 @@ local function GetLayoutProfileTable(self, layoutId)
     return profile
 end
 
+--- The core profiles a choice "for every layout" covers: both layouts', then
+--- the existing ones this character's specs are assigned to (AF-D2: a spec may
+--- run its own profile). Deduplicated, in that order.
+function LayoutManager:GetProfileNames()
+    local names, seen = {}, {}
+    local function add(name)
+        if type(name) == "string" and not seen[name] then
+            seen[name] = true
+            names[#names + 1] = name
+        end
+    end
+    add(layoutConfigurations[LAYOUT_DPS_TANK].profile)
+    add(layoutConfigurations[LAYOUT_HEALING].profile)
+    local dualSpec = RealUI.DualSpecSystem
+    local specs = RealUI.charInfo and RealUI.charInfo.specs
+    if dualSpec and dualSpec.GetSpecProfile and specs then
+        for specIndex = 1, #specs do
+            local name = dualSpec:GetSpecProfile(specIndex)
+            if name and RealUI.db.profiles[name] then add(name) end
+        end
+    end
+    return names
+end
+
+--- The tables of those profiles, the one in use first (whether or not it is one
+--- of them). A layout's profile that no character has used yet is created.
+function LayoutManager:GetProfileTables()
+    local db = RealUI.db
+    local current = db:GetCurrentProfile()
+    local tables = { db.profile }
+    for _, name in ipairs(self:GetProfileNames()) do
+        if name ~= current then
+            db.profiles[name] = db.profiles[name] or {}
+            tables[#tables + 1] = db.profiles[name]
+        end
+    end
+    return tables
+end
+
 function LayoutManager:GetLayoutPositionsStore(layoutId)
     local profile = GetLayoutProfileTable(self, layoutId)
     if not profile then return end
@@ -273,6 +312,20 @@ function LayoutManager:MirrorLinkedSettings()
     for _, key in pairs(self.LINKED_SETTINGS) do
         dest[key] = source[key]
     end
+end
+
+--- The HuD size, 1 (small) or 2 (large): "Use Large HuD" and `/hudsize`. It
+--- is the transform every position value is rendered through
+--- (`Positioners.GetKeyAdjust` adds `hudSizeOffsets[hudSize][key]`), so while
+--- Link Layouts is on it travels with them; else the two layouts hold matching
+--- numbers and draw in different places.
+--- @return true when the size was valid and written
+function LayoutManager:SetHuDSize(size)
+    if size ~= 1 and size ~= 2 then return false end
+    RealUI.db.profile.settings.hudSize = size
+    self:MirrorLinkedSettings()
+    _G.StaticPopup_Show("RUI_ChangeHuDSize")
+    return true
 end
 
 --- Turn "Link Layouts" on or off.
@@ -584,20 +637,32 @@ end
 
 -- Manual Layout Switching
 
+--- The player's choice of layout: the Layout select, the Systems page's buttons,
+--- `/layoutswitch` and `/layouttoggle`. Kept for the current spec, then applied.
+function LayoutManager:SetLayout(layoutId)
+    if not self:IsValidLayout(layoutId) then return false end
+
+    local specIndex = RealUI.charInfo.specs.current.index
+    if specIndex then
+        RealUI.db.char.layout.spec[specIndex] = layoutId
+    end
+    return RealUI:UpdateLayout(layoutId)
+end
+
 function LayoutManager:SwitchToDPSTankLayout()
     debug("Manual switch to DPS/Tank layout requested")
-    return self:SwitchToLayout(LAYOUT_DPS_TANK)
+    return self:SetLayout(LAYOUT_DPS_TANK)
 end
 
 function LayoutManager:SwitchToHealingLayout()
     debug("Manual switch to Healing layout requested")
-    return self:SwitchToLayout(LAYOUT_HEALING)
+    return self:SetLayout(LAYOUT_HEALING)
 end
 
 function LayoutManager:ToggleLayout()
     debug("Toggle layout requested")
     local targetLayout = (layoutState.currentLayout == LAYOUT_DPS_TANK) and LAYOUT_HEALING or LAYOUT_DPS_TANK
-    return self:SwitchToLayout(targetLayout)
+    return self:SetLayout(targetLayout)
 end
 
 -- State Management and Persistence
