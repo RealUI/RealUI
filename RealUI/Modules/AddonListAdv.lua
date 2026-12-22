@@ -22,11 +22,14 @@ local function OnSaveAs(self)
     else
         popup = self:GetParent()
     end
-    local text = _G[popup:GetName() .. "EditBox"]:GetText()
-    if text == "" then
-        text = nil
+    local text = _G.strtrim(_G[popup:GetName() .. "EditBox"]:GetText())
+    if text ~= "" then
+        if AddonListAdv.renamingSet then
+            AddonListAdv:RenameSet(AddonListAdv.renamingSet, text)
+        else
+            AddonListAdv:NewSet(text)
+        end
     end
-    AddonListAdv:SaveSet(AddonListAdv.savingSet, text)
     popup:Hide()
 end
 
@@ -45,6 +48,20 @@ _G.StaticPopupDialogs["ALA_SaveAs"] = {
     whileDead = 1,
     hasEditBox = 1,
     maxLetters = 16,
+    preferredIndex = 3,
+}
+
+_G.StaticPopupDialogs["ALA_DeleteSet"] = {
+    text = "Delete the AddOn set [%s]?",
+    button1 = _G.DELETE,
+    button2 = _G.CANCEL,
+    OnAccept = function(self, setName)
+        AddonListAdv:DeleteSet(setName)
+    end,
+    timeout = 0,
+    hideOnEscape = 1,
+    exclusive = 1,
+    whileDead = 1,
     preferredIndex = 3,
 }
 
@@ -98,24 +115,25 @@ local function GetSet(name)
     end
 end
 
-function AddonListAdv:SaveSet(name, newName)
-    --print("SaveSet", name, newName)
-    if not name then
-        name = newName
-        table.insert(dbc, {["name"] = name,})
+local function IsNameTaken(name)
+    if GetSet(name) then
+        _G.print(("There is already a set [%s]."):format(name))
+        return true
     end
+end
 
+function AddonListAdv:NewSet(name)
+    if IsNameTaken(name) then return end
+    table.insert(dbc, {["name"] = name,})
+    self:SaveSet(name)
+end
+
+function AddonListAdv:SaveSet(name)
+    --print("SaveSet", name)
     local set = GetSet(name)
-    if name and newName then
-        -- rename
-        return AddonListAdv:RenameSet(set, newName)
-    end
 
-    --print("SaveSet2", set, set.name)
-
-    for i = 1, #set do
-        --print("SaveSet3", i, set[i])
-        table.remove(set, i)
+    for i = #set, 1, -1 do
+        set[i] = nil
     end
 
     for i = 1, _G.C_AddOns.GetNumAddOns() do
@@ -187,8 +205,9 @@ function AddonListAdv:LoadSet(set)
     _G.print(("Set [%s] Loaded."):format(set.name))
     _G.AddonList_Update()
 end
-function AddonListAdv:RenameSet(set, name)
-    local oldName = set.name
+function AddonListAdv:RenameSet(oldName, name)
+    if name == oldName or IsNameTaken(name) then return end
+    local set = GetSet(oldName)
     set.name = name
 
     _G.print(("Set [%s] renamed to [%s]."):format(oldName, set.name))
@@ -198,7 +217,7 @@ local setsButton = _G.CreateFrame("Button", nil, _G.AddonList, "UIPanelButtonTem
 _G.Aurora.Skin.UIPanelButtonTemplate(setsButton)
 setsButton:SetSize(100, 22)
 setsButton:SetText(_G.WARDROBE_SETS)
-setsButton:SetPoint("LEFT", _G.AddonCharacterDropDownButton, "RIGHT", 10, 0)
+setsButton:SetPoint("LEFT", _G.AddonList.Dropdown, "RIGHT", 10, 0)
 setsButton:SetScript("OnClick", function(dialog)
     MenuFrame:Open(dialog, "BOTTOMRIGHT", dialog:GetMenu())
 end)
@@ -229,13 +248,13 @@ local function GetSetOptions(setName)
     if setName ~= RealUISet.name and setName ~= classInfo.locale then
         table.insert(menu, {
             text = "Delete",
-            func = function() AddonListAdv:DeleteSet(setName) end
+            func = function() _G.StaticPopup_Show("ALA_DeleteSet", setName, nil, setName) end
         })
 
         table.insert(menu, {
             text = "Rename",
             func = function()
-                AddonListAdv.savingSet = setName
+                AddonListAdv.renamingSet = setName
                 _G.StaticPopup_Show("ALA_SaveAs", setName)
             end
         })
@@ -274,6 +293,7 @@ local characterTitle = {
 local setNew = {
     text = _G.PAPERDOLL_NEWEQUIPMENTSET,
     func = function()
+        AddonListAdv.renamingSet = nil
         _G.StaticPopup_Show("ALA_SaveAs")
     end,
 }
