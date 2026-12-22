@@ -869,7 +869,7 @@ function UnitFrames:SetBossPlacement(value)
     return true
 end
 
---[[ LB-D30 a: the Boss and Arena tabs' "Reset position". Clears a boss and an
+--[[ LB-D30 a: the Boss and arena tab's "Reset position". Clears a boss and an
      arena drag of either kind on the profile in use: an offset from the target
      (FramePoint's save) or a screen position (LibWindow's x, y, point, scale).
      Both live in the unit's `framePoint`, which LibWindow holds by reference,
@@ -1607,7 +1607,7 @@ function UnitFrames.OnMoverDragStart(dragFrame)
 end
 
 --- After a boss or arena drag is saved: the rows ask GetAuraRoom again, and the
---- HuD config redraws, so the Boss and Arena tabs' "Reset position" reads the
+--- HuD config redraws, so the Boss and arena tab's "Reset position" reads the
 --- new drag (LB-D30 review, SHOULD 1: AceConfigDialog reads `disabled` only
 --- when it draws), as CastBars' drag stop does. A data refresh and a redraw of
 --- the config only, nothing protected, so it may run from the combat queue.
