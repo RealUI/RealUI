@@ -294,7 +294,7 @@ local function BuildStance(parent)
 
     local label = stanceRow:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     label:SetPoint("TOPLEFT", 0, 0)
-    label:SetText("Stance bar")
+    label:SetText("Stance Bar")
 
     local note = stanceRow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     note:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, 0)
