@@ -33,23 +33,10 @@ local APPS = { "RealUI" }
 -- Saved keys with two controls on 2026-12-21, before any page moved (P09).
 -- [L] is the layout. Take a line out when its second control goes.
 local KNOWN = {
-    -- Player and Target tabs, "Anchor Width"
-    ["RealUIDB profile.positions.[L].UFHorizontal"] = true,
-    -- Boss and Arena tabs
-    ["RealUIDB profile.positions.[L].BossX"] = true,
-    ["RealUIDB profile.positions.[L].BossY"] = true,
-    ["RealUIDB/UnitFrames profile.boss.gap"] = true,
-    ["RealUIDB/UnitFrames profile.boss.placement"] = true,
     -- Systems > Module Framework and the module's own page
     ["RealUIDB profile.modules.CooldownCount"] = true,
     ["RealUIDB profile.modules.EventNotifier"] = true,
     ["RealUIDB profile.modules.SpellAlerts"] = true,
-}
-
--- An account default a getter falls back to while the profile has no value of
--- its own: the control's key is still the profile's.
-local STANDS_IN_FOR = {
-    ["RealUIDB global.layoutDefaults.boss"] = "RealUIDB/UnitFrames profile.boss.placement",
 }
 
 -- Whole tables shown in two apps. None since phase 4 (one app); it stays so
@@ -304,7 +291,7 @@ local function CollectKeys(roots)
                 end
                 local key, why = SavedKey(rec, app, path, option, get, handler, root)
                 if key then
-                    key = WithoutLayout(STANDS_IN_FOR[key] or key)
+                    key = WithoutLayout(key)
                     keys[key] = keys[key] or {}
                     _G.table.insert(keys[key], name)
                 else
