@@ -311,8 +311,8 @@ local function SpellPredicate(spellName, arg2, arg3, ...)
     end
 end
 
--- /run RealUI.FindSpellID("Lone Wolf")
--- /run RealUI.FindSpellID("Windrunning")
+-- /run RealUI:FindSpellID("Lone Wolf")
+-- /run RealUI:FindSpellID("Windrunning")
 function RealUI:FindSpellID(spellName, affectedUnit, auraType)
     affectedUnit = affectedUnit or "player"
     auraType = auraType or "buff"
