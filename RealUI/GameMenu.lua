@@ -116,9 +116,14 @@ do
     page:Hide()
     local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 16, -16)
+    title:SetPoint("TOPRIGHT", -16, -16)
+    title:SetJustifyH("LEFT")
     title:SetText("RealUI")
     local text = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    -- as wide as the page, so that a long line wraps
     text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    text:SetPoint("TOPRIGHT", title, "BOTTOMRIGHT", 0, -8)
+    text:SetJustifyH("LEFT")
     text:SetText("RealUI's settings have a window of their own. /realadv opens it too, /realui the bar at the top of the screen.")
 
     local button = _G.CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
