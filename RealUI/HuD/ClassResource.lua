@@ -5,7 +5,7 @@ local _, private = ...
 
 -- RealUI --
 local RealUI = private.RealUI
-local db, pointDB, barDB
+local db, pointDB
 
 local CombatFader = RealUI:GetModule("CombatFader")
 local FramePoint = RealUI:GetModule("FramePoint")
@@ -109,9 +109,20 @@ local function PaintFills(element, skip, r, g, b)
     end
 end
 
+-- The settings page used to store the text typed into Width and Height. A
+-- stored text is read as its number, one that is no number as the default.
+local function GetSize(kind)
+    local size, defaults = db[kind].size, ClassResource.db.defaults.class[kind].size
+    return {
+        width = tonumber(size.width) or defaults.width,
+        height = tonumber(size.height) or defaults.height,
+        gap = tonumber(size.gap) or defaults.gap,
+    }
+end
+
 local function PositionRune(rune, index)
     ClassResource:debug("PositionRune", rune, index)
-    local size = pointDB.size
+    local size = GetSize("points")
     local gap, middle, mod = size.gap + 2, (power.max / 2) + 0.5
     if index < middle then
         mod = index - _G.floor(middle)
@@ -121,7 +132,7 @@ local function PositionRune(rune, index)
     rune:SetPoint("CENTER", (size.width + gap) * mod, 0)
 end
 local function PositionIcon(icon, index, prevIcon)
-    local point, size = pointDB.reverse and "RIGHT" or "LEFT", pointDB.size
+    local point, size = pointDB.reverse and "RIGHT" or "LEFT", GetSize("points")
     local gap = pointDB.reverse and -(size.gap) or size.gap
     if index == 1 then
         icon:SetPoint(point)
@@ -133,26 +144,26 @@ end
 
 function ClassResource:SettingsUpdate(kind, event)
     self:debug("SettingsUpdate", kind, event)
-    local settings = db[kind]
+    local size = GetSize(kind)
     if kind == "points" then
         local frame = self.points
         for i = 1, #frame do
             local point = frame[i]
             if self.isRunes then
-                point:SetSize(settings.size.width, settings.size.height)
+                point:SetSize(size.width, size.height)
                 PositionRune(point, i)
             else
                 if event == "gap" then
                     point:ClearAllPoints()
                     PositionIcon(point, i, frame[i-1])
                 elseif event == "size" then
-                    point:SetSize(settings.size.width, settings.size.height)
+                    point:SetSize(size.width, size.height)
                 end
             end
         end
     elseif kind == "bar" then
         if event == "size" then
-            self.bar:SetSize(settings.size.width, db.size.height)
+            self.bar:SetSize(size.width, size.height)
         end
     end
 end
@@ -164,7 +175,7 @@ function ClassResource:CreateClassPower(unitFrame, unit)
     holder:SetSize(16, 16)
     ClassPower.frame = holder
 
-    local texture, size = powerTextures[power.token], pointDB.size
+    local texture, size = powerTextures[power.token], GetSize("points")
     for index = 1, power.max do
         local name, icon = "ClassPower"..index
         if playerClass == "WARLOCK" then
@@ -313,7 +324,7 @@ function ClassResource:CreateRunes(unitFrame, unit)
     Runes:SetSize(16, 16)
     Runes.colorSpec = true
 
-    local size = pointDB.size
+    local size = GetSize("points")
     for index = 1, power.max do
         local Rune = _G.CreateFrame("StatusBar", nil, Runes)
         Rune:SetOrientation("VERTICAL")
@@ -381,7 +392,8 @@ function ClassResource:CreateSoulFragments(unitFrame, unit)
     self:debug("CreateSoulFragments", unit)
     local ClassPower = {}
     local bar = unitFrame:CreateAngle("StatusBar", nil, unitFrame)
-    bar:SetSize(barDB.size.width, barDB.size.height)
+    local size = GetSize("bar")
+    bar:SetSize(size.width, size.height)
     bar:SetAngleVertex(1, 3)
     bar:SetMinMaxValues(0, 1)
     bar:DisableNativeFill()
@@ -417,7 +429,8 @@ function ClassResource:CreateStagger(unitFrame, unit)
     self:debug("CreateStagger", unit)
     local Stagger = unitFrame:CreateAngle("StatusBar", nil, unitFrame)
 
-    Stagger:SetSize(barDB.size.width, barDB.size.height)
+    local size = GetSize("bar")
+    Stagger:SetSize(size.width, size.height)
     Stagger:SetAngleVertex(1, 3)
     Stagger:DisableNativeFill()
 
@@ -937,7 +950,7 @@ function ClassResource:OnInitialize()
         }
     })
     db = self.db.class
-    pointDB, barDB = db.points, db.bar
+    pointDB = db.points
 
     power = classPowers[playerClass] or classPowers.default
     if playerClass == "SHAMAN" then
