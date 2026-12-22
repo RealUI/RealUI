@@ -67,7 +67,7 @@ local function HostInterface()
     return RealUI and RealUI.GetModule and RealUI:GetModule("UnitFrames", true)
 end
 
---- The saved on/off (the Auras page, Player tab). Default on.
+--- The saved on/off (the Auras page, All rows tab). Default on.
 function Private.IsEnabled()
     local db = AurasAddon.db
     return not (db and db.profile.privateAuras == false)
