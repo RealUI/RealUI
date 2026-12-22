@@ -349,7 +349,10 @@ local function BuildTrackerOptions()
                 order = 0,
             },
             desc = {
-                name = "Fades Blizzard's objective tracker in combat, boss fights and chosen instance types, adds a quest item button, and shows quest counts, quest log capacity and quests ready to turn in.",
+                name = "Fades Blizzard's objective tracker in combat, boss fights and chosen instance types, adds a quest item button, and shows quest counts, quest log capacity and quests ready to turn in."
+                    .. "\n\nSet elsewhere: the tracker's place and height in Blizzard's Edit Mode, its look with"
+                    .. " \"Skin Objective Tracker\" on the Appearance page, and the item button's key under"
+                    .. " Key Bindings > AddOns > RealUI Tracker.",
                 type = "description",
                 fontSize = "medium",
                 order = 1,
