@@ -22,7 +22,7 @@ function ns.LoadConfigOptions()
     end
 end
 
---- The options table of an app ("HuD", "RealUI"), or nil.
+--- The options table of an app ("RealUI"), or nil.
 function ns.GetConfigRoot(app)
     ns.LoadConfigOptions()
     local getOptions = _G.LibStub("AceConfigRegistry-3.0"):GetOptionsTable(app)
@@ -34,7 +34,7 @@ end
 function ns.GetConfigTarget(name)
     ns.LoadConfigOptions()
     local target = _G.RealUI.ConfigTargets[name]
-    local group = target and ns.GetConfigRoot(target.app)
+    local group = target and ns.GetConfigRoot("RealUI")
     for i = 1, target and #target or 0 do
         group = group and group.args and group.args[target[i]]
     end
