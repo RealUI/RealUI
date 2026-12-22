@@ -77,7 +77,9 @@ end
 local function walkArgs(args, path, parentOpt, results)
     if not args then return end
     for key, opt in next, args do
-        if type(opt) == "table" and not SKIP_TYPES[opt.type] then
+        -- A group with nothing in it is a heading in the page list.
+        local isHeading = type(opt) == "table" and opt.args and not next(opt.args)
+        if type(opt) == "table" and not SKIP_TYPES[opt.type] and not isHeading then
             local optPath = path .. "." .. key
 
             -- Check if this option is lockable
@@ -126,7 +128,7 @@ local function RunLockedOptionsDescTest()
 
     local results = { passed = 0, failed = 0, failures = {} }
 
-    -- Walk the entire Advanced Options tree
+    -- Walk every page
     walkArgs(rootOptions.args, "RealUI", nil, results)
 
     return results.passed, results.failed, results.failures
