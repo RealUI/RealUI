@@ -114,7 +114,7 @@ function CompatibilityManager:OnInitialize()
     self.detectedAddons = {}
     self.conflicts = {}
     self.integrations = {}
-    self.safeMode = false
+    self.safeMode = self.db.global.safeMode == true -- kept across a reload
     self.compatibilityChecked = false
 
     -- Check compatibility on initialization
@@ -335,6 +335,15 @@ function CompatibilityManager:IntegrateSkada(integration)
     return false
 end
 
+--- Every module's stored switch on the profile in use.
+local function ModuleSwitches()
+    local switches = {}
+    for name in RealUI:IterateModules() do
+        switches[name] = RealUI.db.profile.modules[name] and true or false
+    end
+    return switches
+end
+
 -- Enable safe mode
 function CompatibilityManager:EnableSafeMode()
     if self.safeMode then
@@ -345,6 +354,7 @@ function CompatibilityManager:EnableSafeMode()
     debug("Enabling safe mode")
 
     -- Disable problematic modules
+    local before = ModuleSwitches()
     if RealUI.ModuleFramework then
         for _, moduleName in ipairs(SAFE_MODE_CONFIG.disableModules) do
             RealUI.ModuleFramework:DisableModule(moduleName)
@@ -352,12 +362,19 @@ function CompatibilityManager:EnableSafeMode()
         end
     end
 
+    -- What safe mode switched off, and on which profile, for DisableSafeMode: a
+    -- module the player had off already stays off.
+    local record = {profile = RealUI.db:GetCurrentProfile(), modules = {}}
+    for name, enabled in next, ModuleSwitches() do
+        if before[name] and not enabled then
+            record.modules[name] = true
+        end
+    end
+
     -- Set safe mode flag
     self.safeMode = true
-
-    if self.db and self.db.global then
-        self.db.global.safeMode = true
-    end
+    self.db.global.safeMode = true
+    self.db.global.safeModeModules = record
 
     -- Notify user
     if RealUI.FeedbackSystem then
@@ -381,26 +398,48 @@ function CompatibilityManager:DisableSafeMode()
 
     debug("Disabling safe mode")
 
-    -- Re-enable modules
-    if RealUI.ModuleFramework then
+    -- Re-enable what safe mode switched off, on the profile it did that on. The
+    -- profile in use now can be the other layout's, with switches of its own.
+    local record = self.db.global.safeModeModules
+    local message = "The modules it switched off are on again"
+    if record then
+        local profile = _G.rawget(RealUI.db.profiles, record.profile)
+        for moduleName in next, record.modules do
+            if profile then
+                profile.modules = profile.modules or {}
+                profile.modules[moduleName] = true
+            end
+            if RealUI.ModuleFramework and RealUI.db.profile.modules[moduleName] then
+                RealUI.ModuleFramework:EnableModule(moduleName)
+                debug("Re-enabled module:", moduleName)
+            end
+        end
+    else
+        -- Switched on by a version that kept no record: say what is off, and
+        -- leave the choice to the player.
+        local off = {}
         for _, moduleName in ipairs(SAFE_MODE_CONFIG.disableModules) do
-            RealUI.ModuleFramework:EnableModule(moduleName)
-            debug("Re-enabled module:", moduleName)
+            if not RealUI.db.profile.modules[moduleName] then
+                off[#off + 1] = moduleName
+            end
+        end
+        if #off > 0 then
+            message = "Still off, switch them on in the RealUI settings if you want them: "
+                .. table.concat(off, ", ")
+            print("|cff0099ffRealUI|r: " .. message)
         end
     end
 
     -- Clear safe mode flag
     self.safeMode = false
-
-    if self.db and self.db.global then
-        self.db.global.safeMode = false
-    end
+    self.db.global.safeMode = false
+    self.db.global.safeModeModules = nil
 
     -- Notify user
     if RealUI.FeedbackSystem then
         RealUI.FeedbackSystem:ShowNotification(
             "Safe Mode Disabled",
-            "All modules re-enabled",
+            message,
             "info"
         )
     end
