@@ -5,8 +5,7 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 -- Check 1: every named page (RealUI_Config/Config.lua, configTargets) is a
 --          real group. A page marked `optional` may be missing and is noted.
 -- Check 2: no two controls of the config show the same saved key. The ones
---          known before the settings pass are in KNOWN: they are listed, and
---          only a new one fails. The build phases empty KNOWN (task 9.4).
+--          in KNOWN are listed and do not fail. It is empty since phase 7.
 -- Check 3: the check itself changed no saved variable.
 --
 -- How check 2 works: no setter runs. Each control's getter runs once, as when
@@ -17,7 +16,7 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 --
 -- What it cannot see:
 --   * a setter that writes another key than its getter reads, or more than one
---     (the bar 6 switch, dragFrames, the health colours of three units);
+--     (the bar 6 switch, the health colours of three units);
 --   * settings outside RealUI's saved variables (CVars, Edit Mode, the AddOn
 --     list), and buttons, which have no getter;
 --   * getters that read a table a module keeps for itself (the Infobar's blocks,
@@ -30,14 +29,9 @@ local next, type, rawget, rawset = _G.next, _G.type, _G.rawget, _G.rawset
 
 local APPS = { "RealUI" }
 
--- Saved keys with two controls on 2026-12-21, before any page moved (P09).
--- [L] is the layout. Take a line out when its second control goes.
-local KNOWN = {
-    -- Systems > Module Framework and the module's own page
-    ["RealUIDB profile.modules.CooldownCount"] = true,
-    ["RealUIDB profile.modules.EventNotifier"] = true,
-    ["RealUIDB profile.modules.SpellAlerts"] = true,
-}
+-- Saved keys that may have two controls: ["RealUIDB profile.x"] = true.
+-- The ones of 2026-12-21 (P09) are all gone.
+local KNOWN = {}
 
 -- Whole tables shown in two apps. None since phase 4 (one app); it stays so
 -- that an app added to APPS is checked for them.
