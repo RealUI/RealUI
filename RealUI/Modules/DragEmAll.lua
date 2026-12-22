@@ -444,6 +444,9 @@ local function ResetFrames()
             if reset then
                 frame:ClearAllPoints()
                 frame:SetPoint("CENTER")
+                -- Saved, or the window opens in its old place the next time.
+                LibWin.SavePosition(frame)
+                DragEmAll.db.global[frameName].seen = true
                 _G.print(_G.INSTANCE_RESET_SUCCESS:format(frame:GetName()))
                 reset = false
             end
