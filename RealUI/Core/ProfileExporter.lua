@@ -151,6 +151,20 @@ local function ProfileWithNamespaces(db)
     return data
 end
 
+--- The parts `data` does not hold, from the defaults. An import replaces whole
+--- tables, and AceDB gives a table its defaults only when it opens the profile.
+local function FillDefaults(data, defaults)
+    for k, v in pairs(defaults) do
+        if k ~= "*" and k ~= "**" then
+            if data[k] == nil then
+                data[k] = DeepCopy(v)
+            elseif type(v) == "table" and type(data[k]) == "table" then
+                FillDefaults(data[k], v)
+            end
+        end
+    end
+end
+
 --- Inverse of ProfileWithNamespaces onto the database's current profile.
 -- GetNamespace with `silent` returns nil for a name this build no longer
 -- registers, which is the right thing to skip.
@@ -159,6 +173,9 @@ local function ApplyProfileWithNamespaces(db, scopeData)
         if k ~= "__namespaces" then
             db.profile[k] = DeepCopy(v)
         end
+    end
+    if db.defaults and db.defaults.profile then
+        FillDefaults(db.profile, db.defaults.profile)
     end
     if type(scopeData.__namespaces) == "table" then
         for name, nsData in pairs(scopeData.__namespaces) do
