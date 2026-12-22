@@ -67,7 +67,7 @@ local tutorialMessages = {
         message = "You're ready to use RealUI!",
         instructions = {
             "Access settings anytime with /realui or /real",
-            "Use /configmode to reposition UI elements",
+            "Tick " .. RealUI.L["HuD_ShowElements"] .. " on the /realui bar to drag the HuD's frames",
             "Check /realadv for all settings in one window",
             "Visit the RealUI website for more information"
         }
@@ -223,7 +223,7 @@ function TutorialSystem:GetHelpfulMessage(context)
     local messages = {
         first_login = "Welcome to RealUI! Type /realui to access configuration options.",
         layout_switch = "Layout switched! Your UI is now optimized for your current role.",
-        config_mode = "Config Mode activated. Move UI elements by dragging them. Type /configmode again to exit.",
+        config_mode = "The HuD's frames can be dragged now. Untick " .. RealUI.L["HuD_ShowElements"] .. " on the /realui bar when you are done.",
         module_disabled = "Module disabled. You can re-enable it in the configuration menu.",
         low_performance = "Performance issue detected. Consider disabling some modules to improve FPS.",
         combat_lockdown = "Cannot access configuration during combat. Please try again after combat ends."
@@ -278,10 +278,9 @@ function TutorialSystem:GetSetupInstructions()
         {
             title = "Frame Positioning",
             steps = {
-                "Type /configmode to enter configuration mode",
+                "Type /realui and tick " .. RealUI.L["HuD_ShowElements"],
                 "Drag frames to reposition them",
-                "Right-click frames for additional options",
-                "Type /configmode again to save and exit"
+                "Untick it when you are done"
             }
         }
     }
@@ -337,7 +336,7 @@ function TutorialSystem:GetConfigurationExplanation(setting)
         hudSize = "HuD Size controls the scale and positioning of the player and target frames. Larger sizes provide more visibility but take up more screen space.",
         layout = "Layouts optimize the UI for different roles. DPS/Tank layout focuses on action bars, while Healing layout emphasizes raid frames.",
         modules = "Modules are independent components that can be enabled or disabled. Disabling unused modules can improve performance.",
-        positions = "Frame positions can be customized in Config Mode. Each layout has independent positioning settings.",
+        positions = "Tick " .. RealUI.L["HuD_ShowElements"] .. " on the /realui bar to drag the HuD's frames. Each layout has independent positioning settings.",
     }
 
     return explanations[setting] or "No explanation available for this setting."
