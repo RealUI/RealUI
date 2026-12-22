@@ -235,28 +235,10 @@ do
                 desc = {
                     name = "|cffffcc00Specialization \226\134\146 Profile Mapping|r\n\n"
                         .. "Assign a Core profile to each of your specializations. When you change specs, "
-                        .. "LibDualSpec will automatically switch to the assigned profile.",
+                        .. "RealUI switches to the assigned profile.",
                     type = "description",
                     fontSize = "medium",
                     order = 0,
-                },
-                dualSpecToggle = {
-                    name = "Enable LibDualSpec Automatic Switching",
-                    desc = "When enabled, LibDualSpec will automatically switch your Core profile when you change specializations.",
-                    type = "toggle",
-                    width = "full",
-                    get = function()
-                        if RealUI.db and RealUI.db.IsDualSpecEnabled then
-                            return RealUI.db:IsDualSpecEnabled()
-                        end
-                        return false
-                    end,
-                    set = function(_, value)
-                        if RealUI.db and RealUI.db.SetDualSpecEnabled then
-                            RealUI.db:SetDualSpecEnabled(value)
-                        end
-                    end,
-                    order = 1,
                 },
             },
         },
