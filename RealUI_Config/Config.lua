@@ -44,6 +44,7 @@ private.options = options
 -- greyed line in the tree. A page that is not built (a class without a
 -- resource display) is left out of both.
 local pages = {
+    { key = "overview" },
     { heading = "Around your character" },
     { key = "other", icon = "sliders" },
     { key = "unitframes", icon = "th" },
@@ -53,21 +54,23 @@ local pages = {
     { key = "auras", icon = "magic" },
     { key = "nameplates", icon = "crosshairs" },
     { heading = "The rest of the screen" },
+    { key = "infobar" },
+    { key = "minimap" },
     { key = "inventory" },
     { key = "tooltips" },
     { key = "combatText" },
     { key = "tracker" },
     { key = "skins" },
-    { key = "display" },
-    { key = "uiTweaks" },
+    { key = "frames" },
+    { key = "extras" },
     { heading = "RealUI itself" },
-    { key = "core" },
+    { key = "components" },
     { key = "profiles" },
     { key = "systems" },
 }
 
 -- The page `/realadv` opens.
-local HOME_PAGE = "other"
+local HOME_PAGE = "overview"
 -- SP-D17: `/realui` slides in the bar and opens no page. A page name here in
 -- place of `false` opens the window with it.
 local BAR_PAGE = false
@@ -612,7 +615,9 @@ end
 -- `optional` says why a page may be missing on a character; the one-home test
 -- (/realdev onehome) fails on any other name that does not resolve.
 local configTargets = {
+    overview         = { "overview" },
     other            = { "other" },
+    spellAlerts      = { "other", "spellalert" },
     unitframes       = { "unitframes" },
     castbars         = { "castbars" },
     classresource    = { "classresource", optional = "the class has no resource display" },
@@ -620,21 +625,23 @@ local configTargets = {
     actionbarsLayout = { "actionbars", "layout", optional = "RealUI_ActionBars is off or standing down" },
     auras            = { "auras" },
     nameplates       = { "nameplates" },
+    infobar          = { "infobar" },
+    minimap          = { "minimap" },
     inventory        = { "inventory" },
     tooltips         = { "tooltips" },
     combatText       = { "combatText" },
     tracker          = { "tracker" },
     skins            = { "skins" },
-    display          = { "display" },
-    uiTweaks         = { "uiTweaks" },
-    altPowerBar      = { "uiTweaks", "altPowerBar" },
-    cooldown         = { "uiTweaks", "cooldown" },
-    eventNotify      = { "uiTweaks", "eventNotify" },
-    minimap          = { "uiTweaks", "minimap" },
-    mirrorBar        = { "uiTweaks", "mirrorBar" },
-    core             = { "core" },
-    infobar          = { "core", "infobar" },
-    components       = { "core", "components" },
+    frames           = { "frames" },
+    editMode         = { "frames", "editMode" },
+    frameMover       = { "frames", "frameMover" },
+    extras           = { "extras" },
+    altPowerBar      = { "extras", "altPowerBar" },
+    cooldown         = { "extras", "cooldown" },
+    eventNotify      = { "extras", "eventNotify" },
+    mirrorBar        = { "extras", "mirrorBar" },
+    screenSaver      = { "extras", "screenSaver" },
+    components       = { "components" },
     profiles         = { "profiles" },
     systems          = { "systems" },
 }
@@ -643,6 +650,19 @@ RealUI.ConfigTargets = configTargets
 -- Old paths whose page has moved: path -> the name to use now.
 local movedPaths = {
     ["other.actionbars"] = "actionbarsLayout",
+    ["core"] = "overview",
+    ["core.infobar"] = "infobar",
+    ["core.screenSaver"] = "screenSaver",
+    ["core.components"] = "components",
+    ["display"] = "skins",
+    ["uiTweaks"] = "extras",
+    ["uiTweaks.altPowerBar"] = "altPowerBar",
+    ["uiTweaks.cooldown"] = "cooldown",
+    ["uiTweaks.editMode"] = "editMode",
+    ["uiTweaks.eventNotify"] = "eventNotify",
+    ["uiTweaks.frameMover"] = "frameMover",
+    ["uiTweaks.minimap"] = "minimap",
+    ["uiTweaks.mirrorBar"] = "mirrorBar",
 }
 
 -- The part of `path` that exists: a missing tab gives its page, a missing

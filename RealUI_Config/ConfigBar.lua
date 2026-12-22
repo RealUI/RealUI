@@ -194,25 +194,6 @@ do -- HuD (key "other", its name until 4.3.3)
         type = "group",
         childGroups = "tab",
         args = {
-            addon = {
-                name = L["Control_AddonControl"],
-                type = "execute",
-                func = function(info, ...)
-                    -- B61: toggle, don't just open
-                    RealUI:GetModule("AddonControl"):ToggleOptionsWindow()
-                end,
-                order = 2,
-            },
-            displaySetup = {
-                name = "Display Setup",
-                type = "execute",
-                func = function()
-                    if RealUI.DisplayStage then
-                        RealUI.DisplayStage.Toggle()
-                    end
-                end,
-                order = 3,
-            },
             general = {
                 name = _G.GENERAL,
                 type = "group",
@@ -2544,7 +2525,7 @@ do -- The suite addons' pages
         elseif addon then
             text = ("%s is standing down because another addon does its job. Turn that addon off in the AddOn list and reload to use it."):format(folder)
         elseif _G.C_AddOns.DoesAddOnExist(folder) then
-            text = ("%s is off. Turn it on under Core → Components, or in the AddOn list, and reload."):format(folder)
+            text = ("%s is off. Switch it on, on the Components page or in the AddOn list, and reload."):format(folder)
         else
             text = ("%s is not installed."):format(folder)
         end

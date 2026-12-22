@@ -21,25 +21,6 @@ local ValidateOffset = private.ValidateOffset
 local options = private.options
 local debug = private.debug
 
---[[
-local uiTweaks do
-    order = order + 1
-    local eventNotify do
-        local MODNAME = "EventNotifier"
-        local EventNotifier = RealUI:GetModule(MODNAME)
-        local db = EventNotifier.db.profile
-    end
-
-    uiTweaks = {
-        name = L["Tweaks_UITweaks"],
-        desc = L["Tweaks_UITweaksDesc"],
-        type = "group",
-        order = order,
-        args = {
-        }
-    }
-end
-]]
 local optArgs = options.RealUI.args
 optArgs.profiles = private.unifiedProfilePage or _G.LibStub("AceDBOptions-3.0"):GetOptionsTable(RealUI.db)
 
@@ -53,7 +34,8 @@ end
 
 
 
-local nameFormat = _G.ENABLE .. " %s"
+-- The page of a suite addon that is not loaded says so. Its one switch is on
+-- the Components page (SP-D10).
 local function CreateAddonSection(name, args)
     debug("CreateAddonSection", name, args)
 
@@ -61,23 +43,22 @@ local function CreateAddonSection(name, args)
 
     if not args then
         local addonName = "RealUI_" .. name
-        local _, _, _, loadable, reason = _G.C_AddOns.GetAddOnInfo(addonName)
-        if loadable then
-            args = {
-                enable = {
-                    name = nameFormat:format(L[name]),
-                    type = "execute",
-                    func = function(info, value)
-                        _G.C_AddOns.EnableAddOn(addonName)
-                        _G.ReloadUI()
-                    end,
-                    order = 1,
-                },
-            }
-        else
-            hide = reason == "MISSING"
-            args = {}
-        end
+        local _, _, _, _, reason = _G.C_AddOns.GetAddOnInfo(addonName)
+        hide = reason == "MISSING"
+        args = {
+            state = {
+                name = ("%s is off on this character. Switch it on, on the Components page, and reload."):format(addonName),
+                type = "description",
+                fontSize = "medium",
+                order = 1,
+            },
+            components = {
+                name = "Open Components",
+                type = "execute",
+                func = function() RealUI.ToggleConfig("components") end,
+                order = 2,
+            },
+        }
     end
 
     return {
@@ -89,14 +70,14 @@ local function CreateAddonSection(name, args)
     }
 end
 
-do -- RealUI
-    debug("Adv Core")
-    local infobar do
+do -- Overview, Infobar, Components
+    debug("Adv Infobar")
+    do
         local MODNAME = "Infobar"
         local Infobar = RealUI:GetModule(MODNAME)
         local allEnabled, allLabeled, allIcons
         local progress
-        infobar = {
+        local infobar = {
             name = L["Infobar"],
             desc = "Information / Button display.",
             type = "group",
@@ -113,7 +94,7 @@ do -- RealUI
                     order = 20,
                 },
                 enabled = {
-                    name = L["General_Lock"],
+                    name = "Lock the Infobar",
                     desc = L["General_LockDesc"],
                     type = "toggle",
                     get = function() return Infobar.locked end,
@@ -208,7 +189,7 @@ do -- RealUI
                      to override it, and the size was derived from the bar
                      height — so changing the bar height silently changed the
                      font size, and nothing in the UI could change it directly.
-                     `Display -> Font Scale` was the nearest thing and it does
+                     Font Scale (on Appearance) was the nearest thing and it does
                      not touch the infobar at all (verified 2026-08-24: its
                      whole implementation covers chat, the tracker's scale, and
                      GameTooltip). ]]
@@ -252,8 +233,8 @@ do -- RealUI
                             name = "Font size",
                             desc = "Text size in points."
                                 .. "\n\n|cffffcc000|r means match the chat font, which tracks"
-                                .. " your chat settings and the Display \226\134\146 Font Scale"
-                                .. " multiplier. Sizes are capped to the bar height so the text"
+                                .. " your chat settings and the Font Scale on the"
+                                .. " Appearance page. Sizes are capped to the bar height so the text"
                                 .. " cannot be cropped.",
                             type = "range",
                             min = 0, max = 20, step = 1,
@@ -363,6 +344,7 @@ do -- RealUI
                 }
             },
         }
+        optArgs.infobar = infobar
 
         local realuiOrder, otherOrder = 10, 110
         local numBlocks, numEnabled, numLabeled, numIcons = 0, 0, 0, 0
@@ -768,77 +750,19 @@ do -- RealUI
             }
         }
     end
-    local screenSaver do
-        local MODNAME = "ScreenSaver"
-        local ScreenSaver = RealUI:GetModule(MODNAME)
-        screenSaver = {
-            name = "Screen Saver",
-            desc = "Dims the screen when you are AFK.",
-            type = "group",
-            childGroups = "tab",
-            args = {
-                header = {
-                    name = "Screen Saver",
-                    type = "header",
-                    order = 10,
-                },
-                desc = {
-                    name = "Dims the screen when you are AFK.",
-                    type = "description",
-                    fontSize = "medium",
-                    order = 20,
-                },
-                enabled = {
-                    name = "Enabled",
-                    desc = "Enable/Disable the Screen Saver module.",
-                    type = "toggle",
-                    get = function() return RealUI:GetModuleEnabled(MODNAME) end,
-                    set = function(info, value)
-                        RealUI:SetModuleEnabled(MODNAME, value)
-                    end,
-                    order = 30,
-                },
-                gap1 = {
-                    name = " ",
-                    type = "description",
-                    order = 31,
-                },
-                general = {
-                    name = "General",
-                    desc = "|cff888888Disabled when the Screen Saver module is not enabled.|r",
-                    type = "group",
-                    inline = true,
-                    disabled = function() return not RealUI:GetModuleEnabled(MODNAME) end,
-                    order = 40,
-                    args = {
-                        combatwarning = {
-                            name = "Combat Warning",
-                            desc = "Play a warning sound if you enter combat while AFK.",
-                            type = "toggle",
-                            get = function() return ScreenSaver.db.profile.combatwarning end,
-                            set = function(info, value)
-                                ScreenSaver.db.profile.combatwarning = value
-                            end,
-                            order = 30,
-                        },
-                    },
-                },
-            },
-        }
-    end
     -- B17: enable/disable the suite's optional component ADDONS from settings
     -- instead of the AddOn list. Per-character, same scope as the AddOn list's
     -- default; changes need a /reload (addons cannot unload live).
-    local components do
+    do
         local componentAddons = {
             {addon = "RealUI_ActionBars", label = "Action Bars",
                 blurb = "RealUI's action bar system. Disabling it leaves you with Blizzard's default bars."},
             {addon = "RealUI_Auras", label = "Auras",
                 blurb = "Draws the buffs and debuffs on the unit frames (player, target, focus, target of target, boss, arena) and applies the Cooldown Manager presets. Disabling it leaves the unit frames without auras; Blizzard's frames at the top right still show your own."},
             {addon = "RealUI_Chat", label = "Chat",
-                blurb = "Chat styling, positioning, and the chat copy button."},
+                blurb = "Holds nothing at present, so switching it changes nothing. The chat copy button is part of RealUI itself."},
             {addon = "RealUI_CombatText", label = "Combat Text",
-                blurb = "RealUI's scrolling combat text. Disabling it returns Blizzard's floating combat text."},
+                blurb = "RealUI's scrolling combat text. Disabling it does not bring Blizzard's floating combat text back: that stays as it was set on the Combat Text page, off by default."},
             {addon = "RealUI_Inventory", label = "Inventory",
                 blurb = "The categorized bag system. Disabling it returns Blizzard's bags."},
             {addon = "RealUI_Nameplates", label = "Nameplates",
@@ -888,34 +812,106 @@ do -- RealUI
             end
         end
 
-        components = {
+        optArgs.components = {
             name = "Components",
             desc = "Enable or disable RealUI's optional component addons.",
             type = "group",
-            order = 60,
             args = componentArgs,
         }
     end
-    optArgs.core = {
-        name = "Core",
-        desc = "Core RealUI modules.",
+    -- What each page holds, in the order of the tree. The titles are the pages'
+    -- own; a page this character does not have is left out.
+    local pageLines = {
+        { "other", "layout, size and place of what stands around your character; Spell Alerts" },
+        { "unitframes", "player, target, focus, party, raid, boss and arena frames" },
+        { "castbars", "your cast bar and those of your target and focus" },
+        { "classresource", "combo points, runes and other class resources" },
+        { "actionbars", "the bars and how they stack" },
+        { "auras", "buffs and debuffs on the unit frames; Cooldown Manager" },
+        { "nameplates", "the bars over enemies and friends in the world" },
+        { "infobar", "the bar with the clock, durability, currency and other blocks" },
+        { "minimap", "the minimap and what stands around it" },
+        { "inventory", "bags, bank and their filters" },
+        { "tooltips", "what tooltips show and where they open" },
+        { "combatText", "scrolling damage and healing numbers" },
+        { "tracker", "quest tracker fading, quest counts and the quest item button" },
+        { "skins", "colors, fonts, UI scale and the skins of windows" },
+        { "frames", "Edit Mode layout, dragging windows, zone text and error messages" },
+        { "extras", "cooldown numbers, event notices, breath and special power bars, screen saver, instant loot" },
+        { "components", "switch RealUI's own addons on or off" },
+        { "profiles", "which settings belong to which specialization; export and import" },
+        { "systems", "state of the modules, performance and diagnostics" },
+    }
+
+    optArgs.overview = {
+        name = "Overview",
         type = "group",
-        order = 0,
         args = {
-            overview = {
-                name = "|cffffcc00Core Modules|r\n\n"
-                    .. "|cff88ccffInfobar|r: The information and button bar at the top or bottom of the screen. Configure block visibility, labels, icons, background opacity, and per-block settings.\n\n"
-                    .. "|cff88ccffScreen Saver|r: Dims the screen when you go AFK, with an optional combat warning sound.\n\n"
-                    .. "|cff88ccffComponents|r: Turn RealUI's optional component addons (Combat Text, Inventory, Nameplates, ...) on or off without visiting the AddOn list.\n\n"
-                    .. "|cffffcc00Configuration Layout|r\n\n"
-                    .. "Every RealUI setting has its page in the list on the left. The first group is what stands around your character; those pages also have a button on the bar that |cff88ccff/realui|r slides in at the top of the screen.",
+            intro = {
+                name = "Every RealUI setting has its page in the list on the left. The pages around your character"
+                    .. " also have a button on the bar that |cff88ccff/realui|r slides in at the top of the screen."
+                    .. " |cff88ccff/realadv|r opens this page.",
                 type = "description",
                 fontSize = "medium",
                 order = 0,
             },
-            infobar = infobar,
-            screenSaver = screenSaver,
-            components = components,
+            displaySetup = {
+                name = "Display Setup",
+                desc = "Presets for your screen: UI scale, font scale and HDR.",
+                type = "execute",
+                func = function()
+                    if RealUI.DisplayStage then
+                        RealUI.DisplayStage.Toggle()
+                    end
+                end,
+                order = 1,
+            },
+            addon = {
+                name = L["Control_AddonControl"],
+                desc = "Which other addons RealUI may give its profile, and buttons to reset them.",
+                type = "execute",
+                func = function(info, ...)
+                    -- B61: toggle, don't just open
+                    RealUI:GetModule("AddonControl"):ToggleOptionsWindow()
+                end,
+                order = 2,
+            },
+            pages = {
+                name = function()
+                    local lines = { "\n|cffffcc00What is where|r\n" }
+                    for _, line in _G.ipairs(pageLines) do
+                        local page = optArgs[line[1]]
+                        if page and not page.hidden then
+                            lines[#lines + 1] = ("|cff88ccff%s|r: %s"):format(page.name, line[2])
+                        end
+                    end
+                    return _G.table.concat(lines, "\n")
+                end,
+                type = "description",
+                fontSize = "medium",
+                order = 10,
+            },
+            scope = {
+                name = "\n|cffffcc00Who a setting is saved for|r\n\n"
+                    .. "|cff88ccffPer layout|r: DPS/Tank and Healing each keep their own, for all characters that use the layout."
+                    .. " Your specialization picks the layout. Unit Frames, Cast Bars, Action Bars, Auras, Infobar, Minimap,"
+                    .. " Frame Mover and most of Extras work this way. A module switched off in one layout is still on in the other.\n"
+                    .. "|cff88ccffPer class|r: Class Resource.\n"
+                    .. "|cff88ccffPer character|r: Components, Objective Tracker, and the place of the bags.\n"
+                    .. "|cff88ccffAll characters|r: Nameplates, Tooltips, Combat Text, the bag filters, dragging windows, and"
+                    .. " Appearance unless you link its profile to the layout on the Profiles page.",
+                type = "description",
+                fontSize = "medium",
+                order = 20,
+            },
+            inWorld = {
+                name = "\n|cffffcc00Moved with the mouse, not here|r\n\n"
+                    .. "Infobar blocks while the Infobar is unlocked, bags by dragging them, Blizzard's windows by dragging them,"
+                    .. " and the quest item button with the right mouse button.",
+                type = "description",
+                fontSize = "medium",
+                order = 30,
+            },
         },
     }
 end
@@ -1491,7 +1487,7 @@ do -- Skins
         }
     end
     optArgs.skins = {
-        name = L.Appearance_Skins,
+        name = _G.APPEARANCE_LABEL,
         type = "group",
         order = order,
         args = {
@@ -1505,11 +1501,6 @@ do -- Skins
                 type = "header",
                 order = 0,
             },
-            -- [Duplication Resolution] Frame Alpha: This is SkinsDB.frameColor.a —
-            -- RealUI's frame backdrop alpha. Distinct from AuroraConfig.alpha (Skin
-            -- Style → Frame Opacity), which controls Aurora's skinned element opacity.
-            -- Both are intentionally exposed as separate controls.
-            -- See design: Duplication Resolution Matrix — Frame Alpha.
             colorMode = {
                 name = "Color Mode",
                 desc = "The palette for every skinned window. HDR deepens blacks and brightens edges and"
@@ -1539,8 +1530,7 @@ do -- Skins
                 name = L.Appearance_FrameColor,
                 desc = "RealUI's frame backdrop color and alpha. The alpha channel here controls the backdrop opacity of RealUI frames."
                     .. "\n\nLeft at its default, the color follows the Color Mode. Once changed, it is kept in every"
-                    .. " mode until you press Reset. Applies to everything after a reload."
-                    .. "\n\n|cffffcc00Note:|r This is separate from the Skin Style \226\134\146 Frame Opacity setting, which controls the opacity of skinned UI elements.",
+                    .. " mode until you press Reset. Applies to everything after a reload.",
                 type = "color",
                 hasAlpha = true,
                 get = function(info)
@@ -1619,16 +1609,9 @@ do -- Skins
                 type = "header",
                 order = 10,
             },
-            -- [Duplication Resolution] Font Replacement: These font selectors
-            -- (normal/chat/header) control which fonts to use via SkinsDB. They are
-            -- distinct from AuroraConfig.fonts (Skin Features → Replace Fonts), which
-            -- is a master toggle controlling whether font replacement happens at all.
-            -- Both are intentionally exposed as separate controls.
-            -- See design: Duplication Resolution Matrix — Font Replacement.
             normal = {
                 name = L.Fonts_Normal,
-                desc = (L.Fonts_NormalDesc or "")
-                    .. "\n\n|cffffcc00Note:|r This selects which font to use. The Skin Features \226\134\146 Replace Fonts toggle must be enabled for font replacement to take effect.",
+                desc = L.Fonts_NormalDesc,
                 type = "select",
                 dialogControl = "LSM30_Font",
                 values = _G.AceGUIWidgetLSMlists.font,
@@ -1638,8 +1621,7 @@ do -- Skins
             },
             chat = {
                 name = L.Fonts_Chat,
-                desc = (L.Fonts_ChatDesc or "")
-                    .. "\n\n|cffffcc00Note:|r This selects which font to use. The Skin Features \226\134\146 Replace Fonts toggle must be enabled for font replacement to take effect.",
+                desc = L.Fonts_ChatDesc,
                 type = "select",
                 dialogControl = "LSM30_Font",
                 values = _G.AceGUIWidgetLSMlists.font,
@@ -1649,14 +1631,37 @@ do -- Skins
             },
             header = {
                 name = L.Fonts_Header,
-                desc = (L.Fonts_HeaderDesc or "")
-                    .. "\n\n|cffffcc00Note:|r This selects which font to use. The Skin Features \226\134\146 Replace Fonts toggle must be enabled for font replacement to take effect.",
+                desc = L.Fonts_HeaderDesc,
                 type = "select",
                 dialogControl = "LSM30_Font",
                 values = _G.AceGUIWidgetLSMlists.font,
                 get = fontGet,
                 set = fontSet,
                 order = 13,
+            },
+            fontScale = {
+                name = "Font Scale",
+                desc = "Multiplier applied to chat frame and tooltip font sizes."
+                    .. "\n\nThis is independent of UI Scale and can be adjusted after choosing a display preset.",
+                type = "range",
+                width = "full",
+                min = 0.8, max = 1.5, step = 0.05,
+                isPercent = true,
+                get = function()
+                    local display = RealUI.db and RealUI.db.global and RealUI.db.global.display
+                    return display and display.fontScale or 1.0
+                end,
+                set = function(info, value)
+                    local display = RealUI.db and RealUI.db.global and RealUI.db.global.display
+                    if display then
+                        display.fontScale = value
+                    end
+                    local DisplayPresets = RealUI.DisplayPresets
+                    if DisplayPresets and DisplayPresets.RefreshFontScale then
+                        DisplayPresets.RefreshFontScale(value)
+                    end
+                end,
+                order = 14,
             },
             headerScale = {
                 name = _G.UI_SCALE,
@@ -1680,7 +1685,7 @@ do -- Skins
             -- The Install Wizard (InstallWizard.lua) may reset or set
             -- the following settings during first-time setup or upgrade:
             --
-            -- 1. isHighRes (Skins → High Resolution) — Advanced.lua
+            -- 1. isHighRes (Appearance → High Resolution) — Advanced.lua
             -- 2. layout (HuD → General → Layout) — ConfigBar.lua
             -- 3. useLarge / hudSize (HuD → General → Use Large) — ConfigBar.lua
             -- 4. Resolution Optimizer re-optimization — triggered by wizard, not a direct config control
@@ -1694,41 +1699,16 @@ do -- Skins
             -- outside RealUI_Config and have no corresponding controls.
             -- ============================================================
             -- ============================================================
-            -- Dead/Unused Options Audit — Developer Reference
-            -- (Requirement 19.1, 19.3 — Task 10.1)
-            --
-            -- Audit performed across all get/set callbacks in Advanced.lua.
-            -- Each db field was searched in the corresponding module code
-            -- to verify it is read at runtime.
-            --
-            -- DEAD OPTIONS FOUND:
-            --
-            -- 1. coordDelayHide (Minimap → Information → Fade out Coords)
-            --    DB field: MinimapAdv.db.profile.information.coordDelayHide
-            --    Issue: The set callback referenced MinimapAdv:CoordsUpdate()
-            --    which does not exist in the module. The db field is defined
-            --    in defaults but never read by any module code.
-            --    Resolution: Disabled with explanatory desc.
-            --
-            -- 2. multiTip (Tooltips → Multi-Tip)
-            --    DB field: Tooltips.db.global.multiTip
-            --    Issue: MultiTip.xml is commented out in the TOC file
-            --    (# MultiTip.xml). The feature is not loaded and the db
-            --    field is never read by any module code.
-            --    Resolution: Disabled with explanatory desc.
-            --
-            -- 3. dvelve (Objectives → Collapse zones → Delves)
-            --    DB field: ObjectivesAdv.db.profile.hidden.collapse.dvelve
-            --    Issue: The db key is "dvelve" but WoW's GetInstanceInfo()
-            --    returns "delve" for Delves. The collapse check uses
-            --    db.hidden.collapse[instanceType] so the misspelled key
-            --    never matches. Effectively dead.
-            --    Resolution: Added explanatory desc noting the mismatch.
-            --
-            -- ALL OTHER OPTIONS VERIFIED ACTIVE:
-            -- Every other get/set callback in Advanced.lua writes to db
-            -- fields that are confirmed read by their respective module
-            -- code at runtime.
+            -- Controls removed because no code reads their key (B372, SP-D11).
+            -- The saved values and the defaults are untouched.
+            --   Appearance: the skin toggles bags, banks, chat, loot, mainmenubar,
+            --     fonts, tooltips, chatBubbles, chatBubbleNames, characterSheet
+            --     and the frame opacity (alpha). Only standalone Aurora reads
+            --     them (Aurora/aurora.lua), a file RealUI does not load.
+            --   Minimap: information.coordDelayHide, information.position.
+            --   Tooltips: multiTip (MultiTip.xml is commented out in the TOC).
+            --   Frame Mover: worldstate (the frame is gone from the game).
+            --   Interface tweaks: bindings (set to on at every login).
             -- ============================================================
             isHighRes = {
                 name = L.Appearance_HighRes,
@@ -1827,93 +1807,6 @@ do -- Skins
                         type = "description",
                         order = 0,
                     },
-                    bags = RealUI.NeedsReload({
-                        name = "Skin Bags",
-                        desc = "Skin bag frames",
-                        type = "toggle",
-                        get = function() return auroraGetValue("bags", true) end,
-                        set = function(info, value) auroraSetValue("bags", value) end,
-                        order = 1,
-                    }),
-                    banks = RealUI.NeedsReload({
-                        name = "Skin Banks",
-                        desc = "Skin bank frames",
-                        type = "toggle",
-                        get = function() return auroraGetValue("banks", true) end,
-                        set = function(info, value) auroraSetValue("banks", value) end,
-                        order = 2,
-                    }),
-                    chat = RealUI.NeedsReload({
-                        name = "Skin Chat",
-                        desc = "Skin chat frames",
-                        type = "toggle",
-                        get = function() return auroraGetValue("chat", true) end,
-                        set = function(info, value) auroraSetValue("chat", value) end,
-                        order = 3,
-                    }),
-                    loot = RealUI.NeedsReload({
-                        name = "Skin Loot",
-                        desc = "Skin loot frames",
-                        type = "toggle",
-                        get = function() return auroraGetValue("loot", true) end,
-                        set = function(info, value) auroraSetValue("loot", value) end,
-                        order = 4,
-                    }),
-                    mainmenubar = RealUI.NeedsReload({
-                        name = "Skin Main Menu Bar",
-                        desc = "Skin main menu bar",
-                        type = "toggle",
-                        get = function() return auroraGetValue("mainmenubar", false) end,
-                        set = function(info, value) auroraSetValue("mainmenubar", value) end,
-                        order = 5,
-                    }),
-                    -- [Duplication Resolution] Font Replacement: This is AuroraConfig.fonts —
-                    -- a master toggle for whether font replacement happens at all. Distinct
-                    -- from the SkinsDB font selectors (normal/chat/header) above, which
-                    -- control which fonts are used when replacement is active.
-                    -- See design: Duplication Resolution Matrix — Font Replacement.
-                    fonts = RealUI.NeedsReload({
-                        name = "Replace Fonts",
-                        desc = "Controls whether the skin engine replaces default UI fonts."
-                            .. "\n\n|cffffcc00Note:|r This is separate from the font selectors under Fonts above, which choose which fonts to use. This toggle must be enabled for those font selections to take effect.",
-                        type = "toggle",
-                        get = function() return auroraGetValue("fonts", true) end,
-                        set = function(info, value) auroraSetValue("fonts", value) end,
-                        order = 6,
-                    }),
-                    tooltips = RealUI.NeedsReload({
-                        name = "Skin Tooltips",
-                        desc = "Skin tooltip frames",
-                        type = "toggle",
-                        get = function() return auroraGetValue("tooltips", true) end,
-                        set = function(info, value) auroraSetValue("tooltips", value) end,
-                        order = 7,
-                    }),
-                    chatBubbles = RealUI.NeedsReload({
-                        name = "Skin Chat Bubbles",
-                        desc = "Skin chat bubbles",
-                        type = "toggle",
-                        get = function() return auroraGetValue("chatBubbles", true) end,
-                        set = function(info, value) auroraSetValue("chatBubbles", value) end,
-                        order = 8,
-                    }),
-                    chatBubbleNames = RealUI.NeedsReload({
-                        name = "Show Chat Bubble Names",
-                        desc = "Show names on chat bubbles",
-                        type = "toggle",
-                        get = function() return auroraGetValue("chatBubbleNames", true) end,
-                        set = function(info, value) auroraSetValue("chatBubbleNames", value) end,
-                        order = 9,
-                    }),
-                    characterSheet = RealUI.NeedsReload({
-                        name = "Skin Character Sheet",
-                        desc = "Skin the character sheet frame."
-                            .. "\n\n|cff888888Disable when using addons like ChonkyCharacterSheet that replace the character sheet.|r",
-                        type = "toggle",
-                        get = function() return auroraGetValue("characterSheet", true) end,
-                        set = function(info, value) auroraSetValue("characterSheet", value) end,
-                        order = 10,
-                    }),
                     objectiveTracker = RealUI.NeedsReload({
                         name = "Skin Objective Tracker",
                         desc = "Skin the objective/quest tracker frame."
@@ -2023,61 +1916,9 @@ do -- Skins
                         end,
                         order = 6,
                     },
-                    -- [Duplication Resolution] Frame Alpha: This is AuroraConfig.alpha —
-                    -- Aurora's skinned element opacity. Distinct from SkinsDB.frameColor.a
-                    -- (Appearance → Frame Color alpha), which controls RealUI's frame
-                    -- backdrop opacity. Both are intentionally exposed as separate controls.
-                    -- See design: Duplication Resolution Matrix — Frame Alpha.
-                    alpha = {
-                        name = "Frame Opacity",
-                        desc = "Opacity of skinned UI element frames."
-                            .. "\n\n|cffffcc00Note:|r This is separate from the Appearance \226\134\146 Frame Color alpha, which controls the backdrop opacity of RealUI frames.",
-                        type = "range",
-                        min = 0, max = 1, step = 0.05,
-                        isPercent = true,
-                        get = function() return auroraGetValue("alpha", 1) end,
-                        set = function(info, value) auroraSetValue("alpha", value) end,
-                        order = 7,
-                    },
                 },
             },
         }
-    }
-end
-do -- Display
-    debug("Adv Display")
-    order = order + 1
-
-    optArgs.display = {
-        name = "Display",
-        type = "group",
-        order = order,
-        args = {
-            fontScale = {
-                name = "Font Scale",
-                desc = "Multiplier applied to chat frame and tooltip font sizes."
-                    .. "\n\nThis is independent of UI Scale and can be adjusted after choosing a display preset.",
-                type = "range",
-                width = "full",
-                min = 0.8, max = 1.5, step = 0.05,
-                isPercent = true,
-                get = function()
-                    local display = RealUI.db and RealUI.db.global and RealUI.db.global.display
-                    return display and display.fontScale or 1.0
-                end,
-                set = function(info, value)
-                    local display = RealUI.db and RealUI.db.global and RealUI.db.global.display
-                    if display then
-                        display.fontScale = value
-                    end
-                    local DisplayPresets = RealUI.DisplayPresets
-                    if DisplayPresets and DisplayPresets.RefreshFontScale then
-                        DisplayPresets.RefreshFontScale(value)
-                    end
-                end,
-                order = 1,
-            },
-        },
     }
 end
 do -- Tooltips
@@ -2130,16 +1971,6 @@ do -- Tooltips
                 get = appGet,
                 set = appSet,
                 order = 4,
-            },
-            multiTip = {
-                name = L.Tooltips_MultiTip,
-                desc = "|cffff4444Note:|r This setting currently has no effect and may be removed in a future version."
-                    .. "\n\nThe MultiTip feature is disabled (not loaded in the current build).",
-                type = "toggle",
-                disabled = function() return true end,
-                get = appGet,
-                set = appSet,
-                order = 5,
             },
             position = {
                 name = "Position",
@@ -2206,9 +2037,8 @@ do -- Tooltips
 
     optArgs.tooltips = CreateAddonSection("Tooltips", args)
 end
-do -- UI Tweaks
-    debug("Adv UITweaks")
-    order = 80
+do -- Minimap, Frames and positions, Extras
+    debug("Adv Extras")
     local altPowerBar do
         local MODNAME = "AltPowerBar"
         local AltPowerBar = RealUI:GetModule(MODNAME)
@@ -2637,6 +2467,7 @@ do -- UI Tweaks
                     uiFramesOrderCnt = uiFramesOrderCnt + 10
                 end
             end
+            uiFramesOpts.args.worldstate = nil -- its frame is gone from the game
         end
 
         -- Add extra options to Options table
@@ -2660,10 +2491,20 @@ do -- UI Tweaks
                     type = "description",
                     name = "|cffffcc00Frame Positioning Systems|r\n\n"
                         .. "|cff88ccffEditMode|r: WoW's built-in layout editor now manages all Blizzard frame positions (Minimap, Buffs, Chat, Objective Tracker, Durability, Vehicle Seat, etc.). Use EditMode to reposition these frames.\n\n"
-                        .. "|cff88ccffFrameMover|r: Handles only miscellaneous UI frames that are not part of EditMode: zone text, raid alerts, ticket status, world state, error messages, and the alternate power bar.",
+                        .. "|cff88ccffFrameMover|r: Handles only miscellaneous UI frames that are not part of EditMode: zone text, ticket status and error messages.",
                     fontSize = "medium",
                     order = 25,
                 },
+                enabled = RealUI.NeedsReload({
+                    name = "Enabled",
+                    desc = "Enable/Disable the Frame Mover module.",
+                    type = "toggle",
+                    get = function() return RealUI:GetModuleEnabled(MODNAME) end,
+                    set = function(info, value)
+                        RealUI:SetModuleEnabled(MODNAME, value)
+                    end,
+                    order = 30,
+                }),
                 uiframes = uiFramesOpts,
             },
         }
@@ -2760,7 +2601,7 @@ do -- UI Tweaks
             },
         }
     end
-    local minimap do
+    do
         local MODNAME = "MinimapAdv"
         local MinimapAdv = RealUI:GetModule(MODNAME)
         local minimapOffsets = {
@@ -2775,7 +2616,7 @@ do -- UI Tweaks
             "BOTTOMLEFT",
             "BOTTOMRIGHT",
         }
-        minimap = {
+        optArgs.minimap = {
             name = "Minimap",
             desc = "Advanced, minimalistic Minimap.",
             type = "group",
@@ -2815,18 +2656,6 @@ do -- UI Tweaks
                     disabled = function() if RealUI:GetModuleEnabled(MODNAME) then return false else return true end end,
                     order = 40,
                     args = {
-                        coordDelayHide = {
-                            name = "Fade out Coords",
-                            desc = "|cffff4444Note:|r This setting currently has no effect and may be removed in a future version."
-                                .. "\n\nThe coordinate fade-out feature is not implemented in the current MinimapAdv module.",
-                            type = "toggle",
-                            disabled = function() return true end,
-                            get = function(info) return MinimapAdv.db.profile.information.coordDelayHide end,
-                            set = function(info, value)
-                                MinimapAdv.db.profile.information.coordDelayHide = value
-                            end,
-                            order = 10,
-                        },
                         minimapbuttons = {
                             name = "Hide Minimap Buttons",
                             desc = "Moves buttons attached to the Minimap to underneath and shows them on mouse-over.",
@@ -2912,43 +2741,6 @@ do -- UI Tweaks
                                 MinimapAdv:UpdateInfoPosition()
                             end,
                             order = 40,
-                        },
-                        gap1 = {
-                            name = " ",
-                            type = "description",
-                            order = 51,
-                        },
-                        position = {
-                            name = "Position",
-                            type = "group",
-                            inline = true,
-                            order = 60,
-                            args = {
-                                xoffset = {
-                                    name = "X Offset",
-                                    type = "input",
-                                    width = "half",
-                                    get = function(info) return tostring(MinimapAdv.db.profile.information.position.x) end,
-                                    set = function(info, value)
-                                        value = ValidateOffset(value)
-                                        MinimapAdv.db.profile.information.position.x = value
-                                        MinimapAdv:UpdateInfoPosition()
-                                    end,
-                                    order = 10,
-                                },
-                                yoffset = {
-                                    name = "Y Offset",
-                                    type = "input",
-                                    width = "half",
-                                    get = function(info) return tostring(MinimapAdv.db.profile.information.position.y) end,
-                                    set = function(info, value)
-                                        value = ValidateOffset(value)
-                                        MinimapAdv.db.profile.information.position.y = value
-                                        MinimapAdv:UpdateInfoPosition()
-                                    end,
-                                    order = 20,
-                                },
-                            },
                         },
                     },
                 },
@@ -3536,24 +3328,91 @@ do -- UI Tweaks
             },
         }
     end
-    optArgs.uiTweaks = {
-        name = L["Tweaks_UITweaks"],
-        desc = L["Tweaks_UITweaksDesc"],
+    local screenSaver do
+        local MODNAME = "ScreenSaver"
+        local ScreenSaver = RealUI:GetModule(MODNAME)
+        screenSaver = {
+            name = "Screen Saver",
+            desc = "Dims the screen when you are AFK.",
+            type = "group",
+            childGroups = "tab",
+            args = {
+                header = {
+                    name = "Screen Saver",
+                    type = "header",
+                    order = 10,
+                },
+                desc = {
+                    name = "Dims the screen when you are AFK.",
+                    type = "description",
+                    fontSize = "medium",
+                    order = 20,
+                },
+                enabled = {
+                    name = "Enabled",
+                    desc = "Enable/Disable the Screen Saver module.",
+                    type = "toggle",
+                    get = function() return RealUI:GetModuleEnabled(MODNAME) end,
+                    set = function(info, value)
+                        RealUI:SetModuleEnabled(MODNAME, value)
+                    end,
+                    order = 30,
+                },
+                gap1 = {
+                    name = " ",
+                    type = "description",
+                    order = 31,
+                },
+                general = {
+                    name = "General",
+                    desc = "|cff888888Disabled when the Screen Saver module is not enabled.|r",
+                    type = "group",
+                    inline = true,
+                    disabled = function() return not RealUI:GetModuleEnabled(MODNAME) end,
+                    order = 40,
+                    args = {
+                        combatwarning = {
+                            name = "Combat Warning",
+                            desc = "Play a warning sound if you enter combat while AFK.",
+                            type = "toggle",
+                            get = function() return ScreenSaver.db.profile.combatwarning end,
+                            set = function(info, value)
+                                ScreenSaver.db.profile.combatwarning = value
+                            end,
+                            order = 30,
+                        },
+                    },
+                },
+            },
+        }
+    end
+    optArgs.frames = {
+        name = "Frames and positions",
         type = "group",
-        order = order,
         args = {
             header = {
-                name = L["Tweaks_UITweaks"],
+                name = "Frames and positions",
+                type = "header",
+                order = 0,
+            },
+            editMode = editMode,
+            frameMover = frameMover,
+        },
+    }
+    optArgs.extras = {
+        name = "Extras",
+        type = "group",
+        args = {
+            header = {
+                name = "Extras",
                 type = "header",
                 order = 0,
             },
             altPowerBar = altPowerBar,
             cooldown = cooldown,
-            editMode = editMode,
             eventNotify = eventNotify,
-            frameMover = frameMover,
-            minimap = minimap,
             mirrorBar = mirrorBar,
+            screenSaver = screenSaver,
             instantLoot = {
                 name = "Instant loot",
                 desc = "Loot everything immediately when auto-loot is on, without showing the loot window."
@@ -3582,31 +3441,21 @@ do -- UI Tweaks
     local InterfaceTweaks = RealUI:GetModule("InterfaceTweaks")
     local tweaks = InterfaceTweaks:GetTweaks()
     for tag, info in next, tweaks do
-        optArgs.uiTweaks.args[tag] = {
-            name = L[info.name],
-            desc = L[info.name.."Desc"],
-            type = "toggle",
-            get = function() return InterfaceTweaks.db.global[tag] end,
-            set = function(_, value)
-                InterfaceTweaks.db.global[tag] = value
-                if info.setEnabled then
-                    info.setEnabled(value)
+        -- "bindings" is set to on at every login and never read.
+        if tag ~= "bindings" then
+            local page = tag == "dragFrames" and optArgs.frames or optArgs.extras
+            page.args[tag] = {
+                name = L[info.name],
+                desc = L[info.name.."Desc"] .. "\n\nAccount-wide.",
+                type = "toggle",
+                get = function() return InterfaceTweaks.db.global[tag] end,
+                set = function(_, value)
+                    InterfaceTweaks.db.global[tag] = value
+                    if info.setEnabled then
+                        info.setEnabled(value)
+                    end
                 end
-            end
-        }
+            }
+        end
     end
 end
-
---[[
-local core do
-    order = order + 1
-    core = {
-        name = "Skins",
-        desc = "Toggle skinning of UI frames.",
-        type = "group",
-        order = order,
-        args = {
-        }
-    }
-end
-]]

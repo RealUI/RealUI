@@ -95,34 +95,63 @@ local function CreateSystemsConfig()
             },
         }
 
-        -- Dynamically add module toggles
+        -- A module with a page is switched there and only shows its state here
+        -- (SP-D10). The others have no page, so this is their switch.
+        local modulePages = {
+            CooldownCount = { target = "cooldown", place = "Extras > Cooldown Count" },
+            EventNotifier = { target = "eventNotify", place = "Extras > Event Notifier" },
+            FrameMover = { target = "frameMover", place = "Frames and positions > Frame Mover" },
+            SpellAlerts = { target = "spellAlerts", place = "HuD > Spell Alerts" },
+        }
         local modules = RealUI.ModuleFramework:GetRegisteredModules()
+        local moduleArgs = systemsConfig.args.moduleFramework.args.modules.args
         local order = 10
         for name, info in pairs(modules) do
-            order = order + 1
+            order = order + 2
             local state = RealUI.ModuleFramework:GetModuleState(name)
+            local page = modulePages[name]
 
-            systemsConfig.args.moduleFramework.args.modules.args[name] = RealUI.NeedsReload({
-                name = name,
-                desc = ("Type: %s\nState: %s"):format(info.type, state),
-                type = "toggle",
-                get = function()
-                    local currentState = RealUI.ModuleFramework:GetModuleState(name)
-                    return currentState == "enabled"
-                end,
-                set = function(_, value)
-                    if value then
-                        RealUI.ModuleFramework:EnableModule(name)
-                    else
-                        RealUI.ModuleFramework:DisableModule(name)
-                    end
-                    -- Refresh the config to show updated state
-                    _G.C_Timer.After(0.1, function()
-                        _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("RealUI")
-                    end)
-                end,
-                order = order,
-            })
+            if page then
+                moduleArgs[name] = {
+                    name = function()
+                        local isEnabled = RealUI.ModuleFramework:GetModuleState(name) == "enabled"
+                        return ("%s: %s. Change it on %s."):format(name, isEnabled and "on" or "off", page.place)
+                    end,
+                    type = "description",
+                    width = "double",
+                    fontSize = "medium",
+                    order = order,
+                }
+                moduleArgs[name.."Page"] = {
+                    name = "Open its page",
+                    type = "execute",
+                    func = function() RealUI.ToggleConfig(page.target) end,
+                    order = order + 1,
+                }
+            else
+                moduleArgs[name] = RealUI.NeedsReload({
+                    name = name,
+                    desc = ("Type: %s\nState: %s"):format(info.type, state),
+                    type = "toggle",
+                    width = "full",
+                    get = function()
+                        local currentState = RealUI.ModuleFramework:GetModuleState(name)
+                        return currentState == "enabled"
+                    end,
+                    set = function(_, value)
+                        if value then
+                            RealUI.ModuleFramework:EnableModule(name)
+                        else
+                            RealUI.ModuleFramework:DisableModule(name)
+                        end
+                        -- Refresh the config to show updated state
+                        _G.C_Timer.After(0.1, function()
+                            _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("RealUI")
+                        end)
+                    end,
+                    order = order,
+                })
+            end
         end
     end
 
@@ -347,26 +376,6 @@ local function CreateSystemsConfig()
                                 RealUI.LayoutManager:ToggleLayout()
                             end,
                             order = 3,
-                        },
-                    },
-                },
-                autoSwitch = {
-                    name = "Auto-Switch Settings",
-                    type = "group",
-                    inline = true,
-                    order = 30,
-                    args = {
-                        enabled = {
-                            name = "Enable Auto-Switch",
-                            desc = "Automatically switch layouts based on specialization",
-                            type = "toggle",
-                            get = function()
-                                return RealUI.LayoutManager:IsAutoSwitchEnabled()
-                            end,
-                            set = function(info, value)
-                                RealUI.LayoutManager:SetAutoSwitchEnabled(value)
-                            end,
-                            order = 1,
                         },
                     },
                 },
