@@ -253,7 +253,7 @@ The system can automatically switch layouts based on your specialization.
                 -- `/realui resetchar` does NOT clear it — ResetCharacter only
                 -- touches db.char.init — which is exactly how a tester hit a
                 -- ticked box on what they expected to be a clean slate.
-                linkCheck.text:SetText("Link layouts (DPS/Tank and Healing share HuD positions)"
+                linkCheck.text:SetText(L["Layout_Link"] .. " (DPS/Tank and Healing share HuD positions)"
                     .. ScopeLine("Install_ScopeAccount"))
                 linkCheck.text:SetJustifyH("LEFT")
                 linkCheck:SetScript("OnClick", function(btn)
@@ -276,7 +276,7 @@ The system can automatically switch layouts based on your specialization.
                 nagaCheck.text:SetPoint("LEFT", nagaCheck, "RIGHT", 4, 0)
                 nagaCheck.text:SetJustifyH("LEFT")
                 -- B272: one choice for the character, on both layout profiles.
-                nagaCheck.text:SetText("Enable Razer Naga action bar (4x3 grid)"
+                nagaCheck.text:SetText("Bar 6 (Razer Naga), 4 rows of 3 buttons"
                     .. ScopeLine("Install_ScopeNagaBar"))
                 nagaCheck:SetScript("OnClick", function(btn)
                     if RealUI.InstallWizard then
@@ -348,7 +348,7 @@ The system can automatically switch layouts based on your specialization.
             else
                 self.stageText:SetText("Action bar layout options are unavailable; "
                     .. "the default arrangement will be used. You can change it later "
-                    .. "in HuD config > Action Bars > Layout.")
+                    .. "on the Action Bars page, Layout tab.")
             end
         end,
         onHide = function()
@@ -376,7 +376,7 @@ The system can automatically switch layouts based on your specialization.
                 RealUI.FramesStage.Party.Show(self.content)
             else
                 self.stageText:SetText("Party frame options are unavailable; the default arrangement "
-                    .. "will be used. You can change it later in HuD config > Unit Frames > Groups > Party / Raid.")
+                    .. "will be used. You can change it later on the Unit Frames page, Groups > Party / Raid.")
             end
         end,
         onHide = function()
@@ -405,7 +405,7 @@ The system can automatically switch layouts based on your specialization.
                 RealUI.FramesStage.Auras.Show(self.content)
             else
                 self.stageText:SetText("Buff and debuff options are unavailable; the default arrangement "
-                    .. "will be used. You can change it later in the Auras panel.")
+                    .. "will be used. You can change it later on the Auras page.")
             end
         end,
         onHide = function()
@@ -486,33 +486,17 @@ Configure optional quality of life features:
                 local label = self.content:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
                 label:SetPoint("TOPLEFT", self.content, "TOPLEFT", 10, -50)
                 label:SetJustifyH("LEFT")
-                label:SetText("Default repair mount (if owned):" .. ScopeLine("Install_ScopeAccount"))
+                label:SetText("Repair Mount (if owned):" .. ScopeLine("Install_ScopeNagaBar"))
                 self.repairMountLabel = label
             end
             self.repairMountLabel:Show()
 
             if not self.repairMountDropdown then
-                -- Known repair mounts: mountID, name
-                local repairMounts = {
-                    {id = 280, name = "Traveler's Tundra Mammoth"},
-                    {id = 460, name = "Grand Expedition Yak"},
-                    {id = 1039, name = "Mighty Caravan Brutosaur"},
-                    {id = 2237, name = "Grizzly Hills Packmaster"},
-                }
-
                 local dropdown = _G.CreateFrame("Frame", "RealUIWizardRepairMount", self.content, "UIDropDownMenuTemplate")
                 dropdown:SetPoint("TOPLEFT", self.repairMountLabel, "BOTTOMLEFT", -16, -4)
 
                 local selectedMount = 0
-                local ownedMounts = {}
-
-                -- Check which repair mounts the player owns
-                for _, mount in _G.ipairs(repairMounts) do
-                    local name, _, _, _, isUsable, _, _, _, _, _, isCollected = _G.C_MountJournal.GetMountInfoByID(mount.id)
-                    if isCollected then
-                        ownedMounts[#ownedMounts + 1] = {id = mount.id, name = name or mount.name, isUsable = isUsable}
-                    end
-                end
+                local ownedMounts = RealUI:GetRepairMounts()
 
                 local function GetSelectedName()
                     for _, m in _G.ipairs(ownedMounts) do
@@ -521,15 +505,14 @@ Configure optional quality of life features:
                     return "None"
                 end
 
-                -- X9: start from the stored mount (db.global.qol, account)
-                -- when this character still owns it, else from None. The
+                -- X9: start from the mount in effect on this profile
+                -- when this character owns it, else from None. The
                 -- start is kept as the seed: Complete writes only a pick that
                 -- differs from it. A pick made earlier in this run wins. Run on
                 -- every show: the dropdown is built once per session, a run's
                 -- stageData is new on every Start.
                 function dropdown.Reseed()
-                    local qol = RealUI.db and RealUI.db.global.qol
-                    local storedMount = qol and qol.repairMountID or 0
+                    local storedMount = RealUI:GetRepairMount()
                     selectedMount = 0
                     for _, m in _G.ipairs(ownedMounts) do
                         if m.id == storedMount then
@@ -673,11 +656,10 @@ Configure optional quality of life features:
 RealUI has been successfully configured!
 
 You can access RealUI settings at any time by typing:
-• /realui - Main configuration
-• /real - Quick access
+• /realui or /real - The bar with the HuD pages
 • /realadv - All settings in one window
 
-To reposition UI elements, use Config Mode from the settings menu.
+To move frames of the HuD, tick ]]..L["HuD_ShowElements"]..[[ on that bar and drag them.
 
 Enjoy your new interface!
 ]],
