@@ -143,7 +143,10 @@ function HuDPositioning:LoadHuDSize()
     if db and db.profile and db.profile.settings then
         local savedSize = db.profile.settings.hudSize
         if savedSize and HUD_SIZES[savedSize] then
-            hudState.currentSize = savedSize
+            -- A stored 3 (from before it was refused) has no offsets and draws
+            -- as 2: it is read as 2, and stays as it is. Its own scale is kept,
+            -- as the bar heights of such a profile were measured with it.
+            hudState.currentSize = RealUI.hudSizeOffsets[savedSize] and savedSize or 2
             hudState.currentScale = HUD_SIZES[savedSize].scale
             debug("Loaded HuD size:", savedSize, "Scale:", hudState.currentScale)
         else
@@ -167,6 +170,13 @@ end
 
 function HuDPositioning:SaveHuDSize()
     debug("Saving HuD size to database")
+
+    -- Size 3 is this file's own, for the calculated defaults on 2160 high
+    -- screens. The setting is 1 or 2: nothing has offsets for a third.
+    if not RealUI.hudSizeOffsets[hudState.currentSize] then
+        debug("HuD size not saved, no offsets for:", hudState.currentSize)
+        return false
+    end
 
     local db = RealUI.db
     if db and db.profile and db.profile.settings then
