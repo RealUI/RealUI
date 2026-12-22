@@ -101,6 +101,21 @@ function ProfileSystem:GetDatabaseDefaults()
             settings = {
                 hudSize = 2,
             },
+            -- What the Infobar's blocks do: the hearthstones of the two clicks and
+            -- auto-repair. No `repairMount` here: an absent one means none was
+            -- chosen, and RealUI:GetRepairMount picks the faction's. Core.lua and
+            -- ProfileSystem.lua must agree.
+            infobar = {
+                hearthstone = {
+                    primary = 6948, -- Hearthstone
+                    secondary = 140192, -- Dalaran Hearthstone
+                },
+                autoRepair = {
+                    enabled = true,
+                    useGuildFunds = false,
+                    confirmAbove = 10000, -- gold; 0 never asks for size alone
+                },
+            },
             profileVersion = PROFILE_VERSION
             -- scopeLinks moved to the char section above — ProfileCoordinator
             -- stores link state per-character, not per-profile.
