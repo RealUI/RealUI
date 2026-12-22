@@ -5,18 +5,22 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 --
 -- For any key in the Systems_Menu options table args, that key should not also
 -- appear as a direct child key in any other Advanced_Options subgroup
--- (Core, CombatText, Inventory, Skins, Tooltips, UI Tweaks).
+-- (the pages listed below).
 
 ---------------------------------------------------------------------------
 -- The other Advanced_Options subgroups, by page name (configTargets)
 ---------------------------------------------------------------------------
 local OTHER_SUBGROUPS = {
-    "core",
-    "combatText",
+    "overview",
+    "infobar",
+    "minimap",
     "inventory",
-    "skins",
     "tooltips",
-    "uiTweaks",
+    "combatText",
+    "skins",
+    "frames",
+    "extras",
+    "components",
 }
 
 ---------------------------------------------------------------------------
