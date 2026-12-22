@@ -448,7 +448,7 @@ function RealUI.UpdateUIScale(newScale, fromConfig)
                     "UI Scale Conflict",
                     true,
                     "WoW's 'Use UI Scale' was enabled and has been disabled. "
-                        .. "RealUI manages UI scaling — adjust scale in /realui > Skins instead.",
+                        .. "RealUI manages UI scaling — adjust scale on the Appearance page (/realadv) instead.",
                     nil,
                     [[Interface\AddOns\RealUI\Media\Notification_Alert]]
                 )
@@ -479,7 +479,7 @@ function RealUI.UpdateUIScale(newScale, fromConfig)
                             "UI Scale Conflict",
                             true,
                             "WoW's 'Use UI Scale' was re-disabled. "
-                                .. "RealUI manages UI scaling — adjust scale in /realui > Skins instead.",
+                                .. "RealUI manages UI scaling — adjust scale on the Appearance page (/realadv) instead.",
                             nil,
                             [[Interface\AddOns\RealUI\Media\Notification_Alert]]
                         )
