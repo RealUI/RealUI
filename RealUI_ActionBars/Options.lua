@@ -348,19 +348,21 @@ local function AuxBarOptions(displayName, order, getDB, key)
     }
 end
 
--- B313: the stance bar's dock, a choice the pet bar does not have.
+-- B313: the stance bar's dock, a choice the pet bar does not have. The words
+-- are the setup wizard's (Core/FramesStage.lua, STANCE_OPTIONS).
 local STANCE_DOCK_NAMES = {
-    row = "Old position (a row)",
-    left = "Column left of the centre bars",
-    right = "Column right of the centre bars",
+    row = "Old position",
+    left = "Left column",
+    right = "Right column",
 }
 local function StanceBarOptions()
     local group = AuxBarOptions("Stance Bar", 7, function() return AB.dbStanceBar.profile end, "stance")
     group.args.dock = {
         type = "select", name = "Placement", order = 1.5, width = "double",
         values = STANCE_DOCK_NAMES, sorting = { "row", "left", "right" },
-        desc = "A row left of the centre bars (the old position), or a column of buttons beside them. "
-            .. "Choosing one puts the bar on that spot; you can still drag it in Edit Mode.",
+        desc = "Old position: a row left of the centre bars. Left column, Right column: a column of buttons beside them. "
+            .. "Choosing one puts the bar on that spot; you can still drag it in Edit Mode. "
+            .. "This layout only; the setup wizard sets both.",
         get = function() return private.GetStanceDock() end,
         set = function(_, value) private.SetStanceDock(value) end,
     }
