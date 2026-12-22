@@ -47,7 +47,7 @@ local WIZARD_SETTINGS = {
     {
         target = "other",
         path   = "general.layout",
-        label  = "layout (HuD Config → Other → Layout)",
+        label  = "layout (HuD → General → Layout)",
     },
 }
 
