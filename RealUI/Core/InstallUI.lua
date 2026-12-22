@@ -125,8 +125,9 @@ InstallUI.skipButton = skipButton
 
 -- Close button
 local closeButton = _G.CreateFrame("Button", nil, InstallUI, "UIPanelCloseButton")
+closeButton:SetPoint("TOPRIGHT", 1.2, 0) -- as Aurora's windows (UIPanelCloseButtonDefaultAnchors)
 closeButton:SetScript("OnClick", function()
-    InstallUI:Hide()
+    RealUI.InstallWizard:Close()
 end)
 InstallUI.closeButton = closeButton
 
