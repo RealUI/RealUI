@@ -149,9 +149,17 @@ local VALID_POSITION = { bars = true, side = true }
 function UnitFrames:GetGroupPosition()
     local own = GetGroupLayoutDB().position
     if VALID_POSITION[own] then return own end
+    return self:GetGroupPositionDefault()
+end
+
+--- The account default on its own, and whether the current layout has a
+--- choice that wins over it (SP-D8: the Party / Raid tab shows both).
+function UnitFrames:GetGroupPositionDefault()
     local account = RealUI:GetLayoutDefault("group")
-    if VALID_POSITION[account] then return account end
-    return "bars"
+    return VALID_POSITION[account] and account or "bars"
+end
+function UnitFrames:HasOwnGroupPosition()
+    return VALID_POSITION[GetGroupLayoutDB().position] or false
 end
 
 --- Move the pre-4.3.0 saved positions (`units.raid.framePoint`,
@@ -960,11 +968,12 @@ function UnitFrames:ResetGroupPositions()
     self:UpdateGroupAnchors()
 end
 
---- Write the current layout's position choice ("bars" or "side") and apply
+--- Write the current layout's position choice ("bars" or "side"; nil to
+--- follow the account default) and apply
 --- it (task 5.8: the "Raid and party position" select). A saved drag on this
 --- layout keeps winning over the choice until it is reset (IsLinked).
 function UnitFrames:SetGroupPosition(value)
-    if not VALID_POSITION[value] then return end
+    if value ~= nil and not VALID_POSITION[value] then return end
     GetGroupLayoutDB().position = value
     self:UpdateGroupAnchors()
 end
