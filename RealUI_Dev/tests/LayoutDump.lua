@@ -473,7 +473,7 @@ local function DumpPartyOrientation(out, UF)
     local mixed = UF.GetPartyOrientationEverywhere and UF:GetPartyOrientationEverywhere() == nil
     out:Check(false, "M3 party: the header stands as a %s, this profile reads a %s: %s", headerWord, profileWord,
         mixed and "the layouts differ, and every load builds the header from the layout 1 profile (B301);"
-            .. " Horizontal party layout sets both"
+            .. " Party frames in a row sets both"
         or "the header is set at the spawn; reload after a change")
 end
 
