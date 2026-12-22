@@ -120,6 +120,50 @@ function RealUI:GetLayoutDefault(key)
     end
 end
 
+--- The one writer of `layoutDefaults` (the setup wizard, the new-defaults
+--- item for the boss frames). The caller places the frames again.
+function RealUI:SetLayoutDefault(key, value)
+    local global = self.db.global
+    if type(global.layoutDefaults) ~= "table" then
+        global.layoutDefaults = {}
+    end
+    global.layoutDefaults[key] = value
+end
+
+-- The repair mounts the setup wizard and the Infobar page offer.
+local REPAIR_MOUNTS = { 280, 284, 460, 2237, 1039 }
+
+--- The ones this character owns: a list of { id, name }.
+function RealUI:GetRepairMounts()
+    local mounts = {}
+    local journal = _G.C_MountJournal
+    if not (journal and journal.GetMountInfoByID) then return mounts end
+    for _, mountID in ipairs(REPAIR_MOUNTS) do
+        local name, _, _, _, _, _, _, _, _, hidden, collected = journal.GetMountInfoByID(mountID)
+        if name and collected and not hidden then -- hidden: the other faction's
+            mounts[#mounts + 1] = { id = mountID, name = name }
+        end
+    end
+    return mounts
+end
+
+--- The repair mount in effect on the profile in use, 0 for none. Nothing
+--- chosen: the faction's Traveler's Tundra Mammoth, as the Durability block.
+function RealUI:GetRepairMount()
+    local infobar = self.db.profile.infobar
+    return infobar and infobar.repairMount
+        or (_G.UnitFactionGroup("player") == "Alliance" and 284 or 280)
+end
+
+--- The wizard's repair mount, for both layouts and the profiles of this
+--- character's specs. The Infobar page writes the profile in use alone.
+function RealUI:SetRepairMountAllLayouts(mountID)
+    for _, profile in ipairs(self.LayoutManager:GetProfileTables()) do
+        profile.infobar = profile.infobar or {}
+        profile.infobar.repairMount = mountID
+    end
+end
+
 -- Profile to Layout Mapping
 private.profileToLayout = {
     ["RealUI"] = 1,
@@ -176,7 +220,7 @@ do
             verinfo = {},
             patchedTOC = 0,
             currency = {},
-            qol = {
+            qol = { -- not read any more: profile.infobar.repairMount is the one key
                 repairMountID = 0
             },
             unifiedProfilesMigrated = false, -- Migration marker for unified profile system
@@ -407,6 +451,10 @@ function RealUI:Taint_Logging_Toggle()
     _G.ReloadUI()
 end
 
+-- Every word below, for the message an unknown one gets.
+local CONFIG_OPTIONS = "setup, display, newdefaults, editmode [reset | restore], grid [spacing], setupauras, "
+    .. "grid2update, grid2setpos, reset, resetchar, resetall, resetinventory, devcheck"
+
 function RealUI:ChatCommand_Config(input)
     -- Handle subcommands
     if input and input ~= "" then
@@ -629,6 +677,9 @@ function RealUI:ChatCommand_Config(input)
             else
                 print(("|cffff9900  %d setting(s) differ from shipping defaults.|r"):format(found))
             end
+            return
+        elseif command then
+            print(L["Slash_UnknownOption"]:format(command, CONFIG_OPTIONS))
             return
         end
     end
@@ -1012,6 +1063,19 @@ _G.StaticPopupDialogs["PUDRUIRELOADUI"] = {
     hideOnEscape = true,
     notClosableByLogout = false
 }
+
+_G.StaticPopupDialogs["RUI_ChangeHuDSize"] = {
+    text = L["HuD_AlertHuDChangeSize"],
+    button1 = _G.OKAY,
+    OnAccept = function()
+        RealUI:ReloadUIDialog()
+    end,
+    timeout = 0,
+    whileDead = true,
+    hideOnEscape = true,
+    notClosableByLogout = false,
+}
+
 --- True while the install wizard is on screen mid-flow.
 --- STAGE_COMPLETE is -1; every real stage is >= 0.
 function RealUI:IsInstallWizardActive()
@@ -1126,16 +1190,6 @@ function RealUI:OnInitialize()
     -- Initialize HuD Positioning System
     if self.HuDPositioning then
         self.HuDPositioning:Initialize()
-    end
-
-    -- Initialize Frame Movement System
-    if self.FrameMover then
-        self.FrameMover:Initialize()
-    end
-
-    -- Initialize Configuration Mode System
-    if self.ConfigMode then
-        self.ConfigMode:Initialize()
     end
 
     -- Initialize Performance Monitor System
@@ -1476,7 +1530,7 @@ function RealUI:OnInitialize()
             if self.LayoutManager then
                 local layoutId = tonumber(input)
                 if layoutId then
-                    local success = self.LayoutManager:SwitchToLayout(layoutId)
+                    local success = self.LayoutManager:SetLayout(layoutId)
                     print("Layout switch to", layoutId, success and "succeeded" or "failed")
                 else
                     print("Usage: /layoutswitch <1|2>")
@@ -1494,38 +1548,6 @@ function RealUI:OnInitialize()
                 print("Layout toggle", success and "succeeded" or "failed")
             else
                 print("LayoutManager not available")
-            end
-        end
-    )
-
-    -- Frame positioning and movement commands
-    self:RegisterChatCommand(
-        "framemover",
-        function(input)
-            if self.FrameMover then
-                if input == "status" then
-                    self.FrameMover:PrintStatus()
-                elseif input == "config" then
-                    self.FrameMover:ToggleConfigMode()
-                elseif input == "reset" then
-                    self.FrameMover:ResetAllPositions()
-                    print("All frame positions reset")
-                else
-                    print("Usage: /framemover <status|config|reset>")
-                end
-            else
-                print("FrameMover not available")
-            end
-        end
-    )
-    self:RegisterChatCommand(
-        "configmode",
-        function()
-            if self.ConfigMode then
-                self.ConfigMode:ToggleConfigMode()
-                print("Config mode", self.ConfigMode:IsConfigModeActive() and "enabled" or "disabled")
-            else
-                print("ConfigMode not available")
             end
         end
     )
@@ -1584,17 +1606,16 @@ function RealUI:OnInitialize()
     self:RegisterChatCommand(
         "hudsize",
         function(input)
-            if self.HuDPositioning then
+            if self.LayoutManager then
                 local sizeId = tonumber(input)
-                if sizeId then
-                    local success = self.HuDPositioning:SetHuDSize(sizeId)
-                    print("HuD size change to", sizeId, success and "succeeded" or "failed")
+                if self.LayoutManager:SetHuDSize(sizeId) then
+                    print("HuD size change to", sizeId, "succeeded")
                 else
-                    print("Usage: /hudsize <1|2|3>")
-                    print("1 = Small, 2 = Large, 3 = Extra Large")
+                    print("Usage: /hudsize <1|2>")
+                    print("1 = Small, 2 = Large")
                 end
             else
-                print("HuDPositioning not available")
+                print("LayoutManager not available")
             end
         end
     )
@@ -1819,28 +1840,6 @@ function RealUI:OnInitialize()
                 self.FeedbackSystem:PrintHistory(count)
             else
                 print("FeedbackSystem not available")
-            end
-        end
-    )
-
-    -- Resolution Optimizer commands
-    self:RegisterChatCommand(
-        "resoptimizer",
-        function(input)
-            if self.ResolutionOptimizer then
-                if input == "status" then
-                    self.ResolutionOptimizer:PrintStatus()
-                elseif input == "optimize" then
-                    local success = self.ResolutionOptimizer:ApplyOptimizations(true)
-                    print("Resolution optimization", success and "applied" or "failed")
-                elseif input == "reset" then
-                    local success = self.ResolutionOptimizer:ResetOptimizations()
-                    print("Resolution optimizations", success and "reset" or "failed")
-                else
-                    print("Usage: /resoptimizer <status|optimize|reset>")
-                end
-            else
-                print("ResolutionOptimizer not available")
             end
         end
     )
