@@ -900,11 +900,11 @@ do -- UnitFrames
                         end,
                         order = 42,
                     },
-                    -- The "Private Auras" toggle moved to the Auras page's
-                    -- Player tab in 4.3.0 (aura-setup-review 6.1, AS-D12 a).
+                    -- The "Private Auras" toggle moved to the Auras page in 4.3.0
+                    -- (aura-setup-review 6.1, AS-D12 a), now its All rows tab.
                     -- Health Bar Colors
                     healthBarHeader = {
-                        name = "Health Bar Colors",
+                        name = "Health Bar Colors (player, target and boss)",
                         type = "header",
                         hidden = function() return not UnitFrames.db.profile.misc.alternativeBarStyle end,
                         order = 50,
@@ -1177,6 +1177,12 @@ do -- UnitFrames
                 disabled = function() return not(RealUI:GetModuleEnabled(MODNAME)) end,
                 order = 30,
                 args = {
+                    bossArena = {
+                        name = L["UnitFrames_BossArena"],
+                        type = "group",
+                        order = 5,
+                        args = {}
+                    },
                     boss = {
                         name = _G.BOSS,
                         type = "group",
@@ -1536,19 +1542,6 @@ do -- UnitFrames
 
     local ufArgs = optArgs.unitframes.args
     CombatFader:AddFadeConfig("UnitFrames", ufArgs.general, 50, true)
-    do -- import hideRaidFilters from minimap
-        local MinimapAdv = RealUI:GetModule("MinimapAdv")
-        ufArgs.groups.args.raid.args.hideRaidFilters = {
-            type = "toggle",
-            name = L["Raid_HideRaidFilter"],
-            desc = L["Raid_HideRaidFilterDesc"],
-            get = function(info) return MinimapAdv.db.profile.information.hideRaidFilters end,
-            set = function(info, value)
-                MinimapAdv.db.profile.information.hideRaidFilters = value
-            end,
-            order = 50,
-        }
-    end
     --[[ B122/B123: pin a secondary frame to the primary it belongs to.
 
          Only the SECONDARY frames get this. Anchoring the player frame to the
@@ -1636,7 +1629,7 @@ do -- UnitFrames
             end,
         }
         -- B353: drops the drag or pin on this profile, so the offsets above
-        -- drive the frame again; greyed while there is none (as the Boss tab's).
+        -- drive the frame again; greyed while there is none (as the Boss and arena tab's).
         if UnitFrames:IsFollowerUnit(unitSlug) then
             unit.args.positionReset = {
                 name = L["UnitFrames_GroupPositionReset"],
@@ -1728,33 +1721,6 @@ do -- UnitFrames
                 order = 35,
             }
         end
-        -- The anchor-width slider drives the shared UFHorizontal position key
-        -- (the gap between the player and target frames), so it only belongs
-        -- on the two anchored frames.
-        if unitSlug == "player" or unitSlug == "target" then
-            unit.args.anchorWidth = {
-                name = L["UnitFrames_AnchorWidth"],
-                desc = L["UnitFrames_AnchorWidthDesc"],
-                type = "range",
-                width = "full",
-                min = 0,
-                max = round(uiWidth * 0.5),
-                step = 1,
-                bigStep = 4,
-                order = 30,
-                get = function(info)
-                    local pos = safePositions()
-                    return pos and pos["UFHorizontal"] or 200
-                end,
-                set = function(info, value)
-                    local pos = safePositions()
-                    if pos then
-                        writePosition("UFHorizontal", value)
-                        RealUI:UpdatePositioners()
-                    end
-                end,
-            }
-        end
         -- B14: per-unit width/height for every unit frame. All six units go
         -- through db.units[unit].size + UnitFrames:ResizeFrames(), which uses
         -- the frame's ApplySize (defined for all angled frames). The small
@@ -1797,164 +1763,203 @@ do -- UnitFrames
             end,
         }
     end
-    local groups = ufArgs.groups.args
-    for groupSlug, group in next, groups do
-        if groupSlug == "boss" or groupSlug == "arena" then
-            local args = groupSlug == "boss" and group.args or group.args.options.args
-            -- layout-blueprint 6.5: one setting for both kinds (LB-D8 a), shown
-            -- on both tabs. Applied at once, as LB-D22 decided for the raid
-            -- controls; in combat when combat ends, with one chat line. The
-            -- choice is UnitFrames:SetBossPlacement's, in one place.
-            local function NearTargetChosen()
-                return UnitFrames:GetBossPlacement() == "target"
-            end
-            args.placement = {
-                name = L["UnitFrames_BossPlacement"],
-                desc = L["UnitFrames_BossPlacementDesc"],
-                type = "select",
-                width = "full",
-                order = 1,
-                values = {
-                    target = L["UnitFrames_BossPlacementTarget"],
-                    edge = L["UnitFrames_BossPlacementEdge"],
-                },
-                sorting = { "target", "edge" },
-                get = function() return UnitFrames:GetBossPlacement() end,
-                set = function(_, value)
-                    if UnitFrames:SetBossPlacement(value) and _G.InCombatLockdown() then
-                        _G.print(L["UnitFrames_BossPlacementCombat"])
-                    end
-                end,
-            }
-            -- LB-D30 a: clears a boss and an arena drag of either kind on this
-            -- profile; greyed while there is none (as the Party / Raid tab's).
-            args.positionReset = {
-                name = L["UnitFrames_GroupPositionReset"],
-                desc = L["UnitFrames_BossPositionResetDesc"],
-                type = "execute",
-                order = 1.5,
-                disabled = function()
-                    return not (UnitFrames.HasBossDrag and UnitFrames:HasBossDrag())
-                end,
-                func = function()
-                    UnitFrames:ResetBossPositions()
-                    if _G.InCombatLockdown() then
-                        _G.print(L["UnitFrames_BossPlacementCombat"])
-                    end
-                end,
-            }
-            args.horizontal = {
-                name = L["HuD_Horizontal"],
-                desc = L["UnitFrames_BossPlacementEdgeOnly"],
-                disabled = NearTargetChosen,
+    -- One home for the gap between the player and target frames: the slider
+    -- drives the shared UFHorizontal position key, so it stands above the unit
+    -- tabs. Added after the loop above, which treats every group in there as a
+    -- unit frame.
+    units.playerTarget = {
+        name = L["UnitFrames_PlayerTarget"],
+        type = "group",
+        inline = true,
+        order = 1,
+        args = {
+            anchorWidth = {
+                name = L["UnitFrames_AnchorWidth"],
+                desc = L["UnitFrames_AnchorWidthDesc"],
                 type = "range",
                 width = "full",
-                min = -round(uiWidth * 0.85),
-                max = -30,
+                min = 0,
+                max = round(uiWidth * 0.5),
                 step = 1,
                 bigStep = 4,
+                order = 10,
                 get = function(info)
                     local pos = safePositions()
-                    return pos and pos["BossX"] or -32
+                    return pos and pos["UFHorizontal"] or 200
                 end,
                 set = function(info, value)
                     local pos = safePositions()
                     if pos then
-                        writePosition("BossX", value)
+                        writePosition("UFHorizontal", value)
                         RealUI:UpdatePositioners()
                     end
                 end,
-                order = 2,
-            }
-            args.vertical = {
-                name = L["HuD_Vertical"],
-                desc = L["UnitFrames_BossPlacementEdgeOnly"],
-                disabled = NearTargetChosen,
-                type = "range",
-                width = "full",
-                min = -round(uiHeight * 0.4),
-                max = round(uiHeight * 0.4),
-                step = 1,
-                bigStep = 2,
-                get = function(info)
-                    local pos = safePositions()
-                    return pos and pos["BossY"] or 314
-                end,
-                set = function(info, value)
-                    local pos = safePositions()
-                    if pos then
-                        writePosition("BossY", value)
-                        RealUI:UpdatePositioners()
-                    end
-                end,
-                order = 4,
-            }
-            args.gap = {
-                name = L["UnitFrames_Gap"],
-                desc = L["UnitFrames_GapDesc"],
-                type = "range",
-                -- The default is 15 (3 between the frames plus the 10-high cast bar
-                -- that hangs 2 below each), so the range holds it; a max of 10 stored
-                -- 10 on any touch and put each cast bar 2 into the next frame.
-                min = 0, max = 30, step = 1,
-                get = function(info) return UnitFrames.db.profile.boss.gap end,
-                set = function(info, value)
-                    UnitFrames.db.profile.boss.gap = value
-                    -- Re-chain frames 2 to 5 now (secure frames: through the group queue).
-                    if UnitFrames.ChainBossColumn and UnitFrames.QueueSecure then
-                        UnitFrames.QueueSecure(function()
-                            UnitFrames:ChainBossColumn("boss")
-                            UnitFrames:ChainBossColumn("arena")
-                        end)
-                    end
-                end,
-                order = 6,
-            }
-            if groupSlug == "boss" then
-                args.altPowerOnly = {
-                    name = "Power Bar Only With Alt Power",
-                    desc = "Hide the boss power bar unless the encounter provides alternative power. Leaving this off keeps boss mana visible on drain/interrupt fights.",
-                    type = "toggle",
-                    width = "full",
-                    order = 8,
-                    get = function() return UnitFrames.db.profile.boss.altPowerOnly end,
-                    set = function(_, val)
-                        UnitFrames.db.profile.boss.altPowerOnly = val
-                        UnitFrames:RefreshUnits("BossAltPower")
-                    end,
-                }
-                -- spec aura-setup-review, task 4.6: the boss rows are RealUI_Auras'.
-                args.aurasNote = {
-                    name = AURAS_NOTE,
-                    type = "description",
-                    width = "full",
-                    order = 10,
-                }
-                args.showCastbar = {
-                    name = "Show Cast Bars",
-                    desc = "A cast bar under each boss frame. Tinted dark red while the cast cannot be interrupted.",
-                    type = "toggle",
-                    order = 30,
-                    get = function() return UnitFrames.db.profile.boss.showCastbar ~= false end,
-                    set = function(_, val)
-                        UnitFrames.db.profile.boss.showCastbar = val
-                        UnitFrames:RefreshUnits("BossCastbar")
-                    end,
-                }
-                args.targetHighlight = {
-                    name = "Highlight Current Target",
-                    desc = "Border around the boss frame of whichever boss you are targeting.",
-                    type = "toggle",
-                    order = 31,
-                    get = function() return UnitFrames.db.profile.boss.targetHighlight ~= false end,
-                    set = function(_, val)
-                        UnitFrames.db.profile.boss.targetHighlight = val
-                        UnitFrames:RefreshUnits("BossHighlight")
-                    end,
-                }
-            end
-        end
+            },
+        },
+    }
+    local groups = ufArgs.groups.args
+    local args = groups.bossArena.args
+    -- layout-blueprint 6.5: the place and spacing of the boss and arena column
+    -- are one setting for both kinds (LB-D8 a), so they have a tab of their
+    -- own. Applied at once, as LB-D22 decided for the raid controls; in combat
+    -- when combat ends, with one chat line. The choice is
+    -- UnitFrames:SetBossPlacement's, in one place.
+    local function NearTargetChosen()
+        return UnitFrames:GetBossPlacement() == "target"
     end
+    args.placement = {
+        name = L["UnitFrames_BossPlacement"],
+        desc = L["UnitFrames_BossPlacementDesc"],
+        type = "select",
+        width = "full",
+        order = 1,
+        values = {
+            target = L["UnitFrames_BossPlacementTarget"],
+            edge = L["UnitFrames_BossPlacementEdge"],
+        },
+        sorting = { "target", "edge" },
+        get = function() return UnitFrames:GetBossPlacement() end,
+        set = function(_, value)
+            if UnitFrames:SetBossPlacement(value) and _G.InCombatLockdown() then
+                _G.print(L["UnitFrames_BossPlacementCombat"])
+            end
+        end,
+    }
+    -- LB-D30 a: clears a boss and an arena drag of either kind on this
+    -- profile; greyed while there is none (as the Party / Raid tab's).
+    args.positionReset = {
+        name = L["UnitFrames_GroupPositionReset"],
+        desc = L["UnitFrames_BossPositionResetDesc"],
+        type = "execute",
+        order = 1.5,
+        disabled = function()
+            return not (UnitFrames.HasBossDrag and UnitFrames:HasBossDrag())
+        end,
+        func = function()
+            UnitFrames:ResetBossPositions()
+            if _G.InCombatLockdown() then
+                _G.print(L["UnitFrames_BossPlacementCombat"])
+            end
+        end,
+    }
+    args.horizontal = {
+        name = L["HuD_Horizontal"],
+        desc = L["UnitFrames_BossPlacementEdgeOnly"],
+        disabled = NearTargetChosen,
+        type = "range",
+        width = "full",
+        min = -round(uiWidth * 0.85),
+        max = -30,
+        step = 1,
+        bigStep = 4,
+        get = function(info)
+            local pos = safePositions()
+            return pos and pos["BossX"] or -32
+        end,
+        set = function(info, value)
+            local pos = safePositions()
+            if pos then
+                writePosition("BossX", value)
+                RealUI:UpdatePositioners()
+            end
+        end,
+        order = 2,
+    }
+    args.vertical = {
+        name = L["HuD_Vertical"],
+        desc = L["UnitFrames_BossPlacementEdgeOnly"],
+        disabled = NearTargetChosen,
+        type = "range",
+        width = "full",
+        min = -round(uiHeight * 0.4),
+        max = round(uiHeight * 0.4),
+        step = 1,
+        bigStep = 2,
+        get = function(info)
+            local pos = safePositions()
+            return pos and pos["BossY"] or 314
+        end,
+        set = function(info, value)
+            local pos = safePositions()
+            if pos then
+                writePosition("BossY", value)
+                RealUI:UpdatePositioners()
+            end
+        end,
+        order = 4,
+    }
+    args.gap = {
+        name = L["UnitFrames_Gap"],
+        desc = L["UnitFrames_GapDesc"],
+        type = "range",
+        -- The default is 15 (3 between the frames plus the 10-high cast bar
+        -- that hangs 2 below each), so the range holds it; a max of 10 stored
+        -- 10 on any touch and put each cast bar 2 into the next frame.
+        min = 0, max = 30, step = 1,
+        get = function(info) return UnitFrames.db.profile.boss.gap end,
+        set = function(info, value)
+            UnitFrames.db.profile.boss.gap = value
+            -- Re-chain frames 2 to 5 now (secure frames: through the group queue).
+            if UnitFrames.ChainBossColumn and UnitFrames.QueueSecure then
+                UnitFrames.QueueSecure(function()
+                    UnitFrames:ChainBossColumn("boss")
+                    UnitFrames:ChainBossColumn("arena")
+                end)
+            end
+        end,
+        order = 6,
+    }
+
+    local bossArgs = groups.boss.args
+    for _, groupArgs in _G.ipairs({ bossArgs, groups.arena.args }) do
+        groupArgs.placeNote = {
+            name = L["UnitFrames_BossArenaNote"],
+            type = "description",
+            width = "full",
+            order = 1,
+        }
+    end
+    bossArgs.altPowerOnly = {
+        name = "Power Bar Only With Alt Power",
+        desc = "Hide the boss power bar unless the encounter provides alternative power. Leaving this off keeps boss mana visible on drain/interrupt fights.",
+        type = "toggle",
+        width = "full",
+        order = 8,
+        get = function() return UnitFrames.db.profile.boss.altPowerOnly end,
+        set = function(_, val)
+            UnitFrames.db.profile.boss.altPowerOnly = val
+            UnitFrames:RefreshUnits("BossAltPower")
+        end,
+    }
+    -- spec aura-setup-review, task 4.6: the boss rows are RealUI_Auras'.
+    bossArgs.aurasNote = {
+        name = AURAS_NOTE,
+        type = "description",
+        width = "full",
+        order = 10,
+    }
+    bossArgs.showCastbar = {
+        name = "Show Cast Bars",
+        desc = "A cast bar under each boss frame. Tinted dark red while the cast cannot be interrupted.",
+        type = "toggle",
+        order = 30,
+        get = function() return UnitFrames.db.profile.boss.showCastbar ~= false end,
+        set = function(_, val)
+            UnitFrames.db.profile.boss.showCastbar = val
+            UnitFrames:RefreshUnits("BossCastbar")
+        end,
+    }
+    bossArgs.targetHighlight = {
+        name = "Highlight Current Target",
+        desc = "Border around the boss frame of whichever boss you are targeting.",
+        type = "toggle",
+        order = 31,
+        get = function() return UnitFrames.db.profile.boss.targetHighlight ~= false end,
+        set = function(_, val)
+            UnitFrames.db.profile.boss.targetHighlight = val
+            UnitFrames:RefreshUnits("BossHighlight")
+        end,
+    }
 end
 do -- CastBars
     debug("HuD CastBars")
@@ -2413,6 +2418,22 @@ do -- ClassResource
                         inline = true,
                         order = 3,
                         args = {
+                            -- as the points group's (SP-D12)
+                            anchorTo = {
+                                name = "Anchor To",
+                                desc = "Anchor the resource bar to the screen, or pin it to a unit frame so it follows that frame."
+                                    .. "\n\nWhen pinned, the offsets below are measured from the unit frame instead of the screen.",
+                                type = "select",
+                                values = ANCHOR_TO_VALUES,
+                                sorting = ANCHOR_TO_ORDER,
+                                get = function(info)
+                                    return ClassResource.db.class.bar.position.anchorTo or "screen"
+                                end,
+                                set = function(info, value)
+                                    FramePoint:SetAnchorTo(ClassResource, {"class", "bar", "position"}, value)
+                                end,
+                                order = 0,
+                            },
                             point = {
                                 name = L["General_AnchorPoint"],
                                 type = "select",
