@@ -714,19 +714,14 @@ do -- Overview, Infobar, Components
                     type = "select",
                     values = function()
                         local mounts = {}
-                        local repairMountIDs = {280, 284, 460, 2237, 1039}
-                        for _, mountID in ipairs(repairMountIDs) do
-                            if _G.C_MountJournal and _G.C_MountJournal.GetMountInfoByID then
-                                local name, _, _, _, isUsable = _G.C_MountJournal.GetMountInfoByID(mountID)
-                                if name and isUsable then
-                                    mounts[mountID] = name
-                                end
-                            end
+                        for _, mount in ipairs(RealUI:GetRepairMounts()) do
+                            mounts[mount.id] = mount.name
                         end
                         if next(mounts) == nil then
                             mounts[280] = "Traveler's Tundra Mammoth (Horde)"
                             mounts[284] = "Traveler's Tundra Mammoth (Alliance)"
                         end
+                        mounts[0] = _G.NONE -- the setup wizard offers it too
                         return mounts
                     end,
                     get = function()
