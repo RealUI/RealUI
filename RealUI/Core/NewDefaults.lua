@@ -232,7 +232,7 @@ end
 local PARTY_ROW_REASON = {
     grid2 = "Grid2 places the group frames",
     off = "RealUI's raid frames are turned off",
-    chosen = "you chose the column; \"Horizontal party layout\" on the Party / Raid tab switches",
+    chosen = "you chose the column; \"Party frames in a row\" on the Party / Raid tab switches",
 }
 
 local function PartyRowState()
@@ -383,11 +383,7 @@ local items = {
             return RealUI:GetLayoutDefault("boss") == "target"
         end,
         apply = function()
-            local global = RealUI.db.global
-            if type(global.layoutDefaults) ~= "table" then
-                global.layoutDefaults = {}
-            end
-            global.layoutDefaults.boss = "target"
+            RealUI:SetLayoutDefault("boss", "target")
         end,
     },
     {
@@ -397,7 +393,7 @@ local items = {
         round = "4.3.0",
         installApply = "account",
         label = "The same space between the bars on both layouts",
-        desc = "The space between your top and bottom action bars is now the same on DPS/Tank and Healing, room for a full raid with 4 to spare above and below. The top bars move to the new default height on each layout where you never moved them with the Vertical slider.",
+        desc = "The space between your top and bottom action bars is now the same on DPS/Tank and Healing, room for a full raid with 4 to spare above and below. The top bars move to the new default height on each layout where you never moved them with the Vertical slider (Action Bars page, Layout tab).",
         changed = "4.3.0",
         needsReload = true,
         available = function()
@@ -459,7 +455,7 @@ local items = {
         id = "partyRow",
         round = "4.3.0",
         label = "Party frames in a row",
-        desc = "RealUI's party frames now stand side by side in one row by default, instead of in a column. This turns the row on for both layouts. \"Horizontal party layout\" on the Party / Raid tab switches back.",
+        desc = "RealUI's party frames now stand side by side in one row by default, instead of in a column. This turns the row on for both layouts. \"Party frames in a row\" on the Party / Raid tab switches back.",
         changed = "4.3.0",
         needsReload = true,
         available = function()
@@ -635,7 +631,7 @@ local items = {
         -- untouched profiles follow it, this catches an explicit "inside".
         id = "nameplatePipsBelow",
         label = "Combo points below the nameplate health bar",
-        desc = "Your combo points or class resource on the target's nameplate sat on the bottom edge of its health bar. They now sit just below it, and the castbar moves down to make room. \"Inside health bar\" is still there under Nameplates \226\134\146 Combo points / class power.",
+        desc = "Your combo points or class resource on the target's nameplate sat on the bottom edge of its health bar. They now sit just below it, and the castbar moves down to make room. \"Inside health bar\" is still there on the Nameplates page, Enemy tab, under Combo points / class power.",
         changed = "4.2.7",
         -- Live plates re-anchor on their next cast or target change; a reload
         -- applies it everywhere at once.
@@ -656,7 +652,7 @@ local items = {
     {
         id = "abHeightB102",
         label = "Action bar height at Large HuD",
-        desc = "At Large HuD the top action bars sat 20px lower than intended, because the HuD size offset was counted twice. This removes the extra 20px from both layouts' saved heights. Heights you set with the HuD Vertical slider keep their adjustment, and bottom bars stay on the Infobar. Leaving this unticked makes bottom bars sit 20px lower.",
+        desc = "At Large HuD the top action bars sat 20px lower than intended, because the HuD size offset was counted twice. This removes the extra 20px from both layouts' saved heights. Heights you set with the Vertical slider (Action Bars page, Layout tab) keep their adjustment, and bottom bars stay on the Infobar. Leaving this unticked makes bottom bars sit 20px lower.",
         changed = "4.0.3",
         needsReload = true,
         available = function()
