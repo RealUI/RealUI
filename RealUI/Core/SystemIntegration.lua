@@ -96,17 +96,6 @@ function SystemIntegration:WireModules()
         end)
     end
 
-    -- Wire Frame Mover with Config Mode
-    if RealUI.FrameMover and RealUI.ConfigMode then
-        self:RegisterMessageListener("ConfigMode", "CONFIG_MODE_TOGGLED", function(enabled)
-            if enabled then
-                RealUI.FrameMover:EnableMovement()
-            else
-                RealUI.FrameMover:DisableMovement()
-            end
-        end)
-    end
-
     integrationState.modulesWired = true
     debug("Module wiring complete")
     return true
