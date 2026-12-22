@@ -349,30 +349,8 @@ end
      not per refresh. B272 (2026-11-22): both the flag and bar 6 are written
      on both layout profiles, so a spec swap does not change them. --]]
 
---- B272: the core profiles whose `enableNagaBar` flag follows the Naga
---- choice: both layout profiles ("RealUI", "RealUI-Healing": Core.lua
---- layoutToProfile) and each profile this character's specs are assigned
---- (DualSpecSystem:GetSpecProfile, AF-D2: a spec may run its own profile).
---- Deduplicated, in that order.
-local function NagaProfileNames()
-    local names, seen = {}, {}
-    local function add(name)
-        if _G.type(name) == "string" and not seen[name] then
-            seen[name] = true
-            names[#names + 1] = name
-        end
-    end
-    for _, name in ipairs(private.layoutToProfile) do add(name) end
-    local dualSpec = RealUI.DualSpecSystem
-    local specs = RealUI.charInfo and RealUI.charInfo.specs
-    if dualSpec and dualSpec.GetSpecProfile and specs then
-        for specIndex = 1, #specs do add(dualSpec:GetSpecProfile(specIndex)) end
-    end
-    return names
-end
-
 --- B272: write the module's `enableNagaBar` flag into every profile of
---- NagaProfileNames, so the wizard's choice is the same whichever profile a
+--- LayoutManager:GetProfileNames, so the wizard's choice is the same whichever profile a
 --- spec swap loads. The active profile is written through AceDB; the others
 --- through this namespace's raw store, its profile table created when
 --- absent, and only where that core profile exists (RealUI.db.profiles): a
@@ -384,7 +362,7 @@ local function SetNagaFlagAllLayouts(moduleDB, enable)
     -- method onto root databases only); it always runs its parent's profile.
     local current = RealUI.db:GetCurrentProfile()
     local coreProfiles = RealUI.db.profiles
-    for _, name in ipairs(NagaProfileNames()) do
+    for _, name in ipairs(RealUI.LayoutManager:GetProfileNames()) do
         if name ~= current and coreProfiles[name] ~= nil then
             local store = moduleDB.profiles[name]
             if not store then
@@ -418,6 +396,54 @@ function ActionBars:ToggleNagaBar(enable)
     if changed then
         RealUI:Print("Razer Naga action bar", enable and "enabled" or "disabled")
     end
+end
+
+--[[ SP-D8: the one writer of the bar arrangement. `values` holds any of
+     centerPositions, sidePositions and reverseCenterOrder.
+     - The Layout tab writes the layout in use.
+     - The setup wizard (`allLayouts`) writes both layouts, on the profile in
+       use and on each profile of LayoutManager:GetProfileNames: the other
+       layout runs under a profile of its own ("RealUI-Healing"), and reads its
+       layout's values there. Those go through this namespace's raw store,
+       which creates no core profile.
+     A value is written only where it differs from the one in effect. ]]
+function ActionBars:SetArrangement(values, allLayouts)
+    local defaults = self.db.defaults.profile
+    local wrote = false
+    local function write(profile, layout)
+        for key, value in next, values do
+            local settings = profile[layout]
+            local stored = settings and settings[key]
+            if stored == nil then stored = defaults[layout][key] end
+            if stored ~= value then
+                profile[layout] = settings or {}
+                profile[layout][key] = value
+                wrote = true
+            end
+        end
+    end
+
+    if allLayouts then
+        write(self.db.profile, 1)
+        write(self.db.profile, 2)
+        local current = RealUI.db:GetCurrentProfile()
+        for _, name in ipairs(RealUI.LayoutManager:GetProfileNames()) do
+            if name ~= current then
+                local store = self.db.profiles[name] or {}
+                write(store, 1)
+                write(store, 2)
+                if next(store) ~= nil then self.db.profiles[name] = store end
+            end
+        end
+    else
+        write(self.db.profile, (RealUI.cLayout == 2) and 2 or 1)
+    end
+
+    if wrote then
+        self:ApplyABSettings()
+        RealUI:UpdatePositioners()
+    end
+    return wrote
 end
 
 function ActionBars:UpdateNagaBarState()
