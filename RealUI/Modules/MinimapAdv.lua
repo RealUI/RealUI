@@ -404,24 +404,6 @@ function MinimapAdv:UpdateInfoPosition()
     end
 end
 
-function MinimapAdv:AdjustCRFManager(CRFM, mapPoints)
-    self:debug("AdjustCRFManager", (_G.InCombatLockdown() or mapPoints.anchor ~= "TOPLEFT"))
-    if (_G.InCombatLockdown() or mapPoints.anchor ~= "TOPLEFT") then
-        return
-    end
-    local screenH = _G.UIParent:GetHeight()
-    local bottom = MMFrames.info.lastFrame:GetBottom()
-    local show = _G.UnitIsGroupLeader("player") or _G.UnitIsGroupAssistant("player") or not db.information.hideRaidFilters
-    self:debug("yOfs", bottom, mapPoints.scale, db.information.gap)
-    local yofs = ((bottom and bottom * mapPoints.scale or screenH * 0.85) - screenH) - db.information.gap
-    if CRFM.collapsed then
-        CRFM:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", show and -182 or -200, yofs)
-    else
-        CRFM:SetPoint("TOPLEFT", _G.UIParent, "TOPLEFT", show and -7 or -200, yofs)
-    end
-end
-
-
 -- Set Button positions
 function MinimapAdv:UpdateButtonsPosition()
     self:debug("UpdateButtonsPosition")
@@ -2741,7 +2723,6 @@ function MinimapAdv:OnInitialize()
                 minimapbuttons = true,
                 coordDelayHide = true,
                 gap = 4,
-                hideRaidFilters = true,
                 -- B217: "minimap" (dock to the inner corner) or "editmode"
                 -- (Blizzard's placement, movable in Edit Mode); nil = the
                 -- flavour default, see MinimapAdv:DocksQueueEye
