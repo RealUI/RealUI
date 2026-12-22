@@ -2,7 +2,7 @@
 -- Exposes an "Auras" group that RealUI_Config pulls into the shared
 -- RealUI options tree while it builds.
 --
--- One tab per unit with its two aura rows, and the Cooldown Manager tab
+-- The "All rows" tab, one tab per unit with its two aura rows, and the Cooldown Manager tab
 -- (spec aura-setup-review, task 4.5). A row setter writes the row's settings
 -- for the current layout and asks RealUI_Auras to refresh the row: at once
 -- out of combat, else when combat ends.
@@ -24,7 +24,7 @@ local function NotifyChange()
     end
 end
 
-local BuildAurasOptions, BuildUnitOptions, BuildRowOptions, BuildCooldownMgrOptions
+local BuildAurasOptions, BuildAllRowsOptions, BuildUnitOptions, BuildRowOptions, BuildCooldownMgrOptions
 
 -- The unit tabs, in order, and their two rows (debuffs first, as built).
 local UNIT_TABS = {
@@ -96,6 +96,7 @@ function BuildAurasOptions()
     for index, tab in ipairs(UNIT_TABS) do
         args[tab.key] = BuildUnitOptions(tab, index)
     end
+    args.allRows = BuildAllRowsOptions(0)
     args.cooldownMgr = BuildCooldownMgrOptions(#UNIT_TABS + 1)
 
     return {
@@ -187,9 +188,103 @@ local function RowBlocked(rowKey)
     end
     if AurasAddon.rowDefs[rowKey].host == "player" and AurasAddon.Placement.Get() ~= "hud" then
         return "Blizzard's buff and debuff frames at the top right show your auras now."
-            .. " These rows are drawn only when \"Your buffs and debuffs\" is set to"
+            .. " These rows are drawn only when \"Your buffs and debuffs\" (All rows tab) is set to"
             .. " \"Above the player frame\"."
     end
+end
+
+---------------------------------------------------------------------------
+-- BuildAllRowsOptions — the settings that are not one unit's: for every
+-- character and both layouts
+---------------------------------------------------------------------------
+function BuildAllRowsOptions(order)
+    return {
+        name = "All rows",
+        type = "group",
+        order = order,
+        args = {
+            -- Task 5.5: the placement switch (Placement.lua). Applies at once out
+            -- of combat, without a reload; in combat Placement.Set refuses with a
+            -- line in chat.
+            placement = {
+                name = "Your buffs and debuffs",
+                desc = "Above the player frame: RealUI draws your debuffs and buffs above the player"
+                    .. " frame, and Blizzard's frame for each kind at the top right is made invisible"
+                    .. " while its row on the Player tab is on (its icons still show a tooltip and take a"
+                    .. " right-click there). Blizzard's frames: they show your auras at the top right"
+                    .. " and the two rows of the Player tab are not drawn. Applies to all characters, at once;"
+                    .. " in combat, when combat ends.",
+                type = "select",
+                values = {
+                    hud = "Above the player frame",
+                    corner = "Blizzard's frames at the top right",
+                },
+                sorting = { "hud", "corner" },
+                width = "double",
+                order = 1,
+                disabled = function() return not AurasAddon:IsActive() end,
+                get = function() return AurasAddon.Placement.Get() end,
+                set = function(_, value)
+                    AurasAddon.Placement.Set(value)
+                    NotifyChange()
+                end,
+            },
+            -- Task 6.1 (AS-D12 a): moved from the HuD's unit frame options.
+            privateAuras = {
+                name = "Private auras",
+                desc = "Show the auras Blizzard keeps private (boss mechanics) in a row of six"
+                    .. " below the player frame. Blizzard draws them; RealUI only places them."
+                    .. " In both placements. Applies to all characters, at once; in combat, when"
+                    .. " combat ends.",
+                type = "toggle",
+                width = "full",
+                order = 2,
+                disabled = function() return not AurasAddon:IsActive() end,
+                get = function() return AurasAddon.Private.IsEnabled() end,
+                set = function(_, value)
+                    AurasAddon.db.profile.privateAuras = value and true or false
+                    if not AurasAddon:RequestRefresh() then
+                        _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
+                    end
+                    NotifyChange()
+                end,
+            },
+            -- B360 (owner 2026-12-20): both placements, the corners the default.
+            -- Every row is rebuilt with it (Rows.lua Signature); the totem timers
+            -- move at once (AuraStyle.lua SetAuraTextPlacement).
+            textPlacement = {
+                name = "Stack count and timer",
+                desc = "Where the numbers sit on the icons of every aura row, on every unit tab and"
+                    .. " both layouts, and on the totem timers. In the corners: the stack count at the"
+                    .. " top left and the timer at the bottom right, both flush to the corner, so more"
+                    .. " of the icon shows. Top right and bottom centre: the stack count at the top"
+                    .. " right and the timer at the bottom middle, as in earlier versions. Applies to"
+                    .. " all characters, at once; the aura rows in combat when combat ends.",
+                type = "select",
+                values = {
+                    corners = "In the corners (stacks top left, timer bottom right)",
+                    classic = "Top right and bottom centre",
+                },
+                sorting = { "corners", "classic" },
+                width = "double",
+                order = 3,
+                disabled = function() return not AurasAddon:IsActive() end,
+                get = function()
+                    return AurasAddon.db.profile.textPlacement == "classic" and "classic" or "corners"
+                end,
+                set = function(_, value)
+                    AurasAddon.db.profile.textPlacement = (value == "classic") and "classic" or "corners"
+                    if _G.RealUI and _G.RealUI.SetAuraTextPlacement then
+                        _G.RealUI.SetAuraTextPlacement(AurasAddon.db.profile.textPlacement)
+                    end
+                    if not AurasAddon:RequestRefresh() then
+                        _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
+                    end
+                    NotifyChange()
+                end,
+            },
+        },
+    }
 end
 
 ---------------------------------------------------------------------------
@@ -208,118 +303,12 @@ function BuildUnitOptions(tab, order)
         },
     }
     if tab.key == "player" then
-        -- Task 5.5: the placement switch (Placement.lua). Applies at once out
-        -- of combat, without a reload; in combat Placement.Set refuses with a
-        -- line in chat.
-        args.placement = {
-            name = "Your buffs and debuffs",
-            desc = "Above the player frame: RealUI draws your debuffs and buffs above the player"
-                .. " frame, and Blizzard's frame for each kind at the top right is made invisible"
-                .. " while its row below is on (its icons still show a tooltip and take a"
-                .. " right-click there). Blizzard's frames: they show your auras at the top right"
-                .. " and the two rows below are not drawn. Applies to all characters, at once;"
-                .. " in combat, when combat ends.",
-            type = "select",
-            values = {
-                hud = "Above the player frame",
-                corner = "Blizzard's frames at the top right",
-            },
-            sorting = { "hud", "corner" },
-            width = "double",
-            order = 1.5,
-            disabled = function() return not AurasAddon:IsActive() end,
-            get = function() return AurasAddon.Placement.Get() end,
-            set = function(_, value)
-                AurasAddon.Placement.Set(value)
-                NotifyChange()
-            end,
-        }
         args.placementNote = {
             name = function() return RowBlocked("playerDebuffs") or "" end,
             type = "description",
             fontSize = "medium",
             order = 2,
             hidden = function() return RowBlocked("playerDebuffs") == nil end,
-        }
-        -- Task 6.1 (AS-D12 a): moved from the HuD's unit frame options.
-        args.privateAuras = {
-            name = "Private auras",
-            desc = "Show the auras Blizzard keeps private (boss mechanics) in a row of six"
-                .. " below the player frame. Blizzard draws them; RealUI only places them."
-                .. " In both placements. Applies to all characters, at once; in combat, when"
-                .. " combat ends.",
-            type = "toggle",
-            width = "full",
-            order = 3,
-            disabled = function() return not AurasAddon:IsActive() end,
-            get = function() return AurasAddon.Private.IsEnabled() end,
-            set = function(_, value)
-                AurasAddon.db.profile.privateAuras = value and true or false
-                if not AurasAddon:RequestRefresh() then
-                    _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
-                end
-                NotifyChange()
-            end,
-        }
-        -- Task 7.2 (AS-D7 a): the buff row skips what the Cooldown Manager shows.
-        args.hideTracked = {
-            name = "Leave out buffs the Cooldown Manager shows",
-            desc = "Your buff row above the player frame skips the buffs your Cooldown Manager"
-                .. " tracks (its Tracked Buffs and Tracked Bars), so each shows in one place."
-                .. " While it applies, the row shows your own buffs first, then other players',"
-                .. " and can hold up to twice its Number of icons."
-                .. " The list follows your spec and what you choose in the Cooldown Manager's"
-                .. " settings, once that window is closed, and is updated out of combat."
-                .. " It does nothing while the Cooldown Manager is off, in corner placement"
-                .. " (Blizzard's frames show every buff), or when RealUI cannot read your"
-                .. " Cooldown Manager layout. Buffs of a viewer that is not set to Always"
-                .. " visible in Edit Mode stay in the row. Applies to all characters.",
-            type = "toggle",
-            width = "full",
-            order = 4,
-            disabled = function() return not AurasAddon:IsActive() end,
-            get = function() return AurasAddon.db.profile.hideTracked ~= false end,
-            set = function(_, value)
-                AurasAddon.db.profile.hideTracked = value and true or false
-                if not AurasAddon:RequestRefresh("playerBuffs") then
-                    _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
-                end
-                NotifyChange()
-            end,
-        }
-        -- B360 (owner 2026-12-20): both placements, the corners the default.
-        -- Every row is rebuilt with it (Rows.lua Signature); the totem timers
-        -- move at once (AuraStyle.lua SetAuraTextPlacement).
-        args.textPlacement = {
-            name = "Stack count and timer",
-            desc = "Where the numbers sit on the icons of every aura row, on every unit tab and"
-                .. " both layouts, and on the totem timers. In the corners: the stack count at the"
-                .. " top left and the timer at the bottom right, both flush to the corner, so more"
-                .. " of the icon shows. Top right and bottom centre: the stack count at the top"
-                .. " right and the timer at the bottom middle, as in earlier versions. Applies to"
-                .. " all characters, at once; the aura rows in combat when combat ends.",
-            type = "select",
-            values = {
-                corners = "In the corners (stacks top left, timer bottom right)",
-                classic = "Top right and bottom centre",
-            },
-            sorting = { "corners", "classic" },
-            width = "double",
-            order = 4.5,
-            disabled = function() return not AurasAddon:IsActive() end,
-            get = function()
-                return AurasAddon.db.profile.textPlacement == "classic" and "classic" or "corners"
-            end,
-            set = function(_, value)
-                AurasAddon.db.profile.textPlacement = (value == "classic") and "classic" or "corners"
-                if _G.RealUI and _G.RealUI.SetAuraTextPlacement then
-                    _G.RealUI.SetAuraTextPlacement(AurasAddon.db.profile.textPlacement)
-                end
-                if not AurasAddon:RequestRefresh() then
-                    _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
-                end
-                NotifyChange()
-            end,
         }
     end
     if tab.key == "player" or tab.key == "target" then
@@ -338,7 +327,8 @@ function BuildUnitOptions(tab, order)
                 .. " row further up moves up a line with every line the lower row fills. Side by"
                 .. " side, both start on the frame's top and each wraps at the frame's full width,"
                 .. " so with more than 7 icons between them (8 on Healing) they lie over each other."
-                .. " This layout only; Anchor and growth on the rows below change it too.",
+                .. " This layout only. Choosing one sets Anchor, Horizontal growth and Vertical growth"
+                .. " on both rows below; changing those there changes it too.",
             type = "select",
             values = function()
                 local out = {}
@@ -405,7 +395,7 @@ function BuildRowOptions(rowKey, order)
         end
     end
 
-    return {
+    local options = {
         name = isDebuff and "Debuffs" or "Buffs",
         type = "group",
         inline = true,
@@ -589,62 +579,6 @@ function BuildRowOptions(rowKey, order)
                 get = Getter(rowKey, "greyOthers"),
                 set = Setter(rowKey, "greyOthers"),
             },
-            -- Task 6.2 (AS-D16 a): one "Hide these spells" list per row.
-            hideAdd = {
-                name = "Hide a spell",
-                -- Review finding 4: the engine never matches a buff on an
-                -- enemy creature or boss by spell ID, so on the boss buff row
-                -- the list does nothing; the text says so first.
-                desc = (rowKey == "bossBuffs"
-                        and "On boss frames this list does nothing: Blizzard does not let an addon"
-                            .. " pick out a buff on an enemy creature or boss. "
-                        or "")
-                    .. "Type a spell ID and press Enter (or paste a spell link): that "
-                    .. (isDebuff and "debuff" or "buff") .. " no longer shows in this row."
-                    .. " Other rows are not affected. Blizzard lets an addon hide a spell only"
-                    .. " where it may identify it: your buffs and those of friendly players,"
-                    .. " debuffs on enemies, and a few spells it marks as never secret"
-                    .. " (Exhaustion, Sated). Not a buff on an enemy creature or boss, and"
-                    .. " not most of your own debuffs: there the spell still shows.",
-                type = "input",
-                order = 30,
-                disabled = Off,
-                get = function() return "" end,
-                set = function(_, text)
-                    local spellID, reason = AurasAddon.Filters.ParseSpellID(text)
-                    if spellID and not SpellName(spellID) then
-                        spellID, reason = nil, ("there is no spell with the ID %d"):format(spellID)
-                    end
-                    if not spellID then
-                        _G.print("|cff30d0ffRealUI Auras|r: " .. reason .. ".")
-                        return
-                    end
-                    SetHidden(rowKey, spellID, true)
-                end,
-            },
-            hideRemove = {
-                name = "Show again",
-                desc = "Pick a hidden spell to show it in this row again.",
-                type = "select",
-                order = 31,
-                values = function() return HiddenValues(rowKey) end,
-                disabled = function() return Off() or next(HiddenValues(rowKey)) == nil end,
-                get = function() return nil end,
-                set = function(_, spellID) SetHidden(rowKey, spellID, false) end,
-            },
-            hideList = {
-                name = function()
-                    local values = HiddenValues(rowKey)
-                    local names = {}
-                    for _, label in next, values do names[#names + 1] = label end
-                    table.sort(names)
-                    if #names == 0 then return "Hidden spells: none." end
-                    return "Hidden spells: " .. table.concat(names, ", ") .. "."
-                end,
-                type = "description",
-                width = "full",
-                order = 32,
-            },
             -- AS-D27 a: this row's controls back to their defaults, this
             -- layout only. Not the page-level settings above the boxes.
             reset = {
@@ -677,6 +611,60 @@ function BuildRowOptions(rowKey, order)
             },
         },
     }
+    if rowKey ~= "bossBuffs" then
+        -- Task 6.2 (AS-D16 a): one "Hide these spells" list per row. None on the
+        -- boss buff row: the engine never matches a buff on an enemy creature or
+        -- boss by spell ID, so a list there does nothing (its review finding 4).
+        options.args.hideAdd = {
+            name = "Hide a spell",
+            desc = "Type a spell ID and press Enter (or paste a spell link): that "
+                .. (isDebuff and "debuff" or "buff") .. " no longer shows in this row."
+                .. " Other rows are not affected. Blizzard lets an addon hide a spell only"
+                .. " where it may identify it: your buffs and those of friendly players,"
+                .. " debuffs on enemies, and a few spells it marks as never secret"
+                .. " (Exhaustion, Sated). Not a buff on an enemy creature or boss, and"
+                .. " not most of your own debuffs: there the spell still shows.",
+            type = "input",
+            order = 30,
+            disabled = Off,
+            get = function() return "" end,
+            set = function(_, text)
+                local spellID, reason = AurasAddon.Filters.ParseSpellID(text)
+                if spellID and not SpellName(spellID) then
+                    spellID, reason = nil, ("there is no spell with the ID %d"):format(spellID)
+                end
+                if not spellID then
+                    _G.print("|cff30d0ffRealUI Auras|r: " .. reason .. ".")
+                    return
+                end
+                SetHidden(rowKey, spellID, true)
+            end,
+        }
+        options.args.hideRemove = {
+            name = "Show again",
+            desc = "Pick a hidden spell to show it in this row again.",
+            type = "select",
+            order = 31,
+            values = function() return HiddenValues(rowKey) end,
+            disabled = function() return Off() or next(HiddenValues(rowKey)) == nil end,
+            get = function() return nil end,
+            set = function(_, spellID) SetHidden(rowKey, spellID, false) end,
+        }
+        options.args.hideList = {
+            name = function()
+                local values = HiddenValues(rowKey)
+                local names = {}
+                for _, label in next, values do names[#names + 1] = label end
+                table.sort(names)
+                if #names == 0 then return "Hidden spells: none." end
+                return "Hidden spells: " .. table.concat(names, ", ") .. "."
+            end,
+            type = "description",
+            width = "full",
+            order = 32,
+        }
+    end
+    return options
 end
 
 ---------------------------------------------------------------------------
@@ -712,6 +700,54 @@ function BuildCooldownMgrOptions(order)
                 width = "full",
                 get = GetCDV("buffIconCountdown"),
                 set = SetCDV("buffIconCountdown"),
+            },
+            -- Task 7.2 (AS-D7 a): the buff row skips what the Cooldown Manager shows.
+            hideTracked = {
+                name = "Leave out buffs the Cooldown Manager shows",
+                desc = "Your buff row above the player frame skips the buffs your Cooldown Manager"
+                    .. " tracks (its Tracked Buffs and Tracked Bars), so each shows in one place."
+                    .. " While it applies, the row shows your own buffs first, then other players',"
+                    .. " and can hold up to twice its Number of icons."
+                    .. " The list follows your spec and what you choose in the Cooldown Manager's"
+                    .. " settings, once that window is closed, and is updated out of combat."
+                    .. " It does nothing while the Cooldown Manager is off, in corner placement"
+                    .. " (Blizzard's frames show every buff), or when RealUI cannot read your"
+                    .. " Cooldown Manager layout. Buffs of a viewer that is not set to Always"
+                    .. " visible in Edit Mode stay in the row. Applies to all characters.",
+                type = "toggle",
+                width = "full",
+                order = 2,
+                disabled = function() return not AurasAddon:IsActive() end,
+                get = function() return AurasAddon.db.profile.hideTracked ~= false end,
+                set = function(_, value)
+                    AurasAddon.db.profile.hideTracked = value and true or false
+                    if not AurasAddon:RequestRefresh("playerBuffs") then
+                        _G.print("|cff30d0ffRealUI Auras|r: the change applies when combat ends.")
+                    end
+                    NotifyChange()
+                end,
+            },
+            -- SP-D12: what the first-login offer does, asked for by hand.
+            applyPresets = {
+                name = "Re-apply cooldown presets (all specs)",
+                desc = "Adds RealUI's Cooldown Manager layout for every spec of your class where it is"
+                    .. " missing, makes it that spec's active layout and turns the Cooldown Manager on."
+                    .. " A layout named \"RealUI - ...\" that is still there is left as it is: delete it in"
+                    .. " the Cooldown Manager first to get RealUI's version back. Needs a reload.",
+                type = "execute",
+                width = "double",
+                order = 3,
+                disabled = function() return not _G.C_CooldownViewer.IsCooldownViewerAvailable() end,
+                func = function()
+                    local added, err = AurasAddon:ApplyCooldownPresets()
+                    if added > 0 then
+                        if _G.RealUI and _G.RealUI.FlagReloadPending then _G.RealUI:FlagReloadPending() end
+                        _G.print(("|cff30d0ffRealUI Auras|r: %d cooldown layouts added. They show after a reload.")
+                            :format(added))
+                    elseif not err then
+                        _G.print("|cff30d0ffRealUI Auras|r: every spec already has its RealUI cooldown layout.")
+                    end
+                end,
             },
         },
     }
