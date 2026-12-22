@@ -355,6 +355,7 @@ function InstallWizard:Start(forceShow)
     end
 
     ApplyStartupDisplayOptimization()
+    installState.offerReload = true -- this login ran as one of a character not set up
 
     -- Show installation wizard UI
     if RealUI.InstallUI then
@@ -893,6 +894,7 @@ function InstallWizard:NextStage()
     if not nextStage then
         self:Complete()
     else
+        installState.offerReload = true
         self:SetStage(nextStage)
 
         -- Update UI if available
@@ -916,6 +918,35 @@ function InstallWizard:PreviousStage()
     -- Update UI if available
     if RealUI.InstallUI then
         RealUI.InstallUI:UpdateStage(prevStage)
+    end
+end
+
+--- The player closed the wizard with its X (B409). InstallUI:Hide alone is what
+--- combat does, and Complete: neither is the player leaving.
+---
+--- A character that is set up (`init.initialized`: Complete sets it, Start(true)
+--- leaves it, and it is saved) goes back to set up, or the wizard would return
+--- at every login. Nothing of Complete runs: what Next has applied stays, the
+--- rest is not written. An unfinished first setup keeps its stage and returns
+--- at the next login.
+function InstallWizard:Close()
+    local init = RealUI.db and RealUI.db.char and RealUI.db.char.init
+    local isSetUp = init and init.initialized
+    if isSetUp then
+        self:SetStage(InstallWizard.STAGE_COMPLETE)
+        init.fullRun = nil
+        installState.needsResume = false
+    end
+
+    if RealUI.InstallUI then
+        RealUI.InstallUI:Hide()
+    end
+
+    -- Some choices show after a reload only (party frames, Display Setup), as
+    -- does what a login leaves out while the wizard is under way. The wizard
+    -- holds every reload prompt back until it is gone.
+    if isSetUp and installState.offerReload then
+        RealUI:ReloadUIDialog()
     end
 end
 
