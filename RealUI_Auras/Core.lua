@@ -228,7 +228,7 @@ function AurasAddon:CanArrangeRows(unitKey)
     end
     if unitKey == "player" and self.Placement and self.Placement.Get() ~= "hud" then
         return false, "Your buffs and debuffs are shown by Blizzard's frames at the top right."
-            .. " These rows are drawn only with \"Above the player frame\" (Auras, Player tab).",
+            .. " These rows are drawn only with \"Above the player frame\" (Auras, All rows tab).",
             "placement"
     end
     return true
@@ -449,6 +449,20 @@ StaticPopupDialogs["REALUI_AURAS_RELOAD"] = {
     hideOnEscape = true,
 }
 
+--- Merge the presets of every spec of this class, up-front so the CDV picker
+--- has all layouts at once: spec-change merging has proven unreliable when the
+--- data-store roundtrip corrupts or drops individual specs. A layout that is
+--- already there is left as it is. For the popup below and the Auras page.
+--- @return number added, string|nil error (printed)
+function AurasAddon:ApplyCooldownPresets()
+    local added, _, err = self.CooldownViewer.MergeAllSpecsForClass()
+    if err then
+        print("[RealUI_Auras] Preset apply failed:", err)
+    end
+    self.db.char.cooldownPresetOffered = true
+    return added or 0, err
+end
+
 ---------------------------------------------------------------------------
 -- 4.2 / 4.3  ShowPresetPopup — StaticPopup for preset application
 -- Accept = look up the preset for the current class/spec, merge it, set flag.
@@ -459,16 +473,10 @@ StaticPopupDialogs["REALUI_AURAS_PRESET"] = {
     button1 = "Apply",
     button2 = "Skip",
     OnAccept = function()
-        -- Merge every spec's preset up-front so the CDV picker has all
-        -- layouts immediately — spec-change merging has proven unreliable
-        -- when the data-store roundtrip corrupts or drops individual specs.
-        local added, _, err = RealUI_Auras.CooldownViewer.MergeAllSpecsForClass()
-        if err then
-            print("[RealUI_Auras] Preset apply failed:", err)
-        elseif added and added > 0 then
+        local added, err = AurasAddon:ApplyCooldownPresets()
+        if added > 0 and not err then
             StaticPopup_Show("REALUI_AURAS_RELOAD")
         end
-        AurasAddon.db.char.cooldownPresetOffered = true
     end,
     OnCancel = function()
         AurasAddon.db.char.cooldownPresetOffered = true
