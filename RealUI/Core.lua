@@ -147,12 +147,20 @@ function RealUI:GetRepairMounts()
     return mounts
 end
 
---- The repair mount in effect on the profile in use, 0 for none. Nothing
---- chosen: the faction's Traveler's Tundra Mammoth, as the Durability block.
+--- The repair mount in effect on the profile in use, 0 for none (the player's
+--- choice). None chosen, or a chosen one this character cannot use (the other
+--- faction's, or not collected): the faction's Traveler's Tundra Mammoth. The
+--- stored choice stays, for the characters that can use it.
 function RealUI:GetRepairMount()
-    local infobar = self.db.profile.infobar
-    return infobar and infobar.repairMount
-        or (_G.UnitFactionGroup("player") == "Alliance" and 284 or 280)
+    local mountID = self.db.profile.infobar.repairMount
+    if mountID then
+        local journal = _G.C_MountJournal
+        if mountID == 0 or not (journal and journal.GetMountInfoByID) then return mountID end
+        local name, _, _, _, _, _, _, _, _, hidden, collected = journal.GetMountInfoByID(mountID)
+        -- No name: the journal has no answer (yet), which rules nothing out.
+        if not name or (collected and not hidden) then return mountID end
+    end
+    return _G.UnitFactionGroup("player") == "Alliance" and 284 or 280
 end
 
 --- The wizard's repair mount, for both layouts and the profiles of this
@@ -316,7 +324,22 @@ do
             settings = {
                 hudSize = 2,
                 performanceMonitorEnabled = false
-            }
+            },
+            -- What the Infobar's blocks do: the hearthstones of the two clicks and
+            -- auto-repair. No `repairMount` here: an absent one means none was
+            -- chosen, and RealUI:GetRepairMount picks the faction's. Core.lua and
+            -- ProfileSystem.lua must agree.
+            infobar = {
+                hearthstone = {
+                    primary = 6948, -- Hearthstone
+                    secondary = 140192, -- Dalaran Hearthstone
+                },
+                autoRepair = {
+                    enabled = true,
+                    useGuildFunds = false,
+                    confirmAbove = 10000, -- gold; 0 never asks for size alone
+                },
+            },
         }
     }
 end
@@ -1006,11 +1029,13 @@ end
 
 _G.StaticPopupDialogs["REALUI_RESET_SCOPE"] = {
     text = "|cff0099ffRealUI|r Reset\n\n"
-        .. "|cffffcc00This Character|r re-runs the setup wizard here. Your saved\n"
-        .. "settings are kept.\n\n"
+        .. "|cffffcc00This Character|r resets what RealUI keeps for this character\n"
+        .. "alone and starts the setup wizard again: the profile of each spec,\n"
+        .. "the layout, the place of the bags and the minimap, what the Infobar's\n"
+        .. "progress and currency blocks show, and its AddOn list sets. Your\n"
+        .. "profiles and all that your characters share are kept.\n\n"
         .. "|cffff4444Everything|r wipes all RealUI settings for |cffff4444every|r character:\n"
-        .. "layouts, positions, skins, bars, nameplates, auras, inventory.\n\n"
-        .. "To reset just one profile's settings, use the Profiles page in /realadv.",
+        .. "layouts, positions, skins, bars, nameplates, auras, inventory.",
     button1 = "This Character",
     button2 = _G.CANCEL,
     button3 = "Everything...",
@@ -1085,8 +1110,8 @@ function RealUI:IsInstallWizardActive()
     local stage = IW:GetCurrentStage()
     if not stage or stage < 0 then return false end
 
-    -- The wizard's X button only hides the frame — it does not Complete(), so
-    -- the stage deliberately stays >= 0 for NeedsResume to pick up later.
+    -- Combat only hides the frame, and so does the X in a first setup: the
+    -- stage deliberately stays >= 0 for NeedsResume to pick up later.
     -- Requiring the frame to be visible stops a dismissed-but-unfinished
     -- wizard from suppressing every reload prompt for the rest of the session.
     local UI = self.InstallUI
@@ -1503,7 +1528,7 @@ function RealUI:OnInitialize()
                 -- Default this to false for player, true for target.
                 auraType = unit == "target" and "debuff" or "buff"
             end
-            self.FindSpellID(spellName, unit, auraType)
+            self:FindSpellID(spellName, unit, auraType)
         end
     )
     self:RegisterChatCommand(
