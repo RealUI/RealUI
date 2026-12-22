@@ -260,18 +260,6 @@ function RealUI:HuDTestMode(isConfigMode)
     self.isConfigMode = isConfigMode
 end
 
-_G.StaticPopupDialogs["RUI_ChangeHuDSize"] = {
-    text = L["HuD_AlertHuDChangeSize"],
-    button1 = _G.OKAY,
-    OnAccept = function()
-        RealUI:ReloadUIDialog()
-    end,
-    timeout = 0,
-    whileDead = true,
-    hideOnEscape = true,
-    notClosableByLogout = false,
-}
-
 local width, height = 65, 50
 local hudConfig, hudToggle, OpenWindow, FollowPage do
     -- The HuD Config bar
