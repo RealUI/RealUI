@@ -1,10 +1,18 @@
 -- local GetAddOnMetadata = _G.C_AddOns and _G.C_AddOns.GetAddOnMetadata or _G.GetAddOnMetadata
 
--- Disable other bug catchers
+-- Disable other bug catchers: two of them would both take every error.
+local switchedOff = {}
+local function SwitchOff(addon)
+    _G.C_AddOns.DisableAddOn(addon)
+    if not _G.tContains(switchedOff, addon) then
+        switchedOff[#switchedOff + 1] = addon
+    end
+end
+
 for _, addon in _G.next, {"!BugGrabber", "!Swatter", "!ImprovedErrorFrame"} do
     local _, _, _, enabled = _G.C_AddOns.GetAddOnInfo(addon)
     if enabled then
-        _G.C_AddOns.DisableAddOn(addon)
+        SwitchOff(addon)
     end
 end
 
@@ -14,9 +22,18 @@ for i = 1, _G.C_AddOns.GetNumAddOns() do
     if meta then
         local name, _, _, loadable = _G.C_AddOns.GetAddOnInfo(i)
         if loadable and name then
-            _G.C_AddOns.DisableAddOn(name)
+            SwitchOff(name)
         end
     end
+end
+
+if #switchedOff > 0 then
+    local f = _G.CreateFrame("Frame")
+    f:RegisterEvent("PLAYER_LOGIN")
+    f:SetScript("OnEvent", function(self)
+        self:UnregisterEvent("PLAYER_LOGIN")
+        _G.print(("|cff0099ffRealUI Bugs|r has switched off your other error addon: %s. To keep that one instead, switch RealUI Bugs off in the AddOns list and the other one back on."):format(_G.table.concat(switchedOff, ", ")))
+    end)
 end
 
 _G.ScriptErrorsFrame:SetSize(600, 400)
