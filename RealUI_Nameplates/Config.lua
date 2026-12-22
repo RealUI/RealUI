@@ -61,6 +61,39 @@ local function SetColor(info, r, g, b)
     RefreshAll()
 end
 
+-- For an option the plates read once, when a plate is made. RealUI asks for the
+-- reload when its settings window closes; without RealUI the text has to do.
+local function NeedsReload(setter, option)
+    option.desc = "|cffffcc00Requires UI reload to take effect.|r"
+    option.set = function(...)
+        setter(...)
+        local RealUI = _G.RealUI
+        if RealUI and RealUI.FlagReloadPending then RealUI:FlagReloadPending() end
+    end
+    return option
+end
+
+--- The font select: each name drawn in its own font where the LibSharedMedia
+--- widget is there (RealUI_Config ships it; it wants name -> path), a plain
+--- list of names elsewhere.
+local function FontOption(order)
+    local lsm = _G.LibStub("LibSharedMedia-3.0", true)
+    local gui = _G.LibStub("AceGUI-3.0", true)
+    local hasWidget = gui and gui:GetWidgetVersion("LSM30_Font") ~= nil
+    return NeedsReload(Set, {
+        type = "select", name = "Font", order = order,
+        hidden = not lsm,
+        dialogControl = hasWidget and "LSM30_Font" or nil,
+        values = function()
+            local fonts = lsm:HashTable("font")
+            if hasWidget then return fonts end
+            local names = {}
+            for name in _G.next, fonts do names[name] = name end
+            return names
+        end,
+    })
+end
+
 local function AuraGroupOptions(displayName, order, maxCap)
     return {
         type = "group", name = displayName, inline = true, order = order,
@@ -215,6 +248,37 @@ local function BuildOptions()
                         args = {
                             enabled = { type = "toggle", name = "Enabled", order = 1 },
                             icon    = { type = "toggle", name = "Cast icon", order = 2 },
+                            height  = { type = "range", name = "Height", min = 3, max = 20, step = 1, order = 3 },
+                            colors = {
+                                type = "group", name = "Cast bar colors", inline = true, order = 4,
+                                get = GetColor, set = SetColor,
+                                args = {
+                                    interruptReady    = {
+                                        type = "color", name = "Interrupt ready", order = 1,
+                                        desc = "A cast you can interrupt now.",
+                                    },
+                                    interruptNotReady = {
+                                        type = "color", name = "Interrupt not ready", order = 2,
+                                        desc = "A cast that can be interrupted while your interrupt is on cooldown, or you have none.",
+                                    },
+                                    empowered         = { type = "color", name = "Empowered", order = 3 },
+                                    uninterruptible   = NeedsReload(SetColor, {
+                                        type = "color", name = "Uninterruptible", order = 4,
+                                    }),
+                                    interrupted       = NeedsReload(SetColor, {
+                                        type = "color", name = "Interrupted", order = 5,
+                                    }),
+                                },
+                            },
+                        },
+                    },
+                    power = {
+                        type = "group", name = "Power bar", inline = true, order = 35,
+                        args = {
+                            enabled = {
+                                type = "toggle", name = "Enabled", order = 1,
+                                desc = "A small bar under the health bar of enemies that use mana.",
+                            },
                         },
                     },
                     auras = {
@@ -268,7 +332,14 @@ local function BuildOptions()
                         type = "group", name = "Colors", inline = true, order = 70,
                         get = GetColor, set = SetColor,
                         args = {
-                            execute = { type = "color", name = "Execute", order = 1 },
+                            execute = {
+                                type = "color", name = "Execute (out of combat)", order = 1,
+                                desc = "The health bar of a unit in execute range that is not in combat.",
+                            },
+                            executeCombat = {
+                                type = "color", name = "Execute (in combat)", order = 1.5,
+                                desc = "The health bar of a unit in execute range that is in combat.",
+                            },
                             cast    = { type = "color", name = "Casting", order = 2 },
                             tapped  = { type = "color", name = "Tapped", order = 3 },
                             threat = {
@@ -279,6 +350,19 @@ local function BuildOptions()
                                     transition = { type = "color", name = "Transition", order = 3 },
                                     safe       = { type = "color", name = "Safe (tank)", order = 4 },
                                     offtank    = { type = "color", name = "Off-tank", order = 5 },
+                                },
+                            },
+                            reaction = {
+                                type = "group", name = "Reaction", inline = true, order = 5,
+                                args = {
+                                    desc = {
+                                        type = "description", order = 0,
+                                        name = "For units that no class, tapped or threat color applies to. Friendly also colors friendly names without a class.",
+                                    },
+                                    hostile    = { type = "color", name = "Hostile", order = 1 },
+                                    unfriendly = { type = "color", name = "Unfriendly", order = 2 },
+                                    neutral    = { type = "color", name = "Neutral", order = 3 },
+                                    friendly   = { type = "color", name = "Friendly", order = 4 },
                                 },
                             },
                         },
@@ -312,6 +396,18 @@ local function BuildOptions()
                     highlight = { type = "color", name = "Highlight color", order = 1 },
                 },
             },
+            font = {
+                type = "group", name = "Font", order = 50,
+                args = {
+                    name = FontOption(1),
+                    outline = NeedsReload(Set, {
+                        type = "select", name = "Outline", order = 2,
+                        values = { [""] = "None", OUTLINE = "Outline", THICKOUTLINE = "Thick outline" },
+                        sorting = { "", "OUTLINE", "THICKOUTLINE" },
+                    }),
+                    shadow = NeedsReload(Set, { type = "toggle", name = "Shadow", order = 3 }),
+                },
+            },
         },
     }
 end
@@ -329,15 +425,60 @@ local function EnsureRegistered()
     if not registered then
         registered = true
         registry:RegisterOptionsTable("RealUI_Nameplates", BuildOptions)
-        dialog:AddToBlizOptions("RealUI_Nameplates", "RealUI Nameplates")
     end
     return true
 end
 
 function private.OpenConfig()
+    local prefix = "|cff30d0ffRealUI Nameplates|r: "
+    if not NP:IsEnabled() then
+        _G.print(prefix .. "standing down because another nameplate addon is on. Turn that addon off and reload to use these settings.")
+        return
+    end
+    -- AceConfig ships in RealUI_Config, which loads on demand and, as from
+    -- /realui, not in combat.
+    if not EnsureRegistered() then
+        if _G.InCombatLockdown() then
+            _G.print(prefix .. "the settings cannot be opened for the first time in combat.")
+            return
+        end
+        _G.C_AddOns.LoadAddOn("RealUI_Config")
+    end
     if EnsureRegistered() then
         _G.LibStub("AceConfigDialog-3.0"):Open("RealUI_Nameplates")
     else
-        _G.print("|cff30d0ffRealUI Nameplates|r: config requires AceConfig (load RealUI_Config or any Ace3 config addon).")
+        _G.print(prefix .. "config requires AceConfig (load RealUI_Config or any Ace3 config addon).")
     end
+end
+
+--[[ The addon's entry in Blizzard's Settings > AddOns, there from login
+     (B372, SP-D3). AceConfig may not exist yet at login, so AddToBlizOptions
+     cannot make it: the entry is a small page with a button for the window. ]]--
+do
+    local page = _G.CreateFrame("Frame")
+    page:Hide()
+    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("RealUI Nameplates")
+    local text = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    text:SetText("These settings have a window of their own. /rnp opens it too.")
+
+    local button = _G.CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+    button:SetSize(180, 24)
+    button:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -12)
+    button:SetText("Open the settings")
+    button:SetScript("OnClick", function()
+        if _G.InCombatLockdown() then
+            _G.print("|cff30d0ffRealUI Nameplates|r: the settings cannot be opened in combat.")
+            return
+        end
+        private.OpenConfig()
+    end)
+    local Skin = _G.Aurora and _G.Aurora.Skin
+    if Skin and Skin.UIPanelButtonTemplate then
+        Skin.UIPanelButtonTemplate(button)
+    end
+
+    _G.Settings.RegisterAddOnCategory(_G.Settings.RegisterCanvasLayoutCategory(page, "RealUI Nameplates"))
 end
