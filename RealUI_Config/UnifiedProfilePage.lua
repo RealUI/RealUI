@@ -304,6 +304,16 @@ local function ShallowCopyOption(src)
     return copy
 end
 
+--- The profiles that exist in `db`. AceDBOptions' own list adds the usual names
+--- (character, realm, class, Default), and picking one of those creates it.
+local function ExistingProfiles(db)
+    local profiles = {}
+    for _, name in pairs(db:GetProfiles()) do
+        profiles[name] = name
+    end
+    return profiles
+end
+
 do
     local filteredArgs = {}
     for k, v in pairs(coreProfileOptions.args) do
@@ -315,6 +325,7 @@ do
     -- the default handler.db:SetProfile(value) which only switches Core.
     if filteredArgs.choose then
         filteredArgs.choose = ShallowCopyOption(filteredArgs.choose)
+        filteredArgs.choose.values = function() return ExistingProfiles(RealUI.db) end
         filteredArgs.choose.set = function(_, value)
             ProfileCoordinator:CoordinatedSwitch(value)
         end
@@ -360,11 +371,13 @@ do
                     filteredArgs[k] = v
                 end
             end
-            -- Override choose.set to route through CoordinatedSwitch
+            -- This picker switches the Skins profile alone; the Core one above
+            -- takes Skins along when that scope is linked.
             if filteredArgs.choose then
                 filteredArgs.choose = ShallowCopyOption(filteredArgs.choose)
+                filteredArgs.choose.values = function() return ExistingProfiles(skinsDB) end
                 filteredArgs.choose.set = function(_, value)
-                    ProfileCoordinator:CoordinatedSwitch(value)
+                    skinsDB:SetProfile(value)
                 end
             end
             skinsProfileOptions.args = filteredArgs
