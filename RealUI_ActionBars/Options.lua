@@ -535,15 +535,60 @@ local function EnsureRegistered()
     if not registered then
         registered = true
         registry:RegisterOptionsTable("RealUI_ActionBars", BuildWindowOptions)
-        dialog:AddToBlizOptions("RealUI_ActionBars", "RealUI ActionBars")
     end
     return true
 end
 
 function private.OpenConfig()
+    local prefix = "|cff30d0ffRealUI ActionBars|r: "
+    if not AB:IsEnabled() then
+        _G.print(prefix .. "standing down because Bartender4 is on. Turn it off and reload to use these settings.")
+        return
+    end
+    -- AceConfig ships in RealUI_Config, which loads on demand and, as from
+    -- /realui, not in combat.
+    if not EnsureRegistered() then
+        if _G.InCombatLockdown() then
+            _G.print(prefix .. "the settings cannot be opened for the first time in combat.")
+            return
+        end
+        _G.C_AddOns.LoadAddOn("RealUI_Config")
+    end
     if EnsureRegistered() then
         _G.LibStub("AceConfigDialog-3.0"):Open("RealUI_ActionBars")
     else
-        _G.print("|cff30d0ffRealUI ActionBars|r: config requires AceConfig (load RealUI_Config or any Ace3 config addon).")
+        _G.print(prefix .. "config requires AceConfig (load RealUI_Config or any Ace3 config addon).")
     end
+end
+
+--[[ The addon's entry in Blizzard's Settings > AddOns, there from login
+     (B372, SP-D3). AceConfig may not exist yet at login, so AddToBlizOptions
+     cannot make it: the entry is a small page with a button for the window. ]]--
+do
+    local page = _G.CreateFrame("Frame")
+    page:Hide()
+    local title = page:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("RealUI ActionBars")
+    local text = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+    text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    text:SetText("These settings have a window of their own. /rab opens it too.")
+
+    local button = _G.CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
+    button:SetSize(180, 24)
+    button:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -12)
+    button:SetText("Open the settings")
+    button:SetScript("OnClick", function()
+        if _G.InCombatLockdown() then
+            _G.print("|cff30d0ffRealUI ActionBars|r: the settings cannot be opened in combat.")
+            return
+        end
+        private.OpenConfig()
+    end)
+    local Skin = _G.Aurora and _G.Aurora.Skin
+    if Skin and Skin.UIPanelButtonTemplate then
+        Skin.UIPanelButtonTemplate(button)
+    end
+
+    _G.Settings.RegisterAddOnCategory(_G.Settings.RegisterCanvasLayoutCategory(page, "RealUI ActionBars"))
 end
