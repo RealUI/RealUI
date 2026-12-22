@@ -22,9 +22,6 @@ local MinimapAdv = RealUI:NewModule(MODNAME, "AceEvent-3.0", "AceBucket-3.0")
 local MenuFrame = RealUI:GetModule("MenuFrame")
 
 _G.RealUIMinimap = MinimapAdv
-_G.BINDING_HEADER_REALUIMINIMAP = "RealUI Minimap"
-_G.BINDING_NAME_REALUIMINIMAPTOGGLE = "Toggle Minimap"
-_G.BINDING_NAME_REALUIMINIMAPFARM = "Toggle Farm Mode"
 
 local infoTexts = {}
 
