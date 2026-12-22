@@ -110,7 +110,7 @@ for target debuffs are offered the new default there.
   like Blizzard. The install wizard's Action Bar Layout step offers the choice.
 * **Auto-repair on the Durability block:** the tooltip shows the auto-repair setting, the estimated
   cost and the last repair; Shift + Left Click on the block toggles auto-repair.
-* **Objective tracker** (`/realadv` → Tracker): a quest item button with a key binding, a fade during
+* **Objective tracker** (`/realadv` → Objective Tracker): a quest item button with a key binding, a fade during
   boss fights (not in a Mythic+ keystone), quest log capacity in the top header, green titles for quests
   ready to turn in, a "Wowhead link" entry in the quest right-click menus, and an optional mouseover
   reveal.
@@ -119,7 +119,7 @@ for target debuffs are offered the new default there.
   bars are skinned again, restyled in place. A few frames keep Blizzard's look, or a plainer one, on
   purpose.
 * **Colour modes:** all five of Aurora's colour modes, including the colour-blind ones, are in
-  `/realadv` → Skins → Appearance, and the Skins colour pickers follow the mode until you change them.
+  `/realadv` → Appearance, and the Skins colour pickers follow the mode until you change them.
 * **The inspect window closes when you change target,** as Blizzard's does. The old bundled InspectFix
   is removed; on WoW Forever it blocked Inspect Talents.
 * **Tracker options that changed:** a per-instance hide now fades the tracker out, and it stays
@@ -221,7 +221,7 @@ The de-bundling release: everything in the package is now RealUI's own code.
 * **Instant loot and auto-repair** — with auto-loot on, everything is looted at once and
   the loot window stays shut; it only opens for what could not be looted (full bags), with
   a sound. Auto-repair fixes your gear on the first visit to a repair vendor, optionally
-  from guild funds. Toggles under UI Tweaks and Core → Infobar → Durability Settings.
+  from guild funds. Toggles in `/realadv` on the Extras page and on the Infobar page, Durability Settings.
 * **Delve and scenario fixes** — the objective tracker no longer breaks in delves: the
   remaining taint injectors were traced to the tracker and widget skins themselves, which
   are switched off pending a taint-safe rebuild (tracker and world-event widgets render
@@ -254,12 +254,11 @@ After first login, these are the most useful commands:
 * `/realui setup` - rerun setup flow.
 * `/realui display` - open display preset setup.
 * `/realui newdefaults` - review defaults that changed since 3.4.0 (upgrades only); run it after updating to 4.3.0.
-* `/realadv` → Tracker - objective tracker fades, quest item button and display options.
+* `/realadv` → Objective Tracker - objective tracker fades, quest item button and display options.
 * `/rab` - action bar settings; `/rab bind` - hover keybind mode; `/naga` - toggle the Naga bar.
 * `/rnp` - nameplate settings (also in `/realui` → Nameplates).
 * `/realui setupauras` - apply RealUI_Auras cooldown presets for your current spec.
 * `/resetframes` - reset DragEmAll-managed frame positions.
-* `/framemover reset` - reset moved frame positions.
 * `/realui resetinventory` - reset inventory and bank positions.
 
 Installation
@@ -323,8 +322,8 @@ Primary command aliases:
 
 Default behavior:
 
-* `/realui` opens the RealUI configuration.
-* `/realadv` opens the advanced RealUI configuration.
+* `/realui` opens the bar with the HuD pages. An unknown word after it lists the ones there are.
+* `/realadv` opens the window with all settings.
 
 Supported `/realui` subcommands:
 
@@ -363,10 +362,6 @@ Other useful slash commands:
 
 * `/ac` - open the AddOn Control window (which addons RealUI manages and positions).
 * `/resetframes` - reset DragEmAll-managed Blizzard/custom frame anchors.
-* `/framemover status` - show frame mover status.
-* `/framemover config` - toggle frame mover config mode.
-* `/framemover reset` - reset all frame mover positions (reset frames).
-* `/configmode` - toggle RealUI config mode overlays.
 * `/installwizard start` - run the install wizard.
 * `/realui devcheck` - report any dev/diagnostic setting left in a non-shipping state;
   run it before reporting a bug, a stale toggle looks exactly like one.
@@ -383,10 +378,11 @@ Things that are easy to miss:
   opens the "Choose bag" menu, which pins that item to a filter of your choice.
 * **A filter bag for one item:** shift-click the item into "Create a new filter bag" in the
   Inventory config. The bag is named after the item and the item goes in it.
-* **Raid and party frames follow the action bars.** To place them by hand, drag them in config mode;
+* **Raid and party frames follow the action bars.** To place them by hand, tick
+  **Show UI Elements** on the `/realui` bar and drag them;
   **Reset position** on the Party / Raid tab puts them back on the bars.
 * **Action bars move in Edit Mode** once Bar Placement is "Free"; `/rab resetpos` puts them back.
-* **Config mode** (`/configmode`) shows drag handles for HuD elements, and puts a 20-man
+* **Show UI Elements** on the `/realui` bar shows drag handles for HuD elements, and puts a 20-man
   placeholder grid on the party/raid frames so you can position them solo.
 * **Layouts are per spec.** RealUI keeps separate DPS/Tank and Healing layouts and switches
   between them with your specialization; most position and size settings are stored per
