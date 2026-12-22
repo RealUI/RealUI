@@ -245,10 +245,6 @@ L["Patch_MiniPatch"] = "RealUI小型补丁"
 L["Raid_30Width"] = "30人宽度"
 L["Raid_40Width"] = "40人宽度"
 --[[Translation missing --]]
---[[ L["Raid_HideRaidFilter"] = "Hide raid filters"--]] 
---[[Translation missing --]]
---[[ L["Raid_HideRaidFilterDesc"] = "Hide the group filters for Blizzard's Raid Frame Manager"--]] 
---[[Translation missing --]]
 --[[ L["Raid_LargeGroup"] = "Large groups"--]] 
 --[[Translation missing --]]
 --[[ L["Raid_LargeGroupDesc"] = "Use horizontal groups while in large groups like raids or battlegrounds"--]] 
