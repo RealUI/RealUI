@@ -1,26 +1,26 @@
 local ADDON_NAME, ns = ... -- luacheck: ignore
 
--- Feature: realui-config-overhaul, Property 2: Skins section covers all AuroraConfig feature and appearance keys with neutral labels
+-- Feature: realui-config-overhaul, Property 2: the Appearance page covers the AuroraConfig keys read under RealUI, with neutral labels
 -- Validates: Requirements 7.4, 22.1, 22.4
 --
--- For any key in AuroraConfig that is a user-facing feature toggle (bags, banks,
--- chat, loot, mainmenubar, fonts, tooltips, chatBubbles, chatBubbleNames) or
--- appearance setting (buttonsHaveGradient, customHighlight, alpha), the Skins
--- section options table should contain a corresponding control, and no user-facing
--- name or desc string in the Skins section should contain the substring "Aurora".
+-- Each key below should have a control on the Appearance page, and no
+-- user-facing name or desc string there should contain the substring "Aurora".
+-- The other AuroraConfig keys (bags, chat, fonts, alpha, ...) are read only by
+-- standalone Aurora (Aurora/aurora.lua); their controls went with B372.
 
 ---------------------------------------------------------------------------
--- Expected AuroraConfig keys that must have controls in the Skins section
+-- AuroraConfig keys that must have controls on the Appearance page
 ---------------------------------------------------------------------------
 local EXPECTED_FEATURE_KEYS = {
-    "bags", "banks", "chat", "loot", "mainmenubar",
-    "fonts", "tooltips", "chatBubbles", "chatBubbleNames",
+    "objectiveTracker",
 }
 
 local EXPECTED_APPEARANCE_KEYS = {
     "buttonsHaveGradient",  -- toggle in skinStyle
+    "talentArtBackground",
+    "heroTalentsCustomAnchor",
+    "heroTalentsAnchorPreset",
     "customHighlight",      -- customHighlightEnabled + highlightColor in skinStyle
-    "alpha",                -- range in skinStyle
 }
 
 ---------------------------------------------------------------------------
@@ -82,9 +82,8 @@ local function TestCoverage(skinsArgs)
     end
 
     -- Check appearance keys:
-    -- "buttonsHaveGradient" should be a direct arg key
+    -- each should be a direct arg key, but
     -- "customHighlight" maps to "customHighlightEnabled" and "highlightColor"
-    -- "alpha" should be a direct arg key
     for _, key in ipairs(EXPECTED_APPEARANCE_KEYS) do
         if key == "customHighlight" then
             -- customHighlight is represented by two controls
