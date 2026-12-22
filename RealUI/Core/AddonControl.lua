@@ -157,7 +157,7 @@ local function CreateFS(parent, justify, size)
     return f
 end
 -- B322: one Reset-only row (ResetOnlyAddOns) under the last row: the add-on's
--- name in the AddOn column, no Base or Pos checkbox, and a Reset button in
+-- name in the AddOn column, no Base checkbox, and a Reset button in
 -- the right-hand column like the other rows'. Returns the new label and button
 -- for the next row to hang from.
 local function AddResetOnlyRow(parent, addon, prevLabel, prevReset)
@@ -249,25 +249,15 @@ function AddonControl:CreateOptionsFrame()
         lBase:SetWidth(40)
         lBase:SetTextColor(color:GetRGB())
 
-    -- Label Position
-    local lPosition = CreateFS(acO, "CENTER", "small")
-        lPosition:SetPoint("LEFT", lBase, "RIGHT", 0, 0)
-        lPosition:SetText("Pos")
-        lPosition:SetWidth(40)
-        lPosition:SetTextColor(color:GetRGB())
-
     local acAddonSect = _G.CreateFrame("Frame", nil, acO)
     acAddonSect:SetPoint("TOPLEFT", acO, "TOPLEFT", 6, -42)
     acAddonSect:SetPoint("BOTTOMRIGHT", acO, "BOTTOMRIGHT", -6, 36)
 
-    local PositionAddOns = {
-        ["DBM"] = true,
-    }
     local altAddOnTable = {
         ["DBM"] = "DBM-StatusBarTimers",
     }
-    local prevLabel, prevCBBase, prevCBPosition, prevReset
-    local cbBase, cbPosition, bReset = {}, {}, {}
+    local prevLabel, prevCBBase, prevReset
+    local cbBase, bReset = {}, {}
     local cnt = 0
     for k, addon in next, RealUIAddOnsOrder do
         if _G.C_AddOns.IsAddOnLoaded(addon) or (altAddOnTable[addon] and _G.C_AddOns.IsAddOnLoaded(altAddOnTable[addon])) then
@@ -295,26 +285,9 @@ function AddonControl:CreateOptionsFrame()
             end
             cbBase[cnt]:SetScript("OnClick", function(checkBtn)
                 db.addonControl[checkBtn.addon].profiles.base.use = checkBtn:GetChecked() and true or false
-                cbPosition[checkBtn.id]:SetShown(PositionAddOns[checkBtn.addon] and checkBtn:GetChecked())
             end)
             cbBase[cnt].tooltip = "Allow |cff0099ffRealUI|r to change |cffffffff"..addon.."'s|r profile."
             prevCBBase = cbBase[cnt]
-
-            -- Position Checkboxes
-            cbPosition[cnt] = CreateCheckbox("RealUIAddonControlPosition"..cnt, acAddonSect, "", "LEFT", 21)
-            cbPosition[cnt].addon = addon
-            cbPosition[cnt].id = cnt
-            if not prevCBPosition then
-                cbPosition[cnt]:SetPoint("TOPLEFT", acAddonSect, "TOPLEFT", 183, 0)
-            else
-                cbPosition[cnt]:SetPoint("TOPLEFT", prevCBPosition, "BOTTOMLEFT", 0, 5)
-            end
-            if not(PositionAddOns[addon]) or not(db.addonControl[addon].profiles.base.use) then cbPosition[cnt]:Hide() end
-            cbPosition[cnt]:SetScript("OnClick", function(checkBtn)
-                db.addonControl[checkBtn.addon].control.position = checkBtn:GetChecked() and true or false
-            end)
-            cbPosition[cnt].tooltip = "Allow |cff0099ffRealUI|r to dynamically control |cffffffff"..addon.."'s|r position."
-            prevCBPosition = cbPosition[cnt]
 
             -- Reset
             bReset[cnt] = CreateTextButton("Reset", acAddonSect, 60, 18)
@@ -343,8 +316,8 @@ function AddonControl:CreateOptionsFrame()
         end
     end
 
-    -- B322: the add-ons with a Reset row only (Grid2). Not in cbBase or
-    -- cbPosition, so the OnShow loop below never reads them.
+    -- B322: the add-ons with a Reset row only (Grid2). Not in cbBase, so
+    -- the OnShow loop below never reads them.
     local numRows = cnt
     for _, addon in _G.ipairs(ResetOnlyAddOns) do
         if _G.C_AddOns.IsAddOnLoaded(addon) then
@@ -356,9 +329,7 @@ function AddonControl:CreateOptionsFrame()
     acO:SetScript("OnShow", function()
         local addon
         for i = 1, cnt do
-            addon = cbPosition[i].addon
-
-            cbPosition[i]:SetChecked(db.addonControl[addon].control.position)
+            addon = cbBase[i].addon
             cbBase[i]:SetChecked(db.addonControl[addon].profiles.base.use)
         end
     end)
