@@ -273,7 +273,7 @@ do -- HuD (key "other", its name until 4.3.3)
                         desc = L["HuD_UseLargeDesc"]
                             .. "\n\n|cffffcc00⚠|r This setting may be reset by the Install Wizard during first-time setup or upgrade.",
                         type = "toggle",
-                        get = function() return RealUI.db.profile.settings.hudSize == 2 end,
+                        get = function() return RealUI.db.profile.settings.hudSize ~= 1 end, -- a stored 3 draws as 2
                         set = function(info, value)
                             RealUI.LayoutManager:SetHuDSize(value and 2 or 1)
                         end,
@@ -688,7 +688,7 @@ do -- HuD (key "other", its name until 4.3.3)
                         set = function(info, value)
                             local pos = safePositions()
                             if pos then
-                                writePosition("ActionBarsY", value - .5)
+                                writePosition("ActionBarsY", value)
                                 ActionBars:ApplyABSettings()
                                 RealUI:UpdatePositioners()
                             end
@@ -1200,13 +1200,13 @@ do -- UnitFrames
                                         type = "select",
                                         values = function()
                                             return {
-                                                group = _G.INSTANCE_CHAT,
-                                                say = _G.CHAT_MSG_SAY,
+                                                GROUP = _G.INSTANCE_CHAT,
+                                                SAY = _G.CHAT_MSG_SAY,
                                             }
                                         end,
                                         disabled = function() return not UnitFrames.db.profile.arena.announceUse end,
                                         get = function(info)
-                                            return _G.strlower(UnitFrames.db.profile.arena.announceChat)
+                                            return _G.strupper(UnitFrames.db.profile.arena.announceChat)
                                         end,
                                         set = function(info, value)
                                             UnitFrames.db.profile.arena.announceChat = value
@@ -2286,7 +2286,7 @@ do -- ClassResource
                     hidden = RealUI.charInfo.class.token ~= "DEATHKNIGHT",
                     get = function(info) return tostring(ClassResource.db.class.points.size.width) end,
                     set = function(info, value)
-                        ClassResource.db.class.points.size.width = value
+                        ClassResource.db.class.points.size.width = ValidateOffset(value, 1, 5000)
                         ClassResource:SettingsUpdate("points", "size")
                     end,
                     order = 10,
@@ -2297,7 +2297,7 @@ do -- ClassResource
                     hidden = RealUI.charInfo.class.token ~= "DEATHKNIGHT",
                     get = function(info) return tostring(ClassResource.db.class.points.size.height) end,
                     set = function(info, value)
-                        ClassResource.db.class.points.size.height = value
+                        ClassResource.db.class.points.size.height = ValidateOffset(value, 1, 5000)
                         ClassResource:SettingsUpdate("points", "size")
                     end,
                     order = 11,
@@ -2419,7 +2419,7 @@ do -- ClassResource
                         type = "input",
                         get = function(info) return tostring(ClassResource.db.class.bar.size.width) end,
                         set = function(info, value)
-                            ClassResource.db.class.bar.size.width = value
+                            ClassResource.db.class.bar.size.width = ValidateOffset(value, 1, 5000)
                             ClassResource:SettingsUpdate("bar", "size")
                         end,
                         order = 1,
@@ -2429,7 +2429,7 @@ do -- ClassResource
                         type = "input",
                         get = function(info) return tostring(ClassResource.db.class.bar.size.height) end,
                         set = function(info, value)
-                            ClassResource.db.class.bar.size.height = value
+                            ClassResource.db.class.bar.size.height = ValidateOffset(value, 1, 5000)
                             ClassResource:SettingsUpdate("bar", "size")
                         end,
                         order = 2,
