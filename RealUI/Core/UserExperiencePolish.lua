@@ -32,7 +32,7 @@ function UXPolish:EnhanceTooltips()
     local tooltips = {
         layoutSwitch = "Switch between DPS/Tank and Healing layouts. Layouts automatically change with your specialization.",
         hudSize = "Adjust the size of your HuD (Heads-up Display). Larger sizes provide more space for unit frames and action bars.",
-        configMode = "Enable configuration mode to move and position UI elements. Drag frames to your preferred locations.",
+        configMode = "Tick " .. RealUI.L["HuD_ShowElements"] .. " on the /realui bar, then drag the HuD's frames.",
         performanceMonitor = "Monitor RealUI's resource usage. Helps identify performance issues and optimize settings.",
         profileManager = "Manage your RealUI profiles. Create backups, restore settings, and share configurations.",
         safeMode = "Enable safe mode to disable non-essential modules. Useful for troubleshooting issues."
@@ -71,25 +71,9 @@ function UXPolish:EnableAccessibility()
         debug("Color contrast managed by Aurora/RealUI_Skins")
     end
 
-    -- Add keyboard navigation support
-    self:EnableKeyboardNavigation()
-
     uxState.accessibilityEnabled = true
     debug("Accessibility features enabled")
     return true
-end
-
--- Enable keyboard navigation
-function UXPolish:EnableKeyboardNavigation()
-    debug("Enabling keyboard navigation...")
-
-    -- Register keybindings for common actions
-    _G.BINDING_HEADER_REALUI = "RealUI"
-    _G.BINDING_NAME_REALUI_CONFIG = "Open Configuration"
-    _G.BINDING_NAME_REALUI_LAYOUT_TOGGLE = "Toggle Layout"
-    _G.BINDING_NAME_REALUI_CONFIG_MODE = "Toggle Config Mode"
-
-    debug("Keyboard navigation enabled")
 end
 
 -- Provide contextual user guidance
@@ -101,7 +85,7 @@ function UXPolish:ProvideGuidance(context)
     local guidance = {
         first_login = {
             title = "Welcome to RealUI!",
-            message = "RealUI is now configured. Type /realui to access settings, or /configmode to reposition UI elements.",
+            message = "RealUI is now configured. Type /realui to access settings; " .. RealUI.L["HuD_ShowElements"] .. " on that bar lets you drag the HuD's frames.",
             icon = [[Interface\AddOns\nibRealUI\Media\Icon]]
         },
         layout_switched = {
@@ -193,7 +177,7 @@ function UXPolish:ShowHelpfulHints()
         },
         {
             id = "config_mode",
-            message = "Tip: Use /configmode to reposition UI elements. Drag frames to your preferred locations.",
+            message = "Tip: type /realui and tick " .. RealUI.L["HuD_ShowElements"] .. " to drag the HuD's frames.",
             condition = function()
                 return RealUI.db.char.init.installStage == -1 and not RealUI.db.global.hints_shown.config_mode
             end
