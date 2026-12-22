@@ -125,7 +125,7 @@ local function CreateSystemsConfig()
                 moduleArgs[name.."Page"] = {
                     name = "Open its page",
                     type = "execute",
-                    func = function() RealUI.ToggleConfig(page.target) end,
+                    func = function() private.OpenPage(page.target) end,
                     order = order + 1,
                 }
             else

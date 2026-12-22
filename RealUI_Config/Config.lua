@@ -723,6 +723,12 @@ function RealUI.ToggleConfig(app, ...)
     OpenWindow(path)
 end
 
+-- For a button on a page: opens the page `name` a frame later. Changing the
+-- page inside the click releases the button while AceConfigDialog still reads it.
+function private.OpenPage(name)
+    _G.C_Timer.After(0, function() RealUI.LoadConfig(name) end)
+end
+
 function private.ValidateOffset(value, ...)
     local val = tonumber(value)
     local vmin, vmax = -5000, 5000

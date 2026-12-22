@@ -55,7 +55,7 @@ local function CreateAddonSection(name, args)
             components = {
                 name = "Open Components",
                 type = "execute",
-                func = function() RealUI.ToggleConfig("components") end,
+                func = function() private.OpenPage("components") end,
                 order = 2,
             },
         }
