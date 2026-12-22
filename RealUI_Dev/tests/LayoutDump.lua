@@ -1186,7 +1186,7 @@ function ns.commands:layoutdump(arg)
     local shipped = RealUI.defaultPositions[LayoutId()].UFHorizontal
     local width = store and store.UFHorizontal
     out:Check(width == nil or (type(shipped) == "number" and Near(width, shipped)),
-        "screen condition: Anchor Width %s, shipped %s (Unit Frames > Player; the target frame and the boss column stand on it)",
+        "screen condition: Anchor Width %s, shipped %s (Unit Frames > Units; the target frame and the boss column stand on it)",
         tostring(width or shipped), tostring(shipped))
 
     local ok, err = _G.pcall(ApplyBars, "LayoutDump")
