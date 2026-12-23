@@ -113,7 +113,7 @@ local function BuildTrackerOptions()
     ---------------------------------------------------------------------------
     local contextArgs = {
         enabled = {
-            name = "Enabled",
+            name = "Hide in instances",
             desc = "Hide the tracker automatically in the instance types chosen below.",
             type = "toggle",
             width = "full",
@@ -147,15 +147,24 @@ local function BuildTrackerOptions()
             order = 40,
             args = {
                 enabled = {
-                    name = "Enabled",
+                    name = "Reveal on mouseover",
                     desc = "Out of combat, keep the tracker faded until the mouse is over it.",
                     type = "toggle",
                     get = function() return db.mouseover.enabled end,
                     set = function(_, value) db.mouseover.enabled = value; RealUI_Tracker:UpdateMouseover() end,
                     order = 1,
                 },
+                alphaLocked = {
+                    name = "Faded opacity is greyed out while \"Reveal on mouseover\" is off.",
+                    type = "description",
+                    fontSize = "medium",
+                    order = 3,
+                    hidden = function() return db.mouseover.enabled end,
+                    arg = "lock", -- a greyed control has no tooltip
+                },
                 alpha = {
                     name = "Faded opacity",
+                    desc = "Greyed out while \"Reveal on mouseover\" is off.",
                     type = "range",
                     isPercent = true,
                     min = 0, max = 1, step = 0.05,
@@ -171,8 +180,17 @@ local function BuildTrackerOptions()
             type = "description",
             order = 9,
         },
+        hideLocked = {
+            name = "Greyed out while \"Hide in instances\" is off.",
+            type = "description",
+            fontSize = "medium",
+            order = 9.5,
+            hidden = function() return db.context.enabled end,
+            arg = "lock", -- a greyed control has no tooltip
+        },
         hideArena = {
             name = "Arena",
+            desc = "Greyed out while \"Hide in instances\" is off.",
             type = "toggle",
             get = function() return db.context.hide.arena end,
             set = function(_, value) db.context.hide.arena = value; RealUI_Tracker:UpdateState() end,
@@ -181,6 +199,7 @@ local function BuildTrackerOptions()
         },
         hideRaid = {
             name = "Raids",
+            desc = "Greyed out while \"Hide in instances\" is off.",
             type = "toggle",
             get = function() return db.context.hide.raid end,
             set = function(_, value) db.context.hide.raid = value; RealUI_Tracker:UpdateState() end,
@@ -189,6 +208,7 @@ local function BuildTrackerOptions()
         },
         hidePvp = {
             name = "Battlegrounds",
+            desc = "Greyed out while \"Hide in instances\" is off.",
             type = "toggle",
             get = function() return db.context.hide.pvp end,
             set = function(_, value) db.context.hide.pvp = value; RealUI_Tracker:UpdateState() end,
@@ -197,6 +217,7 @@ local function BuildTrackerOptions()
         },
         hideParty = {
             name = "Dungeons",
+            desc = "Greyed out while \"Hide in instances\" is off.",
             type = "toggle",
             get = function() return db.context.hide.party end,
             set = function(_, value) db.context.hide.party = value; RealUI_Tracker:UpdateState() end,
@@ -205,6 +226,7 @@ local function BuildTrackerOptions()
         },
         hideScenario = {
             name = "Scenarios",
+            desc = "Greyed out while \"Hide in instances\" is off.",
             type = "toggle",
             get = function() return db.context.hide.scenario end,
             set = function(_, value) db.context.hide.scenario = value; RealUI_Tracker:UpdateState() end,
@@ -217,10 +239,12 @@ local function BuildTrackerOptions()
     -- Combat Fade section (14.4: read/write db.profile.combatFade directly,
     -- call CombatFader:RefreshMod() on changes — do NOT use AddFadeConfig)
     ---------------------------------------------------------------------------
+    local FADE_LOCKED = "Greyed out while \"Fade in and out of combat\" is off."
     local fadeOpacityArgs = {}
     for i, key in ipairs(FADE_KEY_ORDER) do
         fadeOpacityArgs[key] = {
             name = FADE_KEY_LABELS[key],
+            desc = FADE_LOCKED,
             type = "range",
             isPercent = true,
             min = 0, max = 1, step = 0.05,
@@ -237,8 +261,8 @@ local function BuildTrackerOptions()
 
     local combatFadeArgs = {
         enabled = {
-            name = "Enabled",
-            desc = "Enable combat-based opacity fading for the tracker.",
+            name = "Fade in and out of combat",
+            desc = "Give the tracker the opacities below, by combat, target and health.",
             type = "toggle",
             width = "full",
             get = function() return db.combatFade.enabled end,
@@ -249,8 +273,17 @@ local function BuildTrackerOptions()
             end,
             order = 1,
         },
+        opacityLocked = {
+            name = FADE_LOCKED,
+            type = "description",
+            fontSize = "medium",
+            order = 5,
+            hidden = function() return db.combatFade.enabled end,
+            arg = "lock", -- a greyed control has no tooltip
+        },
         opacity = {
             name = "Opacity",
+            desc = FADE_LOCKED,
             type = "group",
             inline = true,
             disabled = function() return not db.combatFade.enabled end,
@@ -309,7 +342,7 @@ local function BuildTrackerOptions()
     ---------------------------------------------------------------------------
     local itemButtonArgs = {
         enabled = {
-            name = "Enabled",
+            name = "Show the quest item button",
             desc = "Show a button for the usable item of the nearest quest, or of the super-tracked quest when it has one.",
             type = "toggle",
             width = "full",
@@ -328,10 +361,19 @@ local function BuildTrackerOptions()
         },
         reset = {
             name = "Reset position",
+            desc = "Put the button back on its default spot.",
             type = "execute",
             func = function() RealUI_Tracker:ResetItemButtonPosition() end,
             disabled = function() return not db.itemButton.enabled end,
             order = 3,
+        },
+        resetLocked = {
+            name = "Reset position is greyed out while \"Show the quest item button\" is off.",
+            type = "description",
+            fontSize = "medium",
+            order = 4,
+            hidden = function() return db.itemButton.enabled end,
+            arg = "lock", -- a greyed control has no tooltip
         },
     }
 
@@ -343,10 +385,16 @@ local function BuildTrackerOptions()
         type = "group",
         childGroups = "tab",
         args = {
+            scopeNote = {
+                name = "|cffffcc00Saved for:|r this character.",
+                type = "description",
+                fontSize = "medium",
+                order = 0,
+            },
             header = {
                 name = "RealUI Tracker",
                 type = "header",
-                order = 0,
+                order = 0.1,
             },
             desc = {
                 name = "Fades Blizzard's objective tracker in combat, boss fights and chosen instance types, adds a quest item button, and shows quest counts, quest log capacity and quests ready to turn in."
