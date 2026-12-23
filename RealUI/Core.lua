@@ -348,28 +348,9 @@ end
 
 -- Move HuD Up if using a Low Resolution display
 function RealUI:SetLowResOptimizations(...)
-    -- Use HuD positioning system if available
     if self.HuDPositioning then
         self.HuDPositioning:ApplyResolutionOptimizations()
-        dbg.tags.lowResOptimized = true
-        return
     end
-
-    -- Fallback to legacy optimization
-    local dbp, dp = db.positions, self.defaultPositions
-    if (dbp[RealUI.cLayout]["HuDY"] == dp[RealUI.cLayout]["HuDY"]) then
-        dbp[RealUI.cLayout]["HuDY"] = -5
-    end
-    if (dbp[RealUI.ncLayout]["HuDY"] == dp[RealUI.ncLayout]["HuDY"]) then
-        dbp[RealUI.ncLayout]["HuDY"] = -5
-    end
-    db.settings.hudSize = 1
-    if RealUI.LayoutManager then -- B130: the other layout's profile too
-        RealUI.LayoutManager:SetSettingForAllLayouts("hudSize", 1)
-    end
-
-    RealUI:UpdateLayout()
-
     dbg.tags.lowResOptimized = true
 end
 
@@ -1335,6 +1316,13 @@ function RealUI:OnInitialize()
         self.HuDPositioning:KeepOldBarHeights(self.db)
     end
 
+    -- B296: stored defaults of another screen become this screen's. Before
+    -- anything places a bar.
+    local screenMoves = 0
+    if self.HuDPositioning then
+        screenMoves = self.HuDPositioning:MoveToScreen(self.db)
+    end
+
     -- LB-D29 b (layout-blueprint 8): once per account, an existing account's
     -- profiles that hold no party orientation keep the column; the row is the
     -- default for new accounts and profiles. Here for the same reason as
@@ -1995,6 +1983,10 @@ function RealUI:OnInitialize()
 
     -- Display account status information
     _G.print(("Limited mode is active: %s."):format(_G.tostring(_G.GameLimitedMode_IsActive())))
+
+    if screenMoves > 0 then
+        _G.print(L["HuD_MovedToScreen"])
+    end
 
     debug("OnInitialize completed successfully")
 end
