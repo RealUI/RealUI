@@ -18,6 +18,7 @@ local FramePoint = RealUI:GetModule("FramePoint")
 local order = 0
 
 local ValidateOffset = private.ValidateOffset
+local LockNote = private.LockNote
 local options = private.options
 local debug = private.debug
 
@@ -94,8 +95,8 @@ do -- Overview, Infobar, Components
                     order = 20,
                 },
                 enabled = {
-                    name = "Lock the Infobar",
-                    desc = L["General_LockDesc"],
+                    name = L["Infobar_Lock"],
+                    desc = L["Infobar_LockDesc"],
                     type = "toggle",
                     get = function() return Infobar.locked end,
                     set = function(info, value)
@@ -113,7 +114,8 @@ do -- Overview, Infobar, Components
                     order = 31,
                 },
                 bgAlpha = {
-                    name = L["Appearance_FrameColor"],
+                    name = L["Infobar_BackgroundOpacity"],
+                    desc = L["Infobar_BackgroundOpacityDesc"],
                     type = "range",
                     isPercent = true,
                     min = 0, max = 1, step = 0.05,
@@ -124,6 +126,9 @@ do -- Overview, Infobar, Components
                     end,
                     order = 34,
                 },
+                statusBarLocked = LockNote(39, L["Infobar_NoProgress"], function()
+                    return not Infobar.db.profile.blocks.realui.progress.enabled
+                end),
                 statusBar = {
                     name = L["Infobar_ShowStatusBar"],
                     desc = L["Infobar_ShowStatusBarDesc"]
@@ -203,7 +208,7 @@ do -- Overview, Infobar, Components
                             name = "Font",
                             desc = "Which font the infobar text uses."
                                 .. "\n\n|cffffcc00default|r follows the chat font"
-                                .. " from Skins, which is the shipped behaviour.",
+                                .. " from the Appearance page, which is the shipped behaviour.",
                             type = "select",
                             dialogControl = "LSM30_Font",
                             values = function()
@@ -345,6 +350,11 @@ do -- Overview, Infobar, Components
             },
         }
         optArgs.infobar = infobar
+        infobar.args.blocks.args.blockLocked = LockNote(4, L["Infobar_BlockLocked"], function()
+            for _, block in Infobar:IterateBlocks() do
+                if not Infobar:GetBlockInfo(block.name, block.dataObj).enabled then return true end
+            end
+        end)
 
         local realuiOrder, otherOrder = 10, 110
         local numBlocks, numEnabled, numLabeled, numIcons = 0, 0, 0, 0
@@ -678,6 +688,9 @@ do -- Overview, Infobar, Components
                         RealUI.db.profile.infobar.autoRepair.confirmAbove = value
                     end,
                 },
+                autoRepairLocked = LockNote(0.5, L["General_LockedBy"]:format("Repair automatically"), function()
+                    return not RealUI.db.profile.infobar.autoRepair.enabled
+                end),
                 header = {
                     name = "Repair Mount",
                     type = "header",
@@ -738,14 +751,14 @@ do -- Overview, Infobar, Components
                 name = "Each component is a separate addon in the RealUI suite. Turning one off here is the same as unticking it in the AddOn list for this character, and takes effect after a UI reload.",
                 type = "description",
                 fontSize = "medium",
-                order = 0,
+                order = 0.5,
             },
         }
         for index, comp in next, componentAddons do
             if AddonExists(comp.addon) then
-                componentArgs[comp.addon] = {
+                componentArgs[comp.addon] = RealUI.NeedsReload({
                     name = comp.label,
-                    desc = comp.blurb .. "\n\n|cffffcc00Takes effect after a UI reload.|r",
+                    desc = comp.blurb,
                     type = "toggle",
                     width = "full",
                     order = index * 10,
@@ -758,9 +771,8 @@ do -- Overview, Infobar, Components
                         else
                             _G.C_AddOns.DisableAddOn(comp.addon, RealUI.GetAddonCharacter())
                         end
-                        RealUI:ReloadUIDialog()
                     end,
-                }
+                })
             end
         end
 
@@ -805,7 +817,7 @@ do -- Overview, Infobar, Components
                     .. " |cff88ccff/realadv|r opens this page.",
                 type = "description",
                 fontSize = "medium",
-                order = 0,
+                order = 0.5,
             },
             displaySetup = {
                 name = "Display Setup",
@@ -846,12 +858,14 @@ do -- Overview, Infobar, Components
             scope = {
                 name = "\n|cffffcc00Who a setting is saved for|r\n\n"
                     .. "|cff88ccffPer layout|r: DPS/Tank and Healing each keep their own, for all characters that use the layout."
-                    .. " Your specialization picks the layout. Unit Frames, Cast Bars, Action Bars, Auras, Infobar, Minimap,"
-                    .. " Frame Mover and most of Extras work this way. A module switched off in one layout is still on in the other.\n"
+                    .. " Your specialization picks the layout. HuD, Unit Frames, Cast Bars, Action Bars, the rows on Auras,"
+                    .. " Infobar, Minimap, Frame Mover and most of Extras work this way. A module switched off in one layout is"
+                    .. " still on in the other.\n"
                     .. "|cff88ccffPer class|r: Class Resource.\n"
-                    .. "|cff88ccffPer character|r: Components, Objective Tracker, and the place of the bags.\n"
-                    .. "|cff88ccffAll characters|r: Nameplates, Tooltips, Combat Text, the bag filters, dragging windows, and"
-                    .. " Appearance unless you link its profile to the layout on the Profiles page.",
+                    .. "|cff88ccffPer character|r: Components, Objective Tracker, the Edit Mode layouts, which layout is in use,"
+                    .. " and the place of the bags. The minimap's place is per character or for all, as you choose on its page.\n"
+                    .. "|cff88ccffAll characters|r: Nameplates, Tooltips, Combat Text, Inventory, Link Layouts, dragging windows,"
+                    .. " instant loot, and Appearance unless you link its profile to the layout on the Profiles page.",
                 type = "description",
                 fontSize = "medium",
                 order = 20,
@@ -904,7 +918,7 @@ do -- CombatText
                         FramePoint:UnlockMod(CombatText)
                     end
                 end,
-                order = 0,
+                order = 0.1,
             },
             scrollDuration = {
                 name = L.CombatText_ScrollDuration,
@@ -930,7 +944,7 @@ do -- CombatText
                 order = 10,
                 args = {
                     name = {
-                        name = "",
+                        name = L.CombatText_FontFace,
                         type = "select",
                         dialogControl = "LSM30_Font",
                         values = _G.AceGUIWidgetLSMlists.font,
@@ -939,7 +953,7 @@ do -- CombatText
                         order = 1,
                     },
                     size = {
-                        name = "",
+                        name = L.CombatText_FontSize,
                         type = "range",
                         min = 8, max = 24, step = 1,
                         get = fontGet,
@@ -955,7 +969,7 @@ do -- CombatText
                 order = 20,
                 args = {
                     name = {
-                        name = "",
+                        name = L.CombatText_FontFace,
                         type = "select",
                         dialogControl = "LSM30_Font",
                         values = _G.AceGUIWidgetLSMlists.font,
@@ -964,7 +978,7 @@ do -- CombatText
                         order = 1,
                     },
                     size = {
-                        name = "",
+                        name = L.CombatText_FontSize,
                         type = "range",
                         min = 8, max = 24, step = 1,
                         get = fontGet,
@@ -974,19 +988,19 @@ do -- CombatText
                 }
             },
             blizzardFCT = {
-                name = "Blizzard Floating Combat Text",
+                name = L.CombatText_Blizzard,
                 type = "group",
                 inline = true,
                 order = 30,
                 args = {
                     desc = {
-                        name = "Control Blizzard's built-in floating combat text. Disable these to only see RealUI's combat text.",
+                        name = L.CombatText_BlizzardNote,
                         type = "description",
                         order = 0,
                     },
                     enableFloatingCombatText = {
-                        name = "Enable Blizzard Floating Combat Text",
-                        desc = "Turn Blizzard floating combat text on or off (incoming damage/healing above your character).",
+                        name = L.CombatText_BlizzardSelf,
+                        desc = L.CombatText_BlizzardSelfDesc,
                         type = "toggle",
                         get = function() return CombatText.db.global.blizzardFCT.enableFloatingCombatText end,
                         set = function(_, value)
@@ -996,8 +1010,8 @@ do -- CombatText
                         order = 1,
                     },
                     floatingCombatTextCombatDamage = {
-                        name = "Outgoing Damage Numbers",
-                        desc = "Show Blizzard's damage numbers above your character.",
+                        name = L.CombatText_BlizzardDamage,
+                        desc = L.CombatText_BlizzardDamageDesc,
                         type = "toggle",
                         get = function() return CombatText.db.global.blizzardFCT.floatingCombatTextCombatDamage end,
                         set = function(_, value)
@@ -1007,8 +1021,8 @@ do -- CombatText
                         order = 2,
                     },
                     floatingCombatTextCombatHealing = {
-                        name = "Outgoing Healing Numbers",
-                        desc = "Show Blizzard's healing numbers above your character.",
+                        name = L.CombatText_BlizzardHealing,
+                        desc = L.CombatText_BlizzardHealingDesc,
                         type = "toggle",
                         get = function() return CombatText.db.global.blizzardFCT.floatingCombatTextCombatHealing end,
                         set = function(_, value)
@@ -1018,8 +1032,8 @@ do -- CombatText
                         order = 3,
                     },
                     nameplateShowDamage = {
-                        name = "Nameplate Damage Numbers",
-                        desc = "Show damage numbers on enemy nameplates. This is the large number that appears over mobs.",
+                        name = L.CombatText_BlizzardNameplates,
+                        desc = L.CombatText_BlizzardNameplatesDesc,
                         type = "toggle",
                         get = function() return CombatText.db.global.blizzardFCT.nameplateShowDamage end,
                         set = function(_, value)
@@ -1227,6 +1241,7 @@ do -- Inventory
                     if not IsJunkFilterOn() then
                         return L.Inventory_SellJunkOff:format(Inventory:GetFilter("junk").name)
                     end
+                    return L.Inventory_SellJunkDesc
                 end,
                 descStyle = "inline",
                 type = "toggle",
@@ -1271,6 +1286,11 @@ do -- Inventory
                 end,
                 order = 3,
             },
+            filtersLocked = LockNote(9, L.Inventory_FilterLocked, function()
+                for _, filter in Inventory:IndexedFilters() do
+                    if not filter:IsEnabled() then return true end
+                end
+            end),
             filters = {
                 name = _G.FILTERS,
                 type = "group",
@@ -1421,11 +1441,13 @@ do -- Skins
             }
         }
 
+        local isMissing = false
         for i = 1, #addonSkins do
             local name = addonSkins[i]
             if not name:find("RealUI") then
                 local isInstalled = _G.C_AddOns.GetAddOnInfo(name) ~= nil
-                addons.args[name] = {
+                isMissing = isMissing or not isInstalled
+                addons.args[name] = RealUI.NeedsReload({
                     name = name,
                     desc = not isInstalled and (name .. " is not installed. Install the addon to enable this skin.") or nil,
                     type = "toggle",
@@ -1434,31 +1456,27 @@ do -- Skins
                     set = function(info, value)
                         SkinsDB.profile.addons[name] = value
                     end,
-                }
+                })
             end
         end
+        addons.args.missing = LockNote(1, L["Appearance_AddonMissing"], function() return isMissing end)
     end
     local blizzardSkins do
         blizzardSkins = {
             name = L["Appearance_Skins"] .. " - Blizzard",
             type = "group",
             args = {
-                note = {
-                    name = L.General_NoteReload,
-                    type = "description",
-                    order = 0,
-                },
-                Blizzard_WorldMap = {
-                    name = L["Appearance_SkipWorldMapSkin"],
-                    desc = L["Appearance_SkipWorldMapSkinDesc"],
+                Blizzard_WorldMap = RealUI.NeedsReload({
+                    name = L["Appearance_WorldMapSkin"],
+                    desc = L["Appearance_WorldMapSkinDesc"],
                     type = "toggle",
                     width = "double",
-                    get = function() return not SkinsDB.profile.addons["Blizzard_WorldMap"] end,
+                    get = function() return not not SkinsDB.profile.addons["Blizzard_WorldMap"] end,
                     set = function(info, value)
-                        SkinsDB.profile.addons["Blizzard_WorldMap"] = not value
+                        SkinsDB.profile.addons["Blizzard_WorldMap"] = value
                     end,
                     order = 1,
-                },
+                }),
             }
         }
     end
@@ -1467,22 +1485,17 @@ do -- Skins
         type = "group",
         order = order,
         args = {
-            note = {
-                name = L.General_NoteReload,
-                type = "description",
-                order = -1,
-            },
             headerAppear = {
                 name = _G.APPEARANCE_LABEL,
                 type = "header",
-                order = 0,
+                order = 0.1,
             },
-            colorMode = {
-                name = "Color Mode",
+            colorMode = RealUI.NeedsReload({
+                name = L["Appearance_ColorMode"],
                 desc = "The palette for every skinned window. HDR deepens blacks and brightens edges and"
                     .. " class colors. The three color-blind modes shift highlight colors to stay distinct"
                     .. " for red-green, red-weak and blue-yellow color vision."
-                    .. "\n\nAlso set by the HDR checkbox in Display Setup. Applies to everything after a reload.",
+                    .. "\n\nThe HDR checkbox in Display Setup sets it too.\n\n" .. L["Scope_ControlAccount"],
                 type = "select",
                 values = function()
                     local values = {}
@@ -1499,14 +1512,14 @@ do -- Skins
                     return keys
                 end,
                 get = function() return RealUI.DisplayPresets.GetColorMode() end,
-                set = function(info, value) RealUI.DisplayPresets.SetColorMode(value) end,
+                set = function(info, value) RealUI.DisplayPresets.SetColorMode(value, true) end,
                 order = 0.5,
-            },
-            frameColor = {
+            }),
+            frameColor = RealUI.NeedsReload({
                 name = L.Appearance_FrameColor,
                 desc = "RealUI's frame backdrop color and alpha. The alpha channel here controls the backdrop opacity of RealUI frames."
                     .. "\n\nLeft at its default, the color follows the Color Mode. Once changed, it is kept in every"
-                    .. " mode until you press Reset. Applies to everything after a reload.",
+                    .. " mode until you press Reset.",
                 type = "color",
                 hasAlpha = true,
                 get = function(info)
@@ -1523,10 +1536,10 @@ do -- Skins
                     RealUI:UpdateFrameStyle()
                 end,
                 order = 1,
-            },
+            }),
             frameColorReset = {
                 name = _G.RESET,
-                desc = "Let the Color Mode decide the frame color again.",
+                desc = "Let the Color Mode decide the frame color again.\n\n|cffffcc00" .. L["General_NeedsReload"] .. "|r",
                 type = "execute",
                 width = "half",
                 disabled = function() return not RealUI.IsSkinColorChanged("frame", SkinsDB.profile.frameColor) end,
@@ -1535,14 +1548,14 @@ do -- Skins
                     SkinsDB.profile.frameColor.r, SkinsDB.profile.frameColor.g, SkinsDB.profile.frameColor.b = default:GetRGB()
                     Color.SetTokenOverride("frame", nil)
                     RealUI:UpdateFrameStyle()
-                    RealUI:ReloadUIDialog()
+                    RealUI:FlagReloadPending()
                 end,
                 order = 1.5,
             },
-            buttonColor = {
+            buttonColor = RealUI.NeedsReload({
                 name = L.Appearance_ButtonColor,
                 desc = "Left at its default, the button color follows the Color Mode. Once changed, it is kept in"
-                    .. " every mode until you press Reset. Applies to everything after a reload.",
+                    .. " every mode until you press Reset.",
                 type = "color",
                 get = function(info)
                     return SkinsDB.profile.buttonColor.r, SkinsDB.profile.buttonColor.g, SkinsDB.profile.buttonColor.b
@@ -1555,10 +1568,10 @@ do -- Skins
                     RealUI:UpdateFrameStyle()
                 end,
                 order = 2,
-            },
+            }),
             buttonColorReset = {
                 name = _G.RESET,
-                desc = "Let the Color Mode decide the button color again.",
+                desc = "Let the Color Mode decide the button color again.\n\n|cffffcc00" .. L["General_NeedsReload"] .. "|r",
                 type = "execute",
                 width = "half",
                 disabled = function() return not RealUI.IsSkinColorChanged("button", SkinsDB.profile.buttonColor) end,
@@ -1567,10 +1580,14 @@ do -- Skins
                     SkinsDB.profile.buttonColor.r, SkinsDB.profile.buttonColor.g, SkinsDB.profile.buttonColor.b = default:GetRGB()
                     Color.SetTokenOverride("button", nil)
                     RealUI:UpdateFrameStyle()
-                    RealUI:ReloadUIDialog()
+                    RealUI:FlagReloadPending()
                 end,
                 order = 2.5,
             },
+            colorResetLocked = LockNote(2.7, L["Appearance_ColorUnchanged"], function()
+                return not RealUI.IsSkinColorChanged("frame", SkinsDB.profile.frameColor)
+                    or not RealUI.IsSkinColorChanged("button", SkinsDB.profile.buttonColor)
+            end),
             stripeAlpha = {
                 name = L.Appearance_StripeOpacity,
                 type = "range",
@@ -1585,7 +1602,8 @@ do -- Skins
                 type = "header",
                 order = 10,
             },
-            normal = {
+            -- The windows are skinned with these at load.
+            normal = RealUI.NeedsReload({
                 name = L.Fonts_Normal,
                 desc = L.Fonts_NormalDesc,
                 type = "select",
@@ -1594,8 +1612,8 @@ do -- Skins
                 get = fontGet,
                 set = fontSet,
                 order = 11,
-            },
-            chat = {
+            }),
+            chat = RealUI.NeedsReload({
                 name = L.Fonts_Chat,
                 desc = L.Fonts_ChatDesc,
                 type = "select",
@@ -1604,8 +1622,8 @@ do -- Skins
                 get = fontGet,
                 set = fontSet,
                 order = 12,
-            },
-            header = {
+            }),
+            header = RealUI.NeedsReload({
                 name = L.Fonts_Header,
                 desc = L.Fonts_HeaderDesc,
                 type = "select",
@@ -1614,11 +1632,12 @@ do -- Skins
                 get = fontGet,
                 set = fontSet,
                 order = 13,
-            },
+            }),
             fontScale = {
                 name = "Font Scale",
                 desc = "Multiplier applied to chat frame and tooltip font sizes."
-                    .. "\n\nThis is independent of UI Scale and can be adjusted after choosing a display preset.",
+                    .. "\n\nThis is independent of UI Scale and can be adjusted after choosing a display preset."
+                    .. "\n\n" .. L["Scope_ControlAccount"],
                 type = "range",
                 width = "full",
                 min = 0.8, max = 1.5, step = 0.05,
@@ -1649,7 +1668,7 @@ do -- Skins
                     .. "1. |cff00ff00Resolution Optimizer|r — When active, automatically sets HiDPI and may override Custom Scale.\n"
                     .. "2. |cff00ff00Pixel Perfect|r — When enabled, calculates the optimal scale automatically and disables Custom Scale.\n"
                     .. "3. |cff00ff00Custom Scale|r — Manual scale value, used when Pixel Perfect is off.\n"
-                    .. "4. |cff00ff00UI Mod Scale|r — Scales only the Infobar and HuD Config bar, independent of the above settings.",
+                    .. ("4. |cff00ff00%s|r — Scales only those two, independent of the above settings."):format(L.Appearance_ModScale),
                 type = "description",
                 fontSize = "medium",
                 order = 20.5,
@@ -1690,7 +1709,7 @@ do -- Skins
                 name = L.Appearance_HighRes,
                 desc = L.Appearance_HighResDesc
                     .. "\n\n|cffffcc00Note:|r The Resolution Optimizer may manage this setting automatically based on your screen resolution."
-                    .. "\n\n|cffffcc00⚠|r This setting may be reset by the Install Wizard during first-time setup or upgrade.",
+                    .. "\n\n" .. L["Install_WizardMayReset"],
                 type = "toggle",
                 -- B214: HiDPI doubles whatever scale is set. Over the Desktop
                 -- 1440p canvas (0.64 -> 1.28) or pixel-perfect below 4K the
@@ -1756,9 +1775,10 @@ do -- Skins
                 end,
                 order = 23,
             },
+            customScaleLocked = LockNote(23.5, L["Appearance_PixelLocksScale"], function() return SkinsDB.profile.isPixelScale end),
             uiModScale = {
                 name = L.Appearance_ModScale,
-                desc = L.Appearance_ModScaleDesc:format(L.Infobar.."\nHUD Config"),
+                desc = L.Appearance_ModScaleDesc:format(L.Infobar.."\n"..L.Appearance_ConfigBar),
                 type = "range",
                 isPercent = true,
                 min = 0.5, max = 2, step = 0.05,
@@ -1779,7 +1799,7 @@ do -- Skins
                 order = 30,
                 args = {
                     desc = {
-                        name = "Toggle skinning for individual UI elements. Changes require a UI reload to take effect.",
+                        name = "Toggle skinning for individual UI elements.",
                         type = "description",
                         order = 0,
                     },
@@ -1805,15 +1825,16 @@ do -- Skins
                         type = "description",
                         order = 0,
                     },
-                    buttonsHaveGradient = {
+                    -- Skins read all of these when they are applied, at load.
+                    buttonsHaveGradient = RealUI.NeedsReload({
                         name = "Button Gradient",
                         desc = "Use gradient on buttons",
                         type = "toggle",
                         get = function() return auroraGetValue("buttonsHaveGradient", true) end,
                         set = function(info, value) auroraSetValue("buttonsHaveGradient", value) end,
                         order = 1,
-                    },
-                    talentArtBackground = {
+                    }),
+                    talentArtBackground = RealUI.NeedsReload({
                         name = "Talent Artistic Background",
                         desc = "Show Blizzard's class-specific artwork behind the talent tree."
                             .. "\n\n|cff888888Disabling hides the artwork and shows a flat dark background.|r",
@@ -1821,24 +1842,23 @@ do -- Skins
                         get = function() return auroraGetValue("talentArtBackground", true) end,
                         set = function(info, value) auroraSetValue("talentArtBackground", value) end,
                         order = 2,
-                    },
-                    heroTalentsCustomAnchor = {
+                    }),
+                    heroTalentsCustomAnchor = RealUI.NeedsReload({
                         name = "Hero Talents Custom Position",
                         desc = "Use an alternate Hero Talents container position in the Talents frame."
                             .. "\n\n|cff888888Disabled keeps Blizzard's default position.|r"
-                            .. "\n|cffffcc00Requires UI reload to take effect.|r",
+                            .. "\n\n" .. L["Scope_ControlCharacter"],
                         type = "toggle",
                         get = function() return auroraGetValue("heroTalentsCustomAnchor", false) end,
                         set = function(info, value)
                             auroraSetValue("heroTalentsCustomAnchor", value)
-                            RealUI:FlagReloadPending()
                         end,
                         order = 3,
-                    },
-                    heroTalentsAnchorPreset = {
+                    }),
+                    heroTalentsAnchorPreset = RealUI.NeedsReload({
                         name = "Hero Talents Anchor Preset",
                         desc = "Choose a preset anchor position for the Hero Talents container."
-                            .. "\n\n|cffffcc00Requires UI reload to take effect.|r",
+                            .. "\n\n" .. L["Scope_ControlCharacter"],
                         type = "select",
                         values = {
                             default = "Balanced (50, -4)",
@@ -1851,12 +1871,14 @@ do -- Skins
                         get = function() return auroraGetValue("heroTalentsAnchorPreset", "default") end,
                         set = function(info, value)
                             auroraSetValue("heroTalentsAnchorPreset", value)
-                            RealUI:FlagReloadPending()
                         end,
                         disabled = function() return not auroraGetValue("heroTalentsCustomAnchor", false) end,
                         order = 4,
-                    },
-                    customHighlightEnabled = {
+                    }),
+                    heroTalentsLocked = LockNote(4.5, L["General_LockedBy"]:format("Hero Talents Custom Position"), function()
+                        return not auroraGetValue("heroTalentsCustomAnchor", false)
+                    end),
+                    customHighlightEnabled = RealUI.NeedsReload({
                         name = "Custom Highlight",
                         desc = "Use custom highlight color",
                         type = "toggle",
@@ -1869,8 +1891,11 @@ do -- Skins
                             auroraSetTable("customHighlight", customHighlight)
                         end,
                         order = 5,
-                    },
-                    highlightColor = {
+                    }),
+                    highlightLocked = LockNote(6.5, L["General_LockedBy"]:format("Custom Highlight"), function()
+                        return not auroraGetTable("customHighlight").enabled
+                    end),
+                    highlightColor = RealUI.NeedsReload({
                         name = "Highlight Color",
                         desc = "Custom highlight color."
                             .. "\n\n|cff888888Disabled when Custom Highlight is not enabled.|r",
@@ -1891,7 +1916,7 @@ do -- Skins
                             auroraSetTable("customHighlight", customHighlight)
                         end,
                         order = 6,
-                    },
+                    }),
                 },
             },
         }
@@ -1915,11 +1940,6 @@ do -- Tooltips
 
     if Tooltips then
         args = {
-            note = {
-                name = L.General_NoteReload,
-                type = "description",
-                order = -1,
-            },
             showTitles = {
                 name = L.Tooltips_ShowTitles,
                 type = "toggle",
@@ -1934,13 +1954,13 @@ do -- Tooltips
                 set = appSet,
                 order = 2,
             },
-            showIDs = {
+            showIDs = RealUI.NeedsReload({ -- read once, when its hooks are set
                 name = L.Tooltips_ShowIDs,
                 type = "toggle",
                 get = appGet,
                 set = appSet,
                 order = 3,
-            },
+            }),
             showTransmog = {
                 name = L.Tooltips_ShowTransmog,
                 type = "toggle",
@@ -1967,6 +1987,7 @@ do -- Tooltips
                         end,
                         order = 1,
                     },
+                    cursorOff = LockNote(1.5, L["Tooltips_CursorOff"], positionDisabled),
                     side = {
                         name = "Side",
                         desc = "Which side of the cursor the tooltip opens on.",
@@ -2035,7 +2056,7 @@ do -- Minimap, Frames and positions, Extras
                     order = 20,
                 },
                 enabled = {
-                    name = "Enabled",
+                    name = L["General_Enabled"],
                     desc = "Enable/Disable the Alt Power Bar module.",
                     type = "toggle",
                     get = function() return RealUI:GetModuleEnabled(MODNAME) end,
@@ -2044,6 +2065,9 @@ do -- Minimap, Frames and positions, Extras
                     end,
                     order = 30,
                 },
+                pageLocked = LockNote(30.5, L["General_LockedBy"]:format(L["General_Enabled"]), function()
+                    return not RealUI:GetModuleEnabled(MODNAME)
+                end),
                 gap1 = {
                     name = " ",
                     type = "description",
@@ -2182,22 +2206,19 @@ do -- Minimap, Frames and positions, Extras
                     type = "header",
                     order = 10,
                 },
-                desc3 = {
-                    name = L["General_NoteReload"],
-                    type = "description",
-                    order = 22,
-                },
-                enabled = {
+                enabled = RealUI.NeedsReload({
                     name = L["General_Enabled"],
                     desc = L["General_EnabledDesc"]:format(L["Tweaks_CooldownCount"]),
                     type = "toggle",
                     get = function(info) return RealUI:GetModuleEnabled(MODNAME) end,
                     set = function(info, value)
                         RealUI:SetModuleEnabled(MODNAME, value)
-                        RealUI:ReloadUIDialog()
                     end,
                     order = 30,
-                },
+                }),
+                pageLocked = LockNote(30.5, L["General_LockedBy"]:format(L["General_Enabled"]), function()
+                    return not RealUI:GetModuleEnabled(MODNAME)
+                end),
                 gap1 = {
                     name = " ",
                     type = "description",
@@ -2229,7 +2250,7 @@ do -- Minimap, Frames and positions, Extras
                     end,
                     order = 80,
                 },
-                point = {
+                point = RealUI.NeedsReload({ -- read when a cooldown's text is made
                     name = "Anchor",
                     type = "select",
                     values = anchors,
@@ -2242,7 +2263,7 @@ do -- Minimap, Frames and positions, Extras
                         CooldownCount.db.profile.point = anchors[value]
                     end,
                     order = 90,
-                },
+                }),
             },
         }
     end
@@ -2267,13 +2288,12 @@ do -- Minimap, Frames and positions, Extras
                     order = 20,
                 },
                 enabled = {
-                    name = "Enabled",
-                    desc = "Enable/Disable the Event Notifier module.",
+                    name = L["General_Enabled"],
+                    desc = L["EventNotifier_EnabledDesc"],
                     type = "toggle",
                     get = function() return RealUI:GetModuleEnabled(MODNAME) end,
                     set = function(info, value)
                         RealUI:SetModuleEnabled(MODNAME, value)
-                        RealUI:ReloadUIDialog()
                     end,
                     order = 30,
                 },
@@ -2284,7 +2304,7 @@ do -- Minimap, Frames and positions, Extras
                     order = 40,
                     args = {
                         checkEvents = {
-                            name = "Calender Invites",
+                            name = "Calendar Invites",
                             type = "toggle",
                             get = function() return EventNotifier.db.profile.checkEvents end,
                             set = function(info, value)
@@ -2360,6 +2380,9 @@ do -- Minimap, Frames and positions, Extras
 
                 -- Create options table for Frames
                 if ui.frames then
+                    uiFramesOpts.args[uiSlug].args.framesLocked = LockNote(25,
+                        L["General_LockedBy"]:format(("Move %s"):format(ui.name)),
+                        function() return RealUI:GetModuleEnabled(MODNAME) and not FrameMover.db.profile.uiframes[uiSlug].move end)
                     local frameopts = {
                         name = "Frames",
                         type = "group",
@@ -2472,7 +2495,7 @@ do -- Minimap, Frames and positions, Extras
                     order = 25,
                 },
                 enabled = RealUI.NeedsReload({
-                    name = "Enabled",
+                    name = L["General_Enabled"],
                     desc = "Enable/Disable the Frame Mover module.",
                     type = "toggle",
                     get = function() return RealUI:GetModuleEnabled(MODNAME) end,
@@ -2481,6 +2504,9 @@ do -- Minimap, Frames and positions, Extras
                     end,
                     order = 30,
                 }),
+                pageLocked = LockNote(31, L["General_LockedBy"]:format(L["General_Enabled"]), function()
+                    return not RealUI:GetModuleEnabled(MODNAME)
+                end),
                 uiframes = uiFramesOpts,
             },
         }
@@ -2514,9 +2540,10 @@ do -- Minimap, Frames and positions, Extras
                 },
                 status = {
                     type = "description",
+                    arg = "lock",
                     name = function()
                         if not EditModeManager or not EditModeManager:IsInitialized() then
-                            return "|cffff4444EditMode Manager not initialized.|r"
+                            return L["EditMode_NotReady"]
                         end
                         local role = (RealUI.cLayout == 2) and "healing" or "dpstank"
                         local layoutName = ROLE_LAYOUT_NAMES[role] or "Unknown"
@@ -2535,7 +2562,7 @@ do -- Minimap, Frames and positions, Extras
                 reapply = {
                     type = "execute",
                     name = "Re-apply RealUI Layout",
-                    desc = "Rebuild and activate the RealUI EditMode layout for the current role and display preset.",
+                    desc = "Make the RealUI Edit Mode layout of your current role the active one again. It is made first when it is missing; one that is there is used as it is.",
                     disabled = function()
                         return not EditModeManager or not EditModeManager:IsInitialized()
                     end,
@@ -2556,7 +2583,8 @@ do -- Minimap, Frames and positions, Extras
                 perCharacter = {
                     type = "toggle",
                     name = "Use per-character EditMode layout",
-                    desc = "When enabled, RealUI creates character-specific EditMode layouts instead of account-wide ones.",
+                    desc = "When enabled, RealUI creates character-specific EditMode layouts instead of account-wide ones."
+                        .. "\n\n" .. L["Scope_ControlCharacter"],
                     disabled = function()
                         return not EditModeManager or not EditModeManager:IsInitialized()
                     end,
@@ -2609,17 +2637,19 @@ do -- Minimap, Frames and positions, Extras
                     fontSize = "medium",
                     order = 20,
                 },
-                enabled = {
-                    name = "Enabled",
+                enabled = RealUI.NeedsReload({
+                    name = L["General_Enabled"],
                     desc = "Enable/Disable the Minimap module.",
                     type = "toggle",
                     get = function() return RealUI:GetModuleEnabled(MODNAME) end,
                     set = function(info, value)
                         RealUI:SetModuleEnabled(MODNAME, value)
-                        RealUI:ReloadUIDialog()
                     end,
                     order = 30,
-                },
+                }),
+                pageLocked = LockNote(30.5, L["General_LockedByPage"]:format("Minimap"), function()
+                    return not RealUI:GetModuleEnabled(MODNAME)
+                end),
                 gap1 = {
                     name = " ",
                     type = "description",
@@ -2632,17 +2662,16 @@ do -- Minimap, Frames and positions, Extras
                     disabled = function() if RealUI:GetModuleEnabled(MODNAME) then return false else return true end end,
                     order = 40,
                     args = {
-                        minimapbuttons = {
+                        minimapbuttons = RealUI.NeedsReload({
                             name = "Hide Minimap Buttons",
                             desc = "Moves buttons attached to the Minimap to underneath and shows them on mouse-over.",
                             type = "toggle",
                             get = function(info) return MinimapAdv.db.profile.information.minimapbuttons end,
                             set = function(info, value)
                                 MinimapAdv.db.profile.information.minimapbuttons = value
-                                RealUI:ReloadUIDialog()
                             end,
                             order = 20,
-                        },
+                        }),
                         location = {
                             name = "Location Name",
                             desc = "Show the name of your current location underneath the Minimap.",
@@ -2654,9 +2683,9 @@ do -- Minimap, Frames and positions, Extras
                             end,
                             order = 30,
                         },
-                        queueEye = {
+                        queueEye = RealUI.NeedsReload({
                             name = "Queue Eye",
-                            desc = "Where the group finder eye sits. Minimap corner: docked to the Minimap's inner corner. Blizzard: the game's own placement, which you can move in Edit Mode. Requires a reload.",
+                            desc = "Where the group finder eye sits. Minimap corner: docked to the Minimap's inner corner. Blizzard: the game's own placement, which you can move in Edit Mode.",
                             type = "select",
                             values = {
                                 minimap = "Minimap corner",
@@ -2672,13 +2701,12 @@ do -- Minimap, Frames and positions, Extras
                             end,
                             set = function(info, value)
                                 MinimapAdv.db.profile.information.queueEye = value
-                                RealUI:ReloadUIDialog()
                             end,
                             order = 35,
-                        },
+                        }),
                         hideDiel = {
-                            name = "Day/Night on the Clock",
-                            desc = "Hide the minimap's day and night badge while the Infobar clock shows it as its icon.",
+                            name = L["Minimap_HideDiel"],
+                            desc = L["Minimap_HideDielDesc"],
                             type = "toggle",
                             -- B304: WoW Forever only, the badge exists nowhere else
                             hidden = function()
@@ -2694,8 +2722,8 @@ do -- Minimap, Frames and positions, Extras
                             order = 36,
                         },
                         hideCompartment = {
-                            name = "Addon Box in the Infobar",
-                            desc = "Hide the minimap's addon box while the Infobar's AddOns block is on.",
+                            name = L["Minimap_HideAddonBox"],
+                            desc = L["Minimap_HideAddonBoxDesc"],
                             type = "toggle",
                             get = function(info)
                                 return MinimapAdv.db.profile.information.hideCompartment ~= false
@@ -2728,7 +2756,7 @@ do -- Minimap, Frames and positions, Extras
                     order = 50,
                     args = {
                         enabled = {
-                            name = "Enabled",
+                            name = L["General_Enabled"],
                             type = "toggle",
                             get = function(info) return MinimapAdv.db.profile.hidden.enabled end,
                             set = function(info, value) MinimapAdv.db.profile.hidden.enabled = value end,
@@ -2739,6 +2767,9 @@ do -- Minimap, Frames and positions, Extras
                             type = "description",
                             order = 11,
                         },
+                        zonesLocked = LockNote(12, L["General_LockedBy"]:format(L["General_Enabled"]), function()
+                            return RealUI:GetModuleEnabled(MODNAME) and not MinimapAdv.db.profile.hidden.enabled
+                        end),
                         zones = {
                             name = "Hide in..",
                             type = "group",
@@ -2821,7 +2852,7 @@ do -- Minimap, Frames and positions, Extras
                         },
                         size = {
                             name = "Size",
-                            desc = "Note: Minimap will refresh to fit the new size upon player movement.",
+                            desc = "Note: Minimap will refresh to fit the new size upon player movement.\n\n" .. L["Scope_ControlMinimap"],
                             type = "range",
                             min = 134, max = 250, step = 1,
                             hidden = function() return MinimapAdv:IsEditModePlaced() end,
@@ -2841,6 +2872,7 @@ do -- Minimap, Frames and positions, Extras
                             args = {
                                 scale = {
                                     name = "Scale",
+                                    desc = L["Scope_ControlMinimap"],
                                     type = "range",
                                     isPercent = true,
                                     min = 0.5, max = 2, step = 0.05,
@@ -2853,6 +2885,7 @@ do -- Minimap, Frames and positions, Extras
                                 },
                                 xoffset = {
                                     name = "X Offset",
+                                    desc = L["Scope_ControlMinimap"],
                                     type = "input",
                                     width = "half",
                                     get = function(info) return tostring(MinimapAdv:GetPositionDB().x) end,
@@ -2865,6 +2898,7 @@ do -- Minimap, Frames and positions, Extras
                                 },
                                 yoffset = {
                                     name = "Y Offset",
+                                    desc = L["Scope_ControlMinimap"],
                                     type = "input",
                                     width = "half",
                                     get = function(info) return tostring(MinimapAdv:GetPositionDB().y) end,
@@ -2877,6 +2911,7 @@ do -- Minimap, Frames and positions, Extras
                                 },
                                 anchorto = {
                                     name = "Anchor To",
+                                    desc = L["Scope_ControlMinimap"],
                                     type = "select",
                                     values = minimapAnchors,
                                     get = function(info)
@@ -3015,6 +3050,7 @@ do -- Minimap, Frames and positions, Extras
                                     end,
                                     order = 10,
                                 },
+                                gathererMissing = LockNote(40, L["Minimap_GathererMissing"], function() return not _G.Gatherer end),
                                 clickthrough = {
                                     name = "Clickthrough",
                                     desc = "Make the Minimap clickthrough (won't respond to mouse clicks) while in Farm Mode.",
@@ -3058,7 +3094,7 @@ do -- Minimap, Frames and positions, Extras
                     order = 80,
                     args = {
                         enabled = {
-                            name = "Enabled",
+                            name = L["General_Enabled"],
                             desc = "Enable/Disable the displaying of POI icons on the minimap.",
                             type = "toggle",
                             get = function(info) return MinimapAdv.db.profile.poi.enabled end,
@@ -3073,6 +3109,9 @@ do -- Minimap, Frames and positions, Extras
                             type = "description",
                             order = 11,
                         },
+                        poiLocked = LockNote(12, L["General_LockedBy"]:format(L["General_Enabled"]), function()
+                            return RealUI:GetModuleEnabled(MODNAME) and not MinimapAdv.db.profile.poi.enabled
+                        end),
                         general = {
                             name = "General Settings",
                             type = "group",
@@ -3174,15 +3213,19 @@ do -- Minimap, Frames and positions, Extras
                     order = 20,
                 },
                 enabled = {
-                    name = "Enabled",
-                    desc = "Enable/Disable the Mirror Bar module.",
+                    name = L["General_Enabled"],
+                    desc = L["MirrorBar_EnabledDesc"],
                     type = "toggle",
                     get = function() return RealUI:GetModuleEnabled(MODNAME) end,
                     set = function(info, value)
                         RealUI:SetModuleEnabled(MODNAME, value)
+                        if not value then RealUI:FlagReloadPending() end
                     end,
                     order = 30,
                 },
+                pageLocked = LockNote(30.5, L["General_LockedBy"]:format(L["General_Enabled"]), function()
+                    return not RealUI:GetModuleEnabled(MODNAME)
+                end),
                 gap1 = {
                     name = " ",
                     type = "description",
@@ -3325,7 +3368,7 @@ do -- Minimap, Frames and positions, Extras
                     order = 20,
                 },
                 enabled = {
-                    name = "Enabled",
+                    name = L["General_Enabled"],
                     desc = "Enable/Disable the Screen Saver module.",
                     type = "toggle",
                     get = function() return RealUI:GetModuleEnabled(MODNAME) end,
@@ -3334,6 +3377,9 @@ do -- Minimap, Frames and positions, Extras
                     end,
                     order = 30,
                 },
+                pageLocked = LockNote(30.5, L["General_LockedBy"]:format(L["General_Enabled"]), function()
+                    return not RealUI:GetModuleEnabled(MODNAME)
+                end),
                 gap1 = {
                     name = " ",
                     type = "description",
@@ -3369,7 +3415,7 @@ do -- Minimap, Frames and positions, Extras
             header = {
                 name = "Frames and positions",
                 type = "header",
-                order = 0,
+                order = 0.1,
             },
             editMode = editMode,
             frameMover = frameMover,
@@ -3382,13 +3428,17 @@ do -- Minimap, Frames and positions, Extras
             header = {
                 name = "Extras",
                 type = "header",
-                order = 0,
+                order = 0.1,
             },
             altPowerBar = altPowerBar,
             cooldown = cooldown,
             eventNotify = eventNotify,
             mirrorBar = mirrorBar,
             screenSaver = screenSaver,
+            instantLootLocked = LockNote(51, L["Extras_LootMissing"], function()
+                local Loot = RealUI:GetModule("Loot", true)
+                return not (Loot and Loot.db)
+            end),
             instantLoot = {
                 name = "Instant loot",
                 desc = "Loot everything immediately when auto-loot is on, without showing the loot window."
