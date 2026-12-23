@@ -1221,7 +1221,7 @@ function ns.commands:raidpreview(arg)
         return
     end
     UF:SetRaidPreviewGroups(_G.tonumber(arg))
-    _G.print(("|cff00ccff[raidpreview]|r %d group(s), %d players. Test mode (Show UI Elements) shows it."):format(
+    _G.print(("|cff00ccff[raidpreview]|r %d group(s), %d players. Preview frames on the /realui bar shows it."):format(
         UF:GetRaidPreviewGroups(), UF:GetRaidPreviewGroups() * 5))
 end
 
