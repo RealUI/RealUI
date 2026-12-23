@@ -247,5 +247,7 @@ function MirrorBar:OnDisable()
     self:UnregisterAllEvents()
 
     MBFrames.bg:Hide()
-    _G.UIParent:RegisterEvent("MIRROR_TIMER_START")
+
+    -- Give Blizzard's timers back the event OnEnable took from them
+    _G.MirrorTimerContainer:RegisterEvent("MIRROR_TIMER_START")
 end
