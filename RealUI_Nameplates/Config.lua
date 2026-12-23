@@ -131,6 +131,8 @@ local function ResolveSpellInput(text)
     return info and info.spellID
 end
 
+local NOTHING_PICKED = "Remove is greyed out until you pick a spell in the list next to it."
+
 local function SpellListOptions(listKey, displayName, desc, order)
     local selected
     local function List()
@@ -168,12 +170,18 @@ local function SpellListOptions(listKey, displayName, desc, order)
             },
             remove = {
                 type = "execute", name = "Remove", order = 3,
+                desc = "Take the picked spell off this list. " .. NOTHING_PICKED,
                 disabled = function() return not (selected and List()[selected]) end,
                 func = function()
                     List()[selected] = nil
                     selected = nil
                     RefreshAll()
                 end,
+            },
+            -- Text, as a greyed button has no tooltip.
+            removeLocked = {
+                type = "description", name = NOTHING_PICKED, order = 4, arg = "lock",
+                hidden = function() return (selected and List()[selected]) and true or false end,
             },
         },
     }
@@ -209,6 +217,10 @@ local function BuildOptions()
         get = Get, set = Set,
         childGroups = "tab",
         args = {
+            scopeNote = {
+                type = "description", order = 0, fontSize = "medium",
+                name = "|cffffcc00Saved for:|r all characters on this account, on both layouts.",
+            },
             enemy = {
                 type = "group", name = "Enemy", order = 10,
                 args = {
@@ -284,11 +296,10 @@ local function BuildOptions()
                     auras = {
                         type = "group", name = "Auras", inline = true, order = 40,
                         args = {
-                            size = {
+                            size = NeedsReload(Set, {
                                 type = "range", name = "Icon size", min = 12, max = 32, step = 1,
-                                desc = "Requires a UI reload (button size is fixed at creation).",
                                 order = 1,
-                            },
+                            }),
                             myDebuffs    = MyDebuffOptions(2),
                             crowdControl = AuraGroupOptions("Crowd control", 3, 8),
                             buffs        = AuraGroupOptions("Dispellable/enrage buffs", 4, 8),
@@ -307,12 +318,12 @@ local function BuildOptions()
                             },
                             level         = {
                                 type = "toggle", name = "Mob level", order = 1.7,
-                                desc = "The mob's level in front of its name, coloured by difficulty: grey gives no XP, green is easy, yellow is even, orange and red are higher. \"??\" is a boss or a mob far above you.",
+                                desc = "The mob's level in front of its name, colored by difficulty: gray gives no XP, green is easy, yellow is even, orange and red are higher. \"??\" is a boss or a mob far above you.",
                             },
                             spellName     = { type = "toggle", name = "Cast spell name", order = 2 },
                             castTarget    = {
                                 type = "toggle", name = "Cast target name", order = 3,
-                                desc = "Shows who the cast is aimed at, in their class colour, on the right under the cast bar.",
+                                desc = "Shows who the cast is aimed at, in their class color, on the right under the cast bar.",
                             },
                         },
                     },
@@ -340,7 +351,10 @@ local function BuildOptions()
                                 type = "color", name = "Execute (in combat)", order = 1.5,
                                 desc = "The health bar of a unit in execute range that is in combat.",
                             },
-                            cast    = { type = "color", name = "Casting", order = 2 },
+                            cast    = {
+                                type = "color", name = "Health bar while casting", order = 2,
+                                desc = "The health bar of a unit that is casting. The cast bar has its own colors, under Castbar.",
+                            },
                             tapped  = { type = "color", name = "Tapped", order = 3 },
                             threat = {
                                 type = "group", name = "Threat", inline = true, order = 4,
@@ -386,7 +400,8 @@ local function BuildOptions()
                     outOfRange = { type = "range", name = "Out of range", min = 0.1, max = 1, step = 0.05, order = 1 },
                     noCombat   = { type = "range", name = "Not in combat", min = 0.1, max = 1, step = 0.05, order = 2 },
                     notTarget  = { type = "range", name = "Not target", min = 0.1, max = 1, step = 0.05, order = 3 },
-                    casting    = { type = "range", name = "Casting (floor)", min = 0.1, max = 1, step = 0.05, order = 4 },
+                    casting    = { type = "range", name = "While casting, at least", min = 0.1, max = 1, step = 0.05, order = 4,
+                        desc = "A unit that is casting is never fainter than this, whatever the three above say." },
                 },
             },
             target = {
