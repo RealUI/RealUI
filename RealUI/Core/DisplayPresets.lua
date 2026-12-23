@@ -484,7 +484,8 @@ end
 
 --- Store and apply a colour mode, then offer the reload that re-skins
 --- everything in it (a live switch only repaints frame backdrops).
-function DisplayPresets.SetColorMode(mode)
+--- @param onClose boolean  offer it when the settings window closes, not now
+function DisplayPresets.SetColorMode(mode, onClose)
     local display = RealUI.db.global.display
     if mode == DisplayPresets.GetColorMode() then return end
     display.colorMode = mode
@@ -494,7 +495,11 @@ function DisplayPresets.SetColorMode(mode)
     if Aurora and Aurora.Color and Aurora.Color.SetMode then
         Aurora.Color.SetMode(mode)
     end
-    RealUI:ReloadUIDialog()
+    if onClose then
+        RealUI:FlagReloadPending()
+    else
+        RealUI:ReloadUIDialog()
+    end
 end
 
 --- B164: the colour mode to apply at load, or nil when there is nothing to
