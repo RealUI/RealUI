@@ -277,7 +277,7 @@ The system can automatically switch layouts based on your specialization.
                 nagaCheck.text:SetPoint("LEFT", nagaCheck, "RIGHT", 4, 0)
                 nagaCheck.text:SetJustifyH("LEFT")
                 -- B272: one choice for the character, on both layout profiles.
-                nagaCheck.text:SetText("Bar 6 (Razer Naga), 4 rows of 3 buttons"
+                nagaCheck.text:SetText(L["ActionBars_NagaBarWizard"]:format(L["ActionBars_NagaBar"])
                     .. ScopeLine("Install_ScopeNagaBar"))
                 nagaCheck:SetScript("OnClick", function(btn)
                     if RealUI.InstallWizard then
