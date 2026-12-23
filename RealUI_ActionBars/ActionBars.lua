@@ -258,7 +258,7 @@ _G.SlashCmdList.REALUIABNAGA = function()
     -- list comes back with the active profile first).
     _G.table.sort(written)
     -- B151: "Naga" is bar 6's Bartender-numbering name (see Options.lua).
-    local label = (private.GetPageLayout() == "bartender") and "Naga bar" or "Bar 6"
+    local label = (private.GetPageLayout() == "bartender") and "Bar 6 (Razer Naga)" or "Bar 6"
     _G.print(("|cff30d0ffRealUI ActionBars|r: %s %s (%s)."):format(label,
         db.enabled and "enabled" or "disabled", _G.table.concat(written, ", ")))
 end
