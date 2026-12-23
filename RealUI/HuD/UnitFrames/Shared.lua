@@ -304,10 +304,10 @@ local function CreateHealthBar(parent, info, isAngled, unitToken)
         -- changes (oUF/elements/health.lua UpdatePredictionSize)
         Health.UpdatePredictionSize = function(frame)
             local element = frame.Health
-            local width = element:GetTrackWidth()
-            if element.HealingAll then element.HealingAll:SetWidth(width) end
-            if element.DamageAbsorb then element.DamageAbsorb:SetWidth(width) end
-            if element.HealAbsorb then element.HealAbsorb:SetWidth(width) end
+            local newWidth = element:GetTrackWidth()
+            if element.HealingAll then element.HealingAll:SetWidth(newWidth) end
+            if element.DamageAbsorb then element.DamageAbsorb:SetWidth(newWidth) end
+            if element.HealAbsorb then element.HealAbsorb:SetWidth(newWidth) end
         end
 
         Health.predictionsReversed = isReverse
