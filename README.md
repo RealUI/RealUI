@@ -18,6 +18,59 @@ Information
 * User settings are automatically migrated from nibRealUIDB to RealUIDB when needed.
 * Report issues on GitHub or connect with us on Discord.
 
+What's New in 4.4.0
+--------------------
+
+_In development on `develop`, not released yet._
+
+**Check auto-repair after updating.** On some profiles, ticking "Use guild funds" had switched auto-repair
+off without saying so; those profiles read as on again. If you switched it off yourself, it stays off.
+
+**One settings window**
+
+* **Every setting has one place, in one window.** `/realui` still opens the bar, and its icons open their
+  page in that window. `/realadv` opens it on **Overview**, which says what is on which page. Your settings
+  are kept; the Known Issues list where each one went.
+* **HuD → Other is now HuD**, with its Action Bars tab moved to Action Bars → Layout. Core, Display and UI
+  Tweaks are split into Infobar, Minimap, Appearance (Skins before), Frames and positions, Extras and
+  Components.
+* **A "Saved for" line on each page** says who a change reaches: this layout, this character or everyone.
+* **A needed reload is asked for once**, when you close the window, and after the fight if you are in combat.
+* Bar 6 (Razer Naga) has one switch for both layouts, and Draggable Frames one for all characters.
+* New nameplate settings: cast bar height and colours, reaction colours and a Font tab.
+* The setup wizard can be closed with an X.
+
+**Minimap in Edit Mode**
+
+* **Edit Mode can place and size the minimap.** RealUI asks once whether to move yours over; until you say
+  yes, nothing changes, and once moved there is no way back. Farm Mode keeps its own spot. New accounts
+  start that way.
+
+**HuD bars and auras**
+
+* **The angled bars keep their fill inside the bar**, so a cast or channel no longer runs past its border.
+  Focus and target-of-target health bars are now parallelograms.
+* **The damage absorb starts where your health ends**, with Blizzard's overshield glow for a shield that
+  does not fit.
+* **Rage and Energy no longer look the same** on the Alternative Bar Style.
+* Aura icons show the stack count top left and the timer bottom right, so more of the icon is visible.
+  Auras → All rows → **Stack count and timer** brings the old places back.
+
+**Aurora**
+
+* **The tabs of the talents and spell book window are skinned**, and the friends, transmog, housing and
+  professions windows have the same flat tabs.
+* The customer crafting order window is skinned in full.
+
+**Fixes**
+
+* Hearthstone picks and the Alt Power Bar's size and position apply at once, without a reload.
+* The AddOn list's Sets button is back, and sets save, create and delete correctly.
+* The Skins profile picker switches the Skins profile only.
+* With Masque installed, action bar icons and borders keep the size of their buttons.
+* The Infobar's durability and calendar alerts are readable, and come back after a repair.
+* Opening a profession from an action button is no longer blocked.
+
 What's New in 4.3.0
 --------------------
 
