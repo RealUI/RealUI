@@ -332,8 +332,16 @@ function errorFrame.ADDON_LOADED(addon)
     end
 end
 
-_G.EventRegistry:RegisterCallback("BugGrabber.BugGrabbed", errorFrame.BugGrabber_BugGrabbed, errorFrame)
-_G.EventRegistry:TriggerEvent("BugGrabber.DisplayRegistered")
+-- B274: the bundled BugGrabber has a listener list of its own, so an error does
+-- not go through Blizzard's EventRegistry. A standalone !BugGrabber has not.
+if _G.BugGrabber and _G.BugGrabber.AddListener then
+    _G.BugGrabber:AddListener(errorFrame, function(tableID)
+        errorFrame:BugGrabber_BugGrabbed(tableID)
+    end)
+else
+    _G.EventRegistry:RegisterCallback("BugGrabber.BugGrabbed", errorFrame.BugGrabber_BugGrabbed, errorFrame)
+    _G.EventRegistry:TriggerEvent("BugGrabber.DisplayRegistered")
+end
 errorFrame:RegisterEvent("ADDON_LOADED")
 errorFrame:SetScript("OnEvent", function(dialog, event, ...)
     if dialog[event] then

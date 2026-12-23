@@ -213,6 +213,32 @@ do
 	EventRegistry:RegisterCallback("BugGrabber.DisplayRegistered", callback, tbl)
 end
 
+-- RealUI PATCH (re-apply on every BugGrabber update, with its three calls of
+-- announceError below; upstream calls EventRegistry:TriggerEvent there): a
+-- grabbed error is told to RealUI's listeners through this list. TriggerEvent
+-- writes the event into Blizzard's shared EventRegistry from the error
+-- handler, in whatever execution failed. It now runs only when some other
+-- addon has registered for the event.
+local announceError
+do
+	local listeners = {}
+	function addon:AddListener(owner, func)
+		listeners[owner] = func
+		isDisplayRegistered = true
+	end
+
+	local EVENT = "BugGrabber.BugGrabbed"
+	function announceError(tableID)
+		for _, func in next, listeners do
+			securecallfunction(func, tableID)
+		end
+		local ok, wanted = pcall(EventRegistry.HasRegistrantsForEvent, EventRegistry, EVENT)
+		if ok and wanted then
+			EventRegistry:TriggerEvent(EVENT, tableID)
+		end
+	end
+end
+
 -----------------------------------------------------------------------
 -- Utility
 --
@@ -511,7 +537,7 @@ if C_ScriptErrors then
 		end
 
 		local tableID = tostring(errorObject)
-		EventRegistry:TriggerEvent("BugGrabber.BugGrabbed", tableID)
+		announceError(tableID)
 	end
 
 	ScriptErrorsEventFrame:UnregisterAllEvents() -- Mute Blizz error handler
@@ -747,7 +773,7 @@ if not C_ScriptErrors then
 			end
 
 			local tableID = tostring(errorObject)
-			EventRegistry:TriggerEvent("BugGrabber.BugGrabbed", tableID)
+			announceError(tableID)
 		end
 	end
 
@@ -863,7 +889,7 @@ if not C_ScriptErrors then
 		end
 
 		local tableID = tostring(errorObject)
-		EventRegistry:TriggerEvent("BugGrabber.BugGrabbed", tableID)
+		announceError(tableID)
 	end
 
 	local events = {}

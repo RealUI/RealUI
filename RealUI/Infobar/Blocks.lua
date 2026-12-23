@@ -868,10 +868,17 @@ function Infobar:CreateBlocks()
                 errors = _G.BugGrabber:GetDB()
                 ShowBugIcon(block, "OnEnable", errors[#errors])
 
-                _G.EventRegistry:RegisterCallback("BugGrabber.BugGrabbed", function()
+                local function OnBugGrabbed()
                     errors = _G.BugGrabber:GetDB()
                     ShowBugIcon(block, "BugGrabber.BugGrabbed", errors[#errors])
-                end, block)
+                end
+                -- B274: RealUI_Bugs' own list, not Blizzard's EventRegistry;
+                -- a standalone !BugGrabber only has the latter.
+                if _G.BugGrabber.AddListener then
+                    _G.BugGrabber:AddListener(block, OnBugGrabbed)
+                else
+                    _G.EventRegistry:RegisterCallback("BugGrabber.BugGrabbed", OnBugGrabbed, block)
+                end
             end,
             OnEnter = function(block, ...)
                 MenuFrame:Open(block, "TOPLEFT", menuList)
