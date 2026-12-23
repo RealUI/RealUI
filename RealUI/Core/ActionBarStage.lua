@@ -127,10 +127,10 @@ local DEFAULT_PAGE = "bartender"
 
 -- (reverseCenterOrder) -> main bar order, top to bottom (B240)
 local ORDER_OPTIONS = {
-    {value = false, label = "Bars 1-2-3",
+    {value = false, label = L["ActionBars_OrderDown"],
      tip = "Bar 1 on top, then bars 2 and 3 below it."},
-    {value = true, label = "Bars 3-2-1",
-     tip = "Reverse Bar Order: bar 3 on top and bar 1 lowest, the way Blizzard's bars stack."},
+    {value = true, label = L["ActionBars_OrderUp"],
+     tip = L["ActionBars_ReverseOrder"] .. ": bar 3 on top and bar 1 lowest, the way Blizzard's bars stack."},
 }
 local DEFAULT_ORDER = false
 
