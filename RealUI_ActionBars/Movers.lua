@@ -135,7 +135,7 @@ end
 local function TargetLabel(key)
     if key == "stance" then return "Stance Bar" end
     if key == "pet" then return "Pet Bar" end
-    if key == 6 and private.GetPageLayout() == "bartender" then return "Bar 6 (Naga)" end
+    if key == 6 and private.GetPageLayout() == "bartender" then return "Bar 6 (Razer Naga)" end
     return "Bar " .. key
 end
 
