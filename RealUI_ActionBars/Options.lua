@@ -599,7 +599,12 @@ function private.OpenConfig()
         _G.C_AddOns.LoadAddOn("RealUI_Config")
     end
     if EnsureRegistered() then
-        _G.LibStub("AceConfigDialog-3.0"):Open("RealUI_ActionBars")
+        local dialog = _G.LibStub("AceConfigDialog-3.0")
+        dialog:Open("RealUI_ActionBars")
+        local RealUI, window = _G.RealUI, dialog.OpenFrames["RealUI_ActionBars"]
+        if RealUI and RealUI.HookReloadPrompt and window then
+            RealUI:HookReloadPrompt(window.frame)
+        end
     else
         _G.print(prefix .. "config requires AceConfig (load RealUI_Config or any Ace3 config addon).")
     end
