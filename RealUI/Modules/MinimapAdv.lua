@@ -892,9 +892,9 @@ _G.StaticPopupDialogs[EDIT_MODE_POPUP] = {
     hideOnEscape = true,
 }
 
---- A character turns its own Edit Mode layouts on or off (EditModeManager:SetPerCharacter,
---- before it writes them and after). New layouts come from the template, so on an account Edit Mode
---- places the map for, they start with its default spot.
+--- A character turns its own Edit Mode layouts on or off (EditModeManager:SetPerCharacter, once
+--- they are written). On an account Edit Mode places the map for, they start with the account's
+--- spot when they are copies, or with the template's default spot.
 function MinimapAdv:OnPerCharacterLayouts(enabled)
     local char = self.db.char
     char.editModePlaced = enabled and self.db.global.editModePlaced == true or nil
