@@ -248,7 +248,7 @@ local function SavedKey(rec, app, path, option, get, handler, root)
         deeper = false
         rec.reads = {}
         rec.probe[read.path] = true
-        ok, result = CallGetter(app, path, option, get, handler, root)
+        ok = CallGetter(app, path, option, get, handler, root)
         for i = #rec.reads, 1, -1 do
             if ok and rec.reads[i].path:sub(1, #read.path + 1) == read.path .. "." then
                 read = rec.reads[i]
