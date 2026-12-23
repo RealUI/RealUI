@@ -9,7 +9,7 @@ Information
 -----------
 
 * Supports retail WoW (Midnight, 12.1.x) and WoW Forever (1.60.x) from the same download.
-* Current release is 4.3.3 (Aurora 12.1.7.3), for WoW 12.1.7 and WoW Forever 1.60.1.
+* Current release is 4.4.0 (Aurora 12.1.7.4), for WoW 12.1.7 and WoW Forever 1.60.1.
 * As of 4.0.0 the package contains **only RealUI's own addons** — no bundled third-party
   addons (standard embedded libraries such as Ace3, oUF, LibActionButton, and
   LibSharedMedia are still included, as in any addon). See "Recommended optional
@@ -21,7 +21,7 @@ Information
 What's New in 4.4.0
 --------------------
 
-_In development on `develop`, not released yet._
+A settings, minimap and HuD release, with Aurora 12.1.7.4's flat tabs.
 
 **Check auto-repair after updating.** On some profiles, ticking "Use guild funds" had switched auto-repair
 off without saying so; those profiles read as on again. If you switched it off yourself, it stays off.
@@ -46,6 +46,13 @@ off without saying so; those profiles read as on again. If you switched it off y
   yes, nothing changes, and once moved there is no way back. Farm Mode keeps its own spot. New accounts
   start that way.
 
+**Screens and fonts**
+
+* **After a change of screen** (a new monitor, windowed mode) the bars and the HuD you have not moved go to
+  that screen's defaults, and back when you go back. What you moved stays, and a chat line tells you.
+* **The fonts picked on the Appearance page reach the Infobar, the action bars and the cooldown numbers**, so
+  their text looks a little different for everyone. A font you picked for the Infobar itself is kept.
+
 **HuD bars and auras**
 
 * **The angled bars keep their fill inside the bar**, so a cast or channel no longer runs past its border.
@@ -65,11 +72,16 @@ off without saying so; those profiles read as on again. If you switched it off y
 **Fixes**
 
 * Hearthstone picks and the Alt Power Bar's size and position apply at once, without a reload.
-* The AddOn list's Sets button is back, and sets save, create and delete correctly.
+* The AddOn list's Sets button is back, and sets save, create and delete correctly. A set switches addons for
+  the character picked in the list, no longer for every character.
+* **"Use per-character EditMode layout" gives the character layouts of its own**, as copies of the account's or
+  from RealUI's defaults. If you already had it on, switch it off and on again.
+* Windowed mode on a 1080p screen no longer leaves you with the small HuD.
 * The Skins profile picker switches the Skins profile only.
 * With Masque installed, action bar icons and borders keep the size of their buttons.
 * The Infobar's durability and calendar alerts are readable, and come back after a repair.
 * Opening a profession from an action button is no longer blocked.
+* The What's Training? addon shows in the spell book.
 
 What's New in 4.3.0
 --------------------
