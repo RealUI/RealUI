@@ -107,31 +107,22 @@ _G.hooksecurefunc(_G.ZoneAbilityFrame, "Hide", function(dialog)
     end
 end)
 
--- Prompt for /reload if any setting changed this session that can't apply
--- live (see RealUI.NeedsReload / RealUI:FlagReloadPending in RealUI/Core.lua).
--- NOTE: AceConfigDialog:Close() is NOT called when the user clicks the
--- window's own close button or presses Escape -- AceGUI's Frame widget
--- hides itself directly and fires its internal "OnClose" callback instead
--- (see AceGUIContainer-Frame.lua: frame:SetScript("OnHide", Frame_OnClose)).
--- The underlying Blizzard frame's OnHide is the one event that fires no
--- matter how the window closes, so hook that instead. The frame object is
--- recycled from AceGUI's shared widget pool on each open/close, so re-hook
--- (idempotently, via a weak-keyed set) every time we open a dialog.
+-- The window's OnHide clears up after our window and prompts for /reload if a
+-- setting changed that can't apply live (RealUI:HookReloadPrompt in
+-- RealUI/Core.lua says why OnHide, and why on every open).
 -- AceGUI shares its frames between windows (`/rab`, `/rnp`), so what is ours
 -- alone runs only when the frame that hides is the one our window had.
 local hookedFrames = setmetatable({}, { __mode = "k" })
 local windowFrame, OnWindowHide
 local function HookWindowHide(widget)
     windowFrame = widget.frame
+    RealUI:HookReloadPrompt(widget.frame)
     if hookedFrames[widget.frame] then return end
     hookedFrames[widget.frame] = true
     widget.frame:HookScript("OnHide", function(frame)
         if frame == windowFrame then
             windowFrame = nil
             OnWindowHide(widget)
-        end
-        if RealUI:ConsumeReloadPending() then
-            RealUI:ReloadUIDialog()
         end
     end)
 end
