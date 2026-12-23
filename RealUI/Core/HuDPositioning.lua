@@ -51,37 +51,6 @@ function HuDPositioning:Initialize()
     -- Get current screen resolution
     self:UpdateScreenResolution()
 
-    -- Load HuD size from database
-    self:LoadHuDSize()
-
-    --[[ B92: `hudState.currentSize` is a CACHE of `db.profile.settings.hudSize`,
-         and it used to be filled exactly once, here. Nothing re-read it when
-         the profile changed — and a spec swap changes the profile (layout 1 →
-         "RealUI", layout 2 → "RealUI-Healing"). Two failures followed:
-
-         1. Stale reads. `GetHuDSizeOffset` below keys `RealUI.hudSizeOffsets`
-            off the cache while `Positioners.GetKeyAdjust` reads the LIVE
-            `ndb.settings.hudSize`. After a swap those disagree, so calculated
-            positions and applied positions use different HuD sizes.
-         2. Stale WRITES, which is the damaging half. `SetHuDSize` ends in
-            `SaveHuDSize`, which writes the cache into whatever profile is
-            current — so the resolution optimiser (`ApplyResolutionOptimizations`,
-            which calls SetHuDSize from cache comparisons) could stamp the
-            PREVIOUS profile's size onto the new one. That is how two profiles
-            silently end up on different HuD sizes without the user ever
-            touching the "Use Large HuD" box, which is exactly the beta 9
-            report: identical `UFHorizontal = 200` in both profiles rendering
-            at visibly different widths, because the applied offset is
-            +100 at Large and +0 at Small.
-
-         Re-read on every profile change. ]]
-    local db = RealUI.db
-    if db and db.RegisterCallback then
-        db.RegisterCallback(self, "OnProfileChanged", "OnProfileUpdate")
-        db.RegisterCallback(self, "OnProfileCopied", "OnProfileUpdate")
-        db.RegisterCallback(self, "OnProfileReset", "OnProfileUpdate")
-    end
-
     -- Initialize base positions from RealUI defaults
     self:InitializeBasePositions()
 
@@ -99,12 +68,26 @@ function HuDPositioning:Initialize()
     return true
 end
 
+--- The size the calculated defaults use on a screen of this height. Not the
+-- "Use Large HuD" setting (db.profile.settings.hudSize, 1 or 2), which only
+-- LayoutManager:SetHuDSize writes (B334): that one is added at read time.
+local function ScreenHuDSize(height)
+    if height >= RESOLUTION_THRESHOLDS.ULTRA_HIGH_RES then
+        return 3
+    elseif height < RESOLUTION_THRESHOLDS.LOW_RES then
+        return 1
+    end
+    return 2
+end
+
 function HuDPositioning:UpdateScreenResolution()
     local width, height = _G.GetPhysicalScreenSize()
 
     hudState.screenWidth = width
     hudState.screenHeight = height
     hudState.aspectRatio = width / height
+    hudState.currentSize = ScreenHuDSize(height)
+    hudState.currentScale = HUD_SIZES[hudState.currentSize].scale
 
     debug("Screen resolution updated:", width, "x", height, "Aspect ratio:", hudState.aspectRatio)
 
@@ -136,61 +119,10 @@ function HuDPositioning:InitializeBasePositions()
     return true
 end
 
-function HuDPositioning:LoadHuDSize()
-    debug("Loading HuD size from database")
-
-    local db = RealUI.db
-    if db and db.profile and db.profile.settings then
-        local savedSize = db.profile.settings.hudSize
-        if savedSize and HUD_SIZES[savedSize] then
-            -- A stored 3 (from before it was refused) has no offsets and draws
-            -- as 2: it is read as 2, and stays as it is. Its own scale is kept,
-            -- as the bar heights of such a profile were measured with it.
-            hudState.currentSize = RealUI.hudSizeOffsets[savedSize] and savedSize or 2
-            hudState.currentScale = HUD_SIZES[savedSize].scale
-            debug("Loaded HuD size:", savedSize, "Scale:", hudState.currentScale)
-        else
-            debug("Invalid or missing HuD size, using default")
-            hudState.currentSize = 2
-            hudState.currentScale = 1.0
-        end
-    else
-        debug("Database not available, using default HuD size")
-        hudState.currentSize = 2
-        hudState.currentScale = 1.0
-    end
-end
-
---- Re-sync the cached HuD size after a profile switch (B92).
--- Read-only on purpose: this must never write, or it would push the outgoing
--- profile's size into the incoming one — the fault it exists to prevent.
-function HuDPositioning:OnProfileUpdate()
-    self:LoadHuDSize()
-end
-
-function HuDPositioning:SaveHuDSize()
-    debug("Saving HuD size to database")
-
-    -- Size 3 is this file's own, for the calculated defaults on 2160 high
-    -- screens. The setting is 1 or 2: nothing has offsets for a third.
-    if not RealUI.hudSizeOffsets[hudState.currentSize] then
-        debug("HuD size not saved, no offsets for:", hudState.currentSize)
-        return false
-    end
-
-    local db = RealUI.db
-    if db and db.profile and db.profile.settings then
-        db.profile.settings.hudSize = hudState.currentSize
-        debug("HuD size saved:", hudState.currentSize)
-        return true
-    end
-
-    debug("Database not available for saving")
-    return false
-end
-
 -- HuD Size Management
 
+--- The size the defaults are calculated with, for this session (/realdev's
+-- test); the next screen change or login takes the screen's own again.
 function HuDPositioning:SetHuDSize(sizeId)
     if not HUD_SIZES[sizeId] then
         debug("Invalid HuD size ID:", sizeId)
@@ -204,9 +136,6 @@ function HuDPositioning:SetHuDSize(sizeId)
 
     -- Recalculate positions with new size
     self:CalculatePositions()
-
-    -- Save to database
-    self:SaveHuDSize()
 
     -- Notify other systems of the change
     self:NotifyHuDSizeChange(sizeId)
@@ -257,7 +186,7 @@ function HuDPositioning:CalculatePositions()
         hudState.calculatedPositions[layoutId] = {}
 
         for positionKey, baseValue in pairs(basePositions) do
-            local calculatedValue = self:CalculatePositionValue(positionKey, baseValue, layoutId)
+            local calculatedValue = self:CalculatePositionValue(positionKey, baseValue)
             hudState.calculatedPositions[layoutId][positionKey] = calculatedValue
         end
 
@@ -270,87 +199,49 @@ function HuDPositioning:CalculatePositions()
     return true
 end
 
-function HuDPositioning:CalculatePositionValue(positionKey, baseValue, layoutId)
-    local calculatedValue = baseValue
+local SIZE_KEYS = { -- scaled with the calculated size
+    UFHorizontal = true,
+    ActionBarsY = true,
+    ActionBarsBotY = true,
+    CastBarPlayerY = true,
+    CastBarTargetY = true,
+}
+local RESOLUTION_KEYS = { -- scaled with the screen's height
+    HuDY = true,
+    ActionBarsY = true,
+    ActionBarsBotY = true,
+    BossY = true,
+}
 
-    -- Apply size-based scaling for specific position types
-    if self:IsScalablePosition(positionKey) then
-        calculatedValue = baseValue * hudState.currentScale
+--- A shipped position as a screen of this size gets it.
+-- B102: no RealUI.hudSizeOffsets here. Every reader adds the size offset at
+-- READ time (Positioners.GetKeyAdjust, RealUI_ActionBars Integration's
+-- topYOfs), so baking it in counted it twice.
+local function ScreenValue(positionKey, baseValue, width, height, sizeScale)
+    local value = baseValue
+    if SIZE_KEYS[positionKey] then
+        value = value * sizeScale
     end
 
-    -- B102: no RealUI.hudSizeOffsets here. Every reader adds the size offset
-    -- at READ time (Positioners.GetKeyAdjust, RealUI_ActionBars Integration's
-    -- topYOfs), so baking it in counted it twice: -40 instead of -20 on
-    -- ActionBarsY and both cast bar Y keys at Large. Calculated values are
-    -- pre-offset now, like the runtime-owned UFHorizontal always was.
+    local aspectRatio = width / height
+    if positionKey:find("X") and aspectRatio > 1.8 then
+        value = value * 1.1 -- ultra-wide
+    elseif positionKey:find("Y") and aspectRatio < 1.5 then
+        value = value * 0.9 -- tall
+    end
 
-    -- Apply resolution-specific adjustments
-    calculatedValue = self:ApplyResolutionAdjustment(positionKey, calculatedValue, layoutId)
-
-    return calculatedValue
-end
-
-function HuDPositioning:IsScalablePosition(positionKey)
-    -- Define which position types should be scaled with HuD size
-    -- (B13: SpellAlertWidth is retired — spell alerts are statically
-    -- center-anchored and sized by Modules/SpellAlerts.lua's scale setting.
-    -- Stale SpellAlertWidth values in saved profiles are simply ignored.)
-    local scalablePositions = {
-        ["UFHorizontal"] = true,
-        ["ActionBarsY"] = true,
-        ["ActionBarsBotY"] = true,
-        ["CastBarPlayerY"] = true,
-        ["CastBarTargetY"] = true
-    }
-
-    return scalablePositions[positionKey] == true
-end
-
-function HuDPositioning:ApplyResolutionAdjustment(positionKey, value, layoutId)
-    local adjustedValue = value
-
-    -- Apply aspect ratio corrections
-    if hudState.aspectRatio > 0 then
-        if positionKey:find("X") and hudState.aspectRatio > 1.8 then
-            -- Ultra-wide screen adjustments
-            adjustedValue = adjustedValue * 1.1
-        elseif positionKey:find("Y") and hudState.aspectRatio < 1.5 then
-            -- Tall screen adjustments
-            adjustedValue = adjustedValue * 0.9
+    if RESOLUTION_KEYS[positionKey] then
+        if height <= RESOLUTION_THRESHOLDS.LOW_RES then
+            value = value * 0.85
+        elseif height >= RESOLUTION_THRESHOLDS.HIGH_RES then
+            value = value * 1.15
         end
     end
-
-    -- Apply resolution-based scaling
-    if hudState.screenHeight > 0 then
-        local resolutionScale = self:GetResolutionScale()
-        if resolutionScale ~= 1.0 and self:IsResolutionScalablePosition(positionKey) then
-            adjustedValue = adjustedValue * resolutionScale
-        end
-    end
-
-    return adjustedValue
+    return value
 end
 
-function HuDPositioning:IsResolutionScalablePosition(positionKey)
-    -- Define which positions should be adjusted for resolution
-    local resolutionScalablePositions = {
-        ["HuDY"] = true,
-        ["ActionBarsY"] = true,
-        ["ActionBarsBotY"] = true,
-        ["BossY"] = true
-    }
-
-    return resolutionScalablePositions[positionKey] == true
-end
-
-function HuDPositioning:GetResolutionScale()
-    if hudState.screenHeight <= RESOLUTION_THRESHOLDS.LOW_RES then
-        return 0.85  -- Scale down for low resolution
-    elseif hudState.screenHeight >= RESOLUTION_THRESHOLDS.HIGH_RES then
-        return 1.15  -- Scale up for high resolution
-    else
-        return 1.0   -- Standard scaling
-    end
+function HuDPositioning:CalculatePositionValue(positionKey, baseValue)
+    return ScreenValue(positionKey, baseValue, hudState.screenWidth, hudState.screenHeight, hudState.currentScale)
 end
 
 -- B102: keys whose calculated values used to carry the HuD size offset twice.
@@ -375,6 +266,19 @@ local B102_KEYS = { ActionBarsY = true, CastBarPlayerY = true, CastBarTargetY = 
 local BAR_Y_MARKER = "barGapDefault"
 HuDPositioning.BAR_Y_MARKER = BAR_Y_MARKER
 
+-- Keys owned by runtime modules that HuDPositioning MUST NOT clobber:
+--   ActionBarsBotY — Infobar writes Scale.Value(BAR_HEIGHT) here to
+--     keep action bars stacked above the infobar. HuDPositioning only
+--     has the raw default (16), which on HiDPI displays puts bars
+--     underneath the infobar by ~29px.
+--   UFHorizontal — user-owned via the ConfigBar "Anchor Width" slider.
+--     Positioners already adds the hudSizeOffset at apply time, so writing
+--     the scaled value back here causes double-offset and resets saved widths.
+local runtimeOwnedKeys = {
+    ["ActionBarsBotY"] = true,
+    ["UFHorizontal"] = true,
+}
+
 function HuDPositioning:UpdateRealUIPositions()
     debug("Updating RealUI position data with calculated positions")
 
@@ -382,19 +286,6 @@ function HuDPositioning:UpdateRealUIPositions()
         debug("RealUI.defaultPositions not available")
         return false
     end
-
-    -- Keys owned by runtime modules that HuDPositioning MUST NOT clobber:
-    --   ActionBarsBotY — Infobar writes Scale.Value(BAR_HEIGHT) here to
-    --     keep action bars stacked above the infobar. HuDPositioning only
-    --     has the raw default (16), which on HiDPI displays puts bars
-    --     underneath the infobar by ~29px.
-    --   UFHorizontal — user-owned via the ConfigBar "Anchor Width" slider.
-    --     Positioners already adds the hudSizeOffset at apply time, so writing
-    --     the scaled value back here causes double-offset and resets saved widths.
-    local runtimeOwnedKeys = {
-        ["ActionBarsBotY"] = true,
-        ["UFHorizontal"] = true,
-    }
 
     -- Update RealUI's position data with calculated values
     for layoutId, positions in pairs(hudState.calculatedPositions) do
@@ -501,12 +392,8 @@ function HuDPositioning:GetActionBarsYState(layoutId, store)
     if not (oldBase and type(newBase) == "number" and type(newDefault) == "number") then
         return nil
     end
-    -- The same path the fill took: CalculatePositionValue (HuD size scale,
-    -- aspect, resolution), plus whatever the optimisers added afterwards (the
-    -- low-resolution +20), which is the difference between the live value and
-    -- a fresh calculation of the new base.
-    local extra = newDefault - self:CalculatePositionValue("ActionBarsY", newBase, layoutId)
-    local oldDefault = self:CalculatePositionValue("ActionBarsY", oldBase, layoutId) + extra
+    -- The same path the fill took (HuD size scale, aspect, resolution).
+    local oldDefault = self:CalculatePositionValue("ActionBarsY", oldBase)
 
     local stored = type(store) == "table" and store.ActionBarsY or nil
     local marked = type(store) == "table" and store[BAR_Y_MARKER] == true
@@ -603,10 +490,7 @@ end
          not created: no layout reads it.
      No other ActionBarsY key is written, no marker, and nothing in a store
      that holds a value. The value is what a 4.2.8 fill stored on this screen:
-     CalculatePositionValue of the 4.2.x base, WITHOUT the low-resolution +20
-     (review step 22, finding 2). That +20 sits in the calculated table only
-     until the first recalculation, and every fill ran inside one; with it,
-     a store under 1080 high would read "moved" for the rest of its life.
+     CalculatePositionValue of the 4.2.x base.
 
      The B102 flag (review step 22, finding 1). The older "Action bar height
      at Large HuD" item (NewDefaults.lua, abHeightB102) subtracts the HuD size
@@ -644,10 +528,9 @@ function HuDPositioning:KeepOldBarHeights(db)
 
     local olds = {}
     for layoutId = 1, 2 do
-        -- Calculated yet? (GetActionBarsYState is nil before.) The value is
-        -- the fill's, without the low-resolution extra (finding 2).
+        -- Calculated yet? (GetActionBarsYState is nil before.)
         if self:GetActionBarsYState(layoutId, nil) == nil then return nil end
-        olds[layoutId] = self:CalculatePositionValue("ActionBarsY", BAR_Y_OLD_BASE[layoutId], layoutId)
+        olds[layoutId] = self:CalculatePositionValue("ActionBarsY", BAR_Y_OLD_BASE[layoutId])
     end
 
     -- The built-in profile of each layout; any other profile is custom and
@@ -699,22 +582,146 @@ function HuDPositioning:KeepOldBarHeights(db)
     return written
 end
 
+--[[ B296 (owner, 2026-12-23: "Move to defaults"). The fill above writes the
+     defaults of the screen in use, and only where a key is missing, so a
+     profile kept the heights of the first screen it was filled on. Now every
+     stored value that is still a default moves to the defaults of the screen
+     in use; a value the player set stays.
+
+     Still a default: equal to what RealUI calculates for the screen the
+     stores were last on, `db.global.positionsScreen`. An account from before
+     that record has none, so there the value is looked for on every kind of
+     screen, and only fractions count: the sliders write whole numbers, a
+     whole number may be the player's own.
+
+     Every profile's both layouts, raw, as KeepOldBarHeights does. A 4.2.x bar
+     height (no marker) goes to the 4.2.x default, so barGap still offers the
+     change. A linked layout may hold the other layout's value: its base is
+     tried too, and kept. ]]
+local SCREEN_TOLERANCE = 0.01
+local SCREEN_KINDS = {} -- one of each height and shape the calculation tells apart
+for _, height in ipairs({ 1000, 1080, 1200, 1440 }) do
+    for _, aspectRatio in ipairs({ 4 / 3, 16 / 9, 21 / 9 }) do
+        SCREEN_KINDS[#SCREEN_KINDS + 1] = { w = height * aspectRatio, h = height }
+    end
+end
+
+--- Whether `value` is a default RealUI gave `positionKey` on this screen, now
+--- or in an earlier version (each size, and the steps added on top of it).
+local function IsScreenDefault(positionKey, value, base, screen)
+    for _, size in ipairs(HUD_SIZES) do
+        local default = ScreenValue(positionKey, base, screen.w, screen.h, size.scale)
+        if _G.math.abs(value - default) <= SCREEN_TOLERANCE then return true end
+        if positionKey == "ActionBarsY" and screen.h < RESOLUTION_THRESHOLDS.LOW_RES
+            and _G.math.abs(value - default - 20) <= SCREEN_TOLERANCE then
+            return true
+        end
+        if positionKey == "BossX" and screen.w / screen.h > 2
+            and _G.math.abs(value - default * 1.2) <= SCREEN_TOLERANCE then
+            return true
+        end
+    end
+    return false
+end
+
+--- The value a store's key moves to on screen `to`, or nil to leave it.
+--- @param from  the screen the stores were last on, or nil when not known
+local function MovedValue(positionKey, value, bases, from, to)
+    local toScale = HUD_SIZES[ScreenHuDSize(to.h)].scale
+    for _, base in ipairs(bases) do
+        local target = ScreenValue(positionKey, base, to.w, to.h, toScale)
+        if from then
+            local fromScale = HUD_SIZES[ScreenHuDSize(from.h)].scale
+            if value == base or IsScreenDefault(positionKey, value, base, from) then
+                -- The same default on both screens: nothing changed for it.
+                if ScreenValue(positionKey, base, from.w, from.h, fromScale) == target then return end
+                return target
+            end
+        elseif value % 1 ~= 0 then
+            if IsScreenDefault(positionKey, value, base, to) then return end
+            for _, screen in ipairs(SCREEN_KINDS) do
+                if IsScreenDefault(positionKey, value, base, screen) then return target end
+            end
+        end
+    end
+end
+
+--- Move every stored default to the screen in use, and record that screen.
+--- Data only; the caller places the frames.
+--- @param db  the core AceDB database (RealUI.db)
+--- @return the number of values moved
+function HuDPositioning:MoveToScreen(db)
+    -- B334: a "Use Large HuD" of 3, written at 2160 high before 2026-12-22,
+    -- drew as 2 but kept items that ask for 2 from being offered.
+    for _, profile in next, (db and db.sv and db.sv.profiles) or {} do
+        local settings = type(profile) == "table" and profile.settings
+        if type(settings) == "table" and settings.hudSize and not RealUI.hudSizeOffsets[settings.hudSize] then
+            settings.hudSize = 2
+        end
+    end
+
+    local global = db and db.global
+    local to = { w = hudState.screenWidth, h = hudState.screenHeight }
+    if type(global) ~= "table" or not hudState.initialized or to.w <= 0 or to.h <= 0 then return 0 end
+    local from = global.positionsScreen
+    if from and from.w == to.w and from.h == to.h then return 0 end
+
+    local moved = 0
+    for _, profile in next, (db.sv and db.sv.profiles) or {} do
+        local positions = type(profile) == "table" and profile.positions
+        for layoutId, own in next, hudState.basePositions do
+            local store = type(positions) == "table" and positions[layoutId]
+            local otherId = layoutId == 1 and 2 or 1
+            for positionKey, base in next, own do
+                local value = type(store) == "table" and store[positionKey]
+                if type(value) == "number" and not runtimeOwnedKeys[positionKey] then
+                    local bases = { base, hudState.basePositions[otherId][positionKey] }
+                    if positionKey == "ActionBarsY" and not store[BAR_Y_MARKER] then
+                        bases[#bases + 1] = BAR_Y_OLD_BASE[layoutId]
+                        bases[#bases + 1] = BAR_Y_OLD_BASE[otherId]
+                    end
+                    local target = MovedValue(positionKey, value, bases, from, to)
+                    if target and target ~= value then
+                        store[positionKey] = target
+                        moved = moved + 1
+                    end
+                end
+            end
+        end
+    end
+
+    global.positionsScreen = to
+    debug("B296: moved", moved, "position(s) to the defaults of", to.w, "x", to.h)
+    return moved
+end
+
+--- The screen changed during the session: calculate, move, place. Out of
+--- combat, since it places the action bars.
+function HuDPositioning:SettleScreen()
+    local width, height = _G.GetPhysicalScreenSize()
+    if width <= 0 or height <= 0 then return end
+    if width == hudState.screenWidth and height == hudState.screenHeight then return end
+    self:UpdateScreenResolution()
+    local moved = self:MoveToScreen(RealUI.db)
+
+    -- Also when nothing moved: the bottom bars are measured against the
+    -- calculated default, which is another one now.
+    RealUI:UpdatePositioners()
+    local ActionBars = RealUI:GetModule("ActionBars", true)
+    if ActionBars and ActionBars:IsEnabled() then
+        ActionBars:ApplyABSettings("ScreenSize")
+    end
+    if moved > 0 then
+        print(RealUI.L["HuD_MovedToScreen"])
+    end
+end
+
 -- Resolution-Specific Optimization
 
 function HuDPositioning:ApplyResolutionOptimizations()
     debug("Applying resolution-specific optimizations")
 
     local optimizationsApplied = false
-
-    -- Low resolution optimizations
-    if self:IsLowResolution() and not hudState.resolutionOptimized then
-        optimizationsApplied = self:ApplyLowResolutionOptimizations()
-    end
-
-    -- High resolution optimizations
-    if self:IsHighResolution() then
-        optimizationsApplied = self:ApplyHighResolutionOptimizations() or optimizationsApplied
-    end
 
     -- Ultra-wide screen optimizations
     if self:IsUltraWideScreen() then
@@ -730,74 +737,6 @@ function HuDPositioning:ApplyResolutionOptimizations()
     end
 
     return optimizationsApplied
-end
-
-function HuDPositioning:ApplyLowResolutionOptimizations()
-    debug("Applying low resolution optimizations")
-
-    local optimized = false
-
-    -- Move HuD up to provide more space
-    for layoutId, positions in pairs(hudState.calculatedPositions) do
-        if positions["HuDY"] and positions["HuDY"] <= -30 then
-            positions["HuDY"] = -5
-            optimized = true
-            debug("Adjusted HuDY for low resolution in layout", layoutId)
-        end
-    end
-
-    -- Reduce HuD size if not already small
-    if hudState.currentSize > 1 then
-        self:SetHuDSize(1)
-        optimized = true
-        debug("Reduced HuD size for low resolution")
-    end
-    -- B130: SetHuDSize writes the current profile only. Reach the other
-    -- layout too, as the HuDY adjustment above already does; this runs once
-    -- (resolutionOptimized), so a missed profile kept Large for good.
-    if RealUI.LayoutManager and RealUI.LayoutManager:SetSettingForAllLayouts("hudSize", 1) then
-        optimized = true
-    end
-
-    -- Adjust action bar positioning
-    for layoutId, positions in pairs(hudState.calculatedPositions) do
-        if positions["ActionBarsY"] then
-            positions["ActionBarsY"] = positions["ActionBarsY"] + 20
-            optimized = true
-            debug("Adjusted ActionBarsY for low resolution in layout", layoutId)
-        end
-    end
-
-    return optimized
-end
-
-function HuDPositioning:ApplyHighResolutionOptimizations()
-    debug("Applying high resolution optimizations")
-
-    local optimized = false
-
-    -- Increase HuD size for better visibility on high resolution displays
-    if hudState.currentSize < 3 and hudState.screenHeight >= RESOLUTION_THRESHOLDS.ULTRA_HIGH_RES then
-        self:SetHuDSize(3)
-        optimized = true
-        debug("Increased HuD size for ultra-high resolution")
-    elseif hudState.currentSize < 2 and hudState.screenHeight >= RESOLUTION_THRESHOLDS.HIGH_RES then
-        self:SetHuDSize(2)
-        optimized = true
-        debug("Increased HuD size for high resolution")
-    end
-
-    -- Adjust spacing for better proportions
-    -- (B13: SpellAlertWidth no longer adjusted here — key retired, see
-    -- IsScalablePosition.)
-    for layoutId, positions in pairs(hudState.calculatedPositions) do
-        if positions["UFHorizontal"] then
-            positions["UFHorizontal"] = positions["UFHorizontal"] * 1.1
-            optimized = true
-        end
-    end
-
-    return optimized
 end
 
 function HuDPositioning:ApplyUltraWideOptimizations()
@@ -892,7 +831,7 @@ function HuDPositioning:ResetPositions(layoutId)
     -- Reset to base positions and recalculate
     hudState.calculatedPositions[layoutId] = {}
     for positionKey, baseValue in pairs(hudState.basePositions[layoutId]) do
-        local calculatedValue = self:CalculatePositionValue(positionKey, baseValue, layoutId)
+        local calculatedValue = self:CalculatePositionValue(positionKey, baseValue)
         hudState.calculatedPositions[layoutId][positionKey] = calculatedValue
     end
 
@@ -906,17 +845,21 @@ end
 function HuDPositioning:RegisterEvents()
     debug("Registering HuDPositioning events")
 
-    -- Register for UI scale changes
+    -- No handler for the UI scale here: SystemIntegration recalculates.
     if RealUI.RegisterEvent then
-        RealUI:RegisterEvent("UI_SCALE_CHANGED", function()
-            debug("UI scale changed, updating positions")
-            self:UpdateScreenResolution()
-        end)
-
-        -- Register for display size changes
+        -- Register for display size changes. The event can come in a row
+        -- (dragging a window's edge), so wait for the last one.
+        local timer
+        local function Settle()
+            self:SettleScreen()
+        end
         RealUI:RegisterEvent("DISPLAY_SIZE_CHANGED", function()
             debug("Display size changed, updating positions")
-            self:UpdateScreenResolution()
+            if timer then timer:Cancel() end
+            timer = _G.C_Timer.NewTimer(1, function()
+                timer = nil
+                RealUI.TryInCombat(Settle, false)
+            end)
         end)
     end
 end
