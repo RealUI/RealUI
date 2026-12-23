@@ -348,7 +348,6 @@ function DragEmAll:HookFrame(frameName, children, force)
         end)
     end
     if frameName == "CommunitiesFrameMover" then
-        _G.print("CommunitiesFrameMover")
         frame:SetWidth(_G.CommunitiesFrame:GetWidth())
         frame:SetHeight(_G.CommunitiesFrame:GetHeight())
         _G.CommunitiesFrame:HookScript("OnShow", function()
@@ -569,7 +568,7 @@ function DragEmAll:OnEnable()
     communitiesbg:SetColorTexture(1, 1, 1, 0.2)
     communitiesbg:SetAllPoints(CommunitiesFrameMover)
     communitiesbg:Hide()
-    CommunitiesFrameMover.dragBG = bg
+    CommunitiesFrameMover.dragBG = communitiesbg
 
     local HouseEditorStoragePanelMover = _G.CreateFrame("Frame", "HouseEditorStoragePanelMover", _G.UIParent)
     HouseEditorStoragePanelMover:SetSize(100, 100)
