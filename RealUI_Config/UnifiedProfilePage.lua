@@ -8,6 +8,7 @@ local ADBO = _G.LibStub("AceDBOptions-3.0")
 
 -- RealUI --
 local RealUI = _G.RealUI
+local L = RealUI.L
 
 local ProfileCoordinator = RealUI.ProfileCoordinator
 local ProfileExporter = RealUI.ProfileExporter
@@ -186,6 +187,9 @@ do
                     confirmText = "Are you sure you want to delete this profile in every scope?",
                     order = 6,
                 },
+                deleteProfileLocked = private.LockNote(7, L["Profiles_NothingToDelete"], function()
+                    return next(GetDeletableProfileValues()) == nil
+                end),
             },
         },
         scopeLinks = {
