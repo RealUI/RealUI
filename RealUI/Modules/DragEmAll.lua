@@ -608,5 +608,5 @@ function DragEmAll:OnEnable()
 end
 
 function DragEmAll:OnDisable()
-    RealUI:ReloadUIDialog()
+    RealUI:FlagReloadPending() -- its hooks stay until then
 end
