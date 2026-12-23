@@ -393,7 +393,7 @@ local items = {
         round = "4.3.0",
         installApply = "account",
         label = "The same space between the bars on both layouts",
-        desc = "The space between your top and bottom action bars is now the same on DPS/Tank and Healing, room for a full raid with 4 to spare above and below. The top bars move to the new default height on each layout where you never moved them with the Vertical slider (Action Bars page, Layout tab).",
+        desc = "The space between your top and bottom action bars is now the same on DPS/Tank and Healing, room for a full raid with 4 to spare above and below. The top bars move to the new default height on each layout where you never moved them with the Top Bars Vertical slider (Action Bars page, Layout tab).",
         changed = "4.3.0",
         needsReload = true,
         available = function()
@@ -422,7 +422,7 @@ local items = {
             if settings and settings.hudSize == 2 and settings.b102Migrated ~= true then
                 return false, "Apply \"Action bar height at Large HuD\" first"
             end
-            return false, "You moved your bars with the Vertical slider; your height is kept", true
+            return false, "You moved your bars with the Top Bars Vertical slider; your height is kept", true
         end,
         isApplied = function()
             -- Applied only when every store it covers reads new.
@@ -652,7 +652,7 @@ local items = {
     {
         id = "abHeightB102",
         label = "Action bar height at Large HuD",
-        desc = "At Large HuD the top action bars sat 20px lower than intended, because the HuD size offset was counted twice. This removes the extra 20px from both layouts' saved heights. Heights you set with the Vertical slider (Action Bars page, Layout tab) keep their adjustment, and bottom bars stay on the Infobar. Leaving this unticked makes bottom bars sit 20px lower.",
+        desc = "At Large HuD the top action bars sat 20px lower than intended, because the HuD size offset was counted twice. This removes the extra 20px from both layouts' saved heights. Heights you set with the Top Bars Vertical slider (Action Bars page, Layout tab) keep their adjustment, and bottom bars stay on the Infobar. Leaving this unticked makes bottom bars sit 20px lower.",
         changed = "4.0.3",
         needsReload = true,
         available = function()
