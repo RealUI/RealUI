@@ -103,6 +103,15 @@ local function CreateSystemsConfig()
             FrameMover = { target = "frameMover", place = "Frames and positions > Frame Mover" },
             SpellAlerts = { target = "spellAlerts", place = "HuD > Spell Alerts" },
         }
+        local moduleNames = {
+            ActionBars = L["Systems_ModuleActionBars"],
+            CooldownCount = L["Systems_ModuleCooldownCount"],
+            EventNotifier = L["Systems_ModuleEventNotifier"],
+            FrameMover = L["Systems_ModuleFrameMover"],
+            Loot = L["Systems_ModuleLoot"],
+            SpellAlerts = L["Systems_ModuleSpellAlerts"],
+            WorldMarker = L["Systems_ModuleWorldMarker"],
+        }
         local modules = RealUI.ModuleFramework:GetRegisteredModules()
         local moduleArgs = systemsConfig.args.moduleFramework.args.modules.args
         local order = 10
@@ -110,12 +119,13 @@ local function CreateSystemsConfig()
             order = order + 2
             local state = RealUI.ModuleFramework:GetModuleState(name)
             local page = modulePages[name]
+            local label = moduleNames[name] or name
 
             if page then
                 moduleArgs[name] = {
                     name = function()
                         local isEnabled = RealUI.ModuleFramework:GetModuleState(name) == "enabled"
-                        return ("%s: %s. Change it on %s."):format(name, isEnabled and "on" or "off", page.place)
+                        return ("%s: %s. Change it on %s."):format(label, isEnabled and "on" or "off", page.place)
                     end,
                     type = "description",
                     width = "double",
@@ -130,7 +140,7 @@ local function CreateSystemsConfig()
                 }
             else
                 moduleArgs[name] = RealUI.NeedsReload({
-                    name = name,
+                    name = label,
                     desc = ("Type: %s\nState: %s"):format(info.type, state),
                     type = "toggle",
                     width = "full",
