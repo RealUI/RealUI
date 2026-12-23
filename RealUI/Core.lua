@@ -1172,9 +1172,9 @@ function RealUI.NeedsReload(option)
         RealUI:FlagReloadPending()
     end
     if type(option.desc) == "string" then
-        option.desc = option.desc .. "\n\n|cffffcc00Requires UI reload to take effect.|r"
+        option.desc = option.desc .. "\n\n|cffffcc00" .. L["General_NeedsReload"] .. "|r"
     elseif option.desc == nil then
-        option.desc = "|cffffcc00Requires UI reload to take effect.|r"
+        option.desc = "|cffffcc00" .. L["General_NeedsReload"] .. "|r"
     end
     return option
 end
