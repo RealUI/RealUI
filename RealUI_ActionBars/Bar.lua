@@ -19,20 +19,13 @@ private.BUTTON_BORDER = 1
 -- rather than in Skin.lua — the skin can't reach these without fighting
 -- LAB's every-update reset.
 --
--- Font source mirrors Modules/CooldownCount.lua: RealUI_Skins owns the media
--- and is a SEPARATE addon, so read its saved variables defensively and fall
--- back to the stock font. `chat` is the condensed number face (Aurora maps
--- every NumberFont to it); `normal` is the text face used for macro names.
+-- The faces are the ones picked on RealUI's Appearance page (RealUI.GetSkinFont);
+-- without RealUI or RealUI_Skins it is the stock font. `chat` is the condensed
+-- number face (Aurora maps every NumberFont to it); `normal` is the text face
+-- used for macro names.
 local function GetSkinFont(fontType, fallback)
-    if _G.C_AddOns.IsAddOnLoaded("RealUI_Skins") then
-        local skinsDB = _G.RealUI_SkinsDB
-        local fonts = skinsDB and skinsDB.profile and skinsDB.profile.fonts
-        local font = fonts and fonts[fontType]
-        if font and font.path then
-            return font.path
-        end
-    end
-    return fallback
+    local RealUI = _G.RealUI
+    return RealUI and RealUI.GetSkinFont and RealUI.GetSkinFont(fontType) or fallback
 end
 -- Skin.lua needs the same faces for the adopted stance/pet buttons, which get
 -- their text from Blizzard rather than from a LAB config.
