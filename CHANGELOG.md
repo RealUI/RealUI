@@ -1,4 +1,4 @@
-## [4.4.0] - Unreleased ##
+## [4.4.0] - 2026-12-23 ##
 ### Summary ###
 **Every RealUI setting now has one place, in one window.** The `/realui` bar stays, and its icons open their page in that window; `/realadv` opens it on a new Overview page that says what is where. Your settings are kept. Each page says who a change reaches, and RealUI asks for a needed reload once, when the window closes.
 
