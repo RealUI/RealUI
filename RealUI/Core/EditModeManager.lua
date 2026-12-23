@@ -1397,13 +1397,16 @@ function EditModeManager:SetChatAnchor()
         return false
     end
 
-    if not self:GetActiveRealUILayoutIndex(data) then
+    local activeIndex = self:GetActiveRealUILayoutIndex(data)
+    if not activeIndex then
         debug("SetChatAnchor: active layout is not RealUI-managed, skipping")
         return false
     end
 
     local presetId = TemplatePresetId()
-    local targetType = self:GetCurrentLayoutType()
+    -- B337: the set in use, which need not be the one the per-character option
+    -- names: the player can pick the other in Edit Mode.
+    local targetType = data.layouts[activeIndex].layoutType
     local wrote = false
     for role, layoutName in pairs(LAYOUT_NAMES) do
         local index = FindLayoutIndex(data, layoutName, targetType)
