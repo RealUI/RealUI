@@ -1127,7 +1127,7 @@ function RealUI:ReloadUIDialog()
     -- (REALUI_SETUP_RELOAD, STAGE_FINISH). Any other reload prompt raised
     -- while it is running stacks a second dialog on top of the wizard — which
     -- is what testers hit on first login. Suppress rather than flag pending:
-    -- ConsumeReloadPending is only read when the config panel closes, so
+    -- the flag is only read when a settings window or the wizard closes, so
     -- flagging here would surface the prompt at an unrelated later moment.
     if self:IsInstallWizardActive() then
         return
@@ -1152,12 +1152,39 @@ function RealUI:FlagReloadPending()
     self.reloadPending = true
 end
 
---- Read and clear the pending-reload flag in one step.
---- @return boolean wasPending
-function RealUI:ConsumeReloadPending()
-    local wasPending = self.reloadPending
-    self.reloadPending = false
-    return wasPending
+local function PromptPending()
+    -- The wizard would swallow the prompt; it asks for it when it closes.
+    if RealUI.reloadPending and not RealUI:IsInstallWizardActive() then
+        RealUI.reloadPending = false
+        RealUI:ReloadUIDialog()
+    end
+end
+
+--- Show the reload prompt if a change is pending, after combat when in combat.
+--- One frame late on purpose: combat closes the settings window from
+--- PLAYER_REGEN_DISABLED, where InCombatLockdown() is still false.
+function RealUI:PromptPendingReload()
+    if not self.reloadPending then return end
+    _G.C_Timer.After(0, function()
+        RealUI.TryInCombat(PromptPending, false)
+    end)
+end
+
+--- Ask for a pending reload whenever `frame`, an AceConfig window's, hides.
+--- AceConfigDialog:Close() is NOT called when the user clicks the window's own
+--- close button or presses Escape -- AceGUI's Frame widget hides itself
+--- directly and fires its internal "OnClose" callback instead (see
+--- AceGUIContainer-Frame.lua: frame:SetScript("OnHide", Frame_OnClose)). The
+--- frame's OnHide is the one event that fires no matter how the window closes.
+--- AceGUI recycles its frames between windows, so call this on every open; a
+--- frame is hooked once.
+local promptFrames = setmetatable({}, { __mode = "k" })
+function RealUI:HookReloadPrompt(frame)
+    if promptFrames[frame] then return end
+    promptFrames[frame] = true
+    frame:HookScript("OnHide", function()
+        RealUI:PromptPendingReload()
+    end)
 end
 
 --- Wrap an AceConfig option table so that changing it flags a pending
