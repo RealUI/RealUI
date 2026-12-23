@@ -98,6 +98,13 @@ function BuildAurasOptions()
     end
     args.allRows = BuildAllRowsOptions(0)
     args.cooldownMgr = BuildCooldownMgrOptions(#UNIT_TABS + 1)
+    args.scopeNote = {
+        name = "|cffffcc00Saved for:|r all characters on this account. The rows on each unit's tab are saved"
+            .. " apart for the DPS/Tank and the Healing layout.",
+        type = "description",
+        fontSize = "medium",
+        order = 0,
+    }
 
     return {
         name = "Auras",
@@ -181,11 +188,29 @@ local function HiddenValues(rowKey)
     return out
 end
 
+-- Why the controls next to it are greyed out: text, as none of them has a
+-- tooltip then. `reason` returns the line, or nil while nothing is locked.
+local function LockNote(order, reason)
+    return {
+        name = function() return reason() or "" end,
+        type = "description",
+        fontSize = "medium",
+        order = order,
+        hidden = function() return reason() == nil end,
+        arg = "lock",
+    }
+end
+
+local function InactiveReason()
+    if not AurasAddon:IsActive() then
+        return "Greyed out because RealUI draws no aura rows: the HuD unit frames are off (Unit Frames page)."
+    end
+end
+
 -- Why a row's controls are greyed out, or nil.
 local function RowBlocked(rowKey)
-    if not AurasAddon:IsActive() then
-        return "RealUI_Auras is not active: the HuD unit frames are off."
-    end
+    local inactive = InactiveReason()
+    if inactive then return inactive end
     if AurasAddon.rowDefs[rowKey].host == "player" and AurasAddon.Placement.Get() ~= "hud" then
         return "Blizzard's buff and debuff frames at the top right show your auras now."
             .. " These rows are drawn only when \"Your buffs and debuffs\" (All rows tab) is set to"
@@ -203,6 +228,7 @@ function BuildAllRowsOptions(order)
         type = "group",
         order = order,
         args = {
+            locked = LockNote(0.5, InactiveReason),
             -- Task 5.5: the placement switch (Placement.lua). Applies at once out
             -- of combat, without a reload; in combat Placement.Set refuses with a
             -- line in chat.
@@ -257,13 +283,13 @@ function BuildAllRowsOptions(order)
                 desc = "Where the numbers sit on the icons of every aura row, on every unit tab and"
                     .. " both layouts, and on the totem timers. In the corners: the stack count at the"
                     .. " top left and the timer at the bottom right, both flush to the corner, so more"
-                    .. " of the icon shows. Top right and bottom centre: the stack count at the top"
+                    .. " of the icon shows. Top right and bottom center: the stack count at the top"
                     .. " right and the timer at the bottom middle, as in earlier versions. Applies to"
                     .. " all characters, at once; the aura rows in combat when combat ends.",
                 type = "select",
                 values = {
                     corners = "In the corners (stacks top left, timer bottom right)",
-                    classic = "Top right and bottom centre",
+                    classic = "Top right and bottom center",
                 },
                 sorting = { "corners", "classic" },
                 width = "double",
@@ -302,15 +328,7 @@ function BuildUnitOptions(tab, order)
             order = 1,
         },
     }
-    if tab.key == "player" then
-        args.placementNote = {
-            name = function() return RowBlocked("playerDebuffs") or "" end,
-            type = "description",
-            fontSize = "medium",
-            order = 2,
-            hidden = function() return RowBlocked("playerDebuffs") == nil end,
-        }
-    end
+    args.placementNote = LockNote(2, function() return RowBlocked(tab.rows[1]) end)
     if tab.key == "player" or tab.key == "target" then
         -- B307 (AS-D31 a): how the two rows stand above the frame, one choice
         -- for both (Rows.SetArrangement). The words are Core.lua's
@@ -403,13 +421,16 @@ function BuildRowOptions(rowKey, order)
         args = {
             enabled = {
                 name = "Enable",
-                desc = isColumn and "One row on each of the five frames." or nil,
+                desc = isColumn and "Show this row, one on each of the five frames." or "Show this row.",
                 type = "toggle",
                 order = 1,
                 disabled = Blocked,
                 get = Getter(rowKey, "enabled"),
                 set = Setter(rowKey, "enabled"),
             },
+            locked = LockNote(1.5, function()
+                if not Blocked() and Off() then return "Greyed out while \"Enable\" is off." end
+            end),
             count = {
                 name = "Number of icons",
                 desc = "0 shows none, as the HuD's slider did; Enable switches the row off.",
@@ -465,7 +486,7 @@ function BuildRowOptions(rowKey, order)
                     local settings = Settings(rowKey)
                     local afterKey = AurasAddon.Rows.GetEffectiveAfter(rowKey)
                     local afterDef = afterKey and AurasAddon.rowDefs[afterKey]
-                    if not afterDef then return nil end
+                    if not afterDef then return "From the edge of the frame." end
                     local other = afterDef.kind == "debuff" and "debuff" or "buff"
                     local same = isColumn
                         and ("on the same side of the frame (at the screen edge both \"Beside the frame\""
@@ -501,8 +522,14 @@ function BuildRowOptions(rowKey, order)
                 get = Getter(rowKey, "growthX"),
                 set = Setter(rowKey, "growthX"),
             },
+            growthXLocked = LockNote(14.5, function()
+                if not Off() and COLUMN_ANCHORS[Settings(rowKey).anchor] then
+                    return "Horizontal growth is greyed out: a row beside the frame always grows away from it."
+                end
+            end),
             growthY = {
                 name = "Vertical growth",
+                desc = "Where the second line of icons goes, above or below the first.",
                 type = "select",
                 values = { UP = "Up", DOWN = "Down" },
                 order = 14,
@@ -579,6 +606,17 @@ function BuildRowOptions(rowKey, order)
                 get = Getter(rowKey, "greyOthers"),
                 set = Setter(rowKey, "greyOthers"),
             },
+            greyOthersLocked = LockNote(24.5, function()
+                local preset = Filters.presets[Settings(rowKey).filterPreset or "all"]
+                if not Off() and preset and preset.owner ~= nil then
+                    return "Grey out is greyed out itself: \"Show\" already picks yours or other players' auras."
+                end
+            end),
+            resetLocked = LockNote(41, function()
+                if not Blocked() and AurasAddon.Rows.IsDefault(rowKey) ~= false then
+                    return "Reset is greyed out: this row holds its defaults on this layout."
+                end
+            end),
             -- AS-D27 a: this row's controls back to their defaults, this
             -- layout only. Not the page-level settings above the boxes.
             reset = {
@@ -656,7 +694,7 @@ function BuildRowOptions(rowKey, order)
                 local names = {}
                 for _, label in next, values do names[#names + 1] = label end
                 table.sort(names)
-                if #names == 0 then return "Hidden spells: none." end
+                if #names == 0 then return "Hidden spells: none, so there is nothing to show again." end
                 return "Hidden spells: " .. table.concat(names, ", ") .. "."
             end,
             type = "description",
@@ -691,6 +729,12 @@ function BuildCooldownMgrOptions(order)
         type = "group",
         order = order,
         args = {
+            hideTrackedLocked = LockNote(2.5, InactiveReason),
+            applyPresetsLocked = LockNote(4, function()
+                if not _G.C_CooldownViewer.IsCooldownViewerAvailable() then
+                    return "The button is greyed out because Blizzard's Cooldown Manager is not available on this character."
+                end
+            end),
             buffIconCountdown = {
                 name = "Buff Icon Countdown",
                 desc = "Show countdown numbers on the buff tracker (BuffIconCooldownViewer)."
