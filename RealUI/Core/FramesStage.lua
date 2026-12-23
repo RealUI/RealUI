@@ -264,11 +264,11 @@ end
 -- safe in combat.
 local STANCE_OPTIONS = {
     {value = "row", label = "Old position",
-     tip = "A row of buttons left of the centre action bars, where it has always been."},
+     tip = "A row of buttons left of the center action bars, where it has always been."},
     {value = "left", label = "Left column",
-     tip = "A column of buttons left of the centre action bars, growing up with each form."},
+     tip = "A column of buttons left of the center action bars, growing up with each form."},
     {value = "right", label = "Right column",
-     tip = "A column of buttons right of the centre action bars, growing up with each form."},
+     tip = "A column of buttons right of the center action bars, growing up with each form."},
 }
 
 local Stance = { choice = { dock = nil } }
@@ -294,7 +294,7 @@ local function BuildStance(parent)
 
     local label = stanceRow:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     label:SetPoint("TOPLEFT", 0, 0)
-    label:SetText("Stance Bar")
+    label:SetText("Stance Bar Position")
 
     local note = stanceRow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     note:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, 0)
