@@ -256,9 +256,17 @@ function CombatFader:AddFadeConfig(mod, configDB, startOrder, inline)
                 end,
                 order = 1,
             },
+            configLocked = { -- a greyed slider has no tooltip to say it in
+                name = L["CombatFade_Off"],
+                type = "description",
+                fontSize = "medium",
+                order = 20,
+                hidden = function() return RealUI.GetOptions(mod, modules[mod].path).enabled end,
+                arg = "lock",
+            },
             config = {
                 name = "",
-                desc = "These settings are disabled when the parent module is off or Combat Fading is not enabled.",
+                desc = L["CombatFade_Off"],
                 type = "group",
                 inline = true,
                 disabled = function() return not RealUI:GetModuleEnabled(mod) or not RealUI.GetOptions(mod, modules[mod].path).enabled end,
