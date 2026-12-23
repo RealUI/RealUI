@@ -28,8 +28,10 @@ local OTHER_SUBGROUPS = {
 ---------------------------------------------------------------------------
 
 --- Collect all direct child arg keys from a section's args table.
---- Skips structural entries (header, desc) that are just decoration.
-local STRUCTURAL_KEYS = { header = true, desc = true, note = true, description = true, profiles = true }
+--- Skips structural entries (header, desc, the "Saved for" line) that are just decoration.
+local STRUCTURAL_KEYS = {
+    header = true, desc = true, note = true, scopeNote = true, description = true, profiles = true,
+}
 local function CollectDirectArgKeys(argsTable)
     local keys = {}
     if not argsTable or type(argsTable) ~= "table" then return keys end
