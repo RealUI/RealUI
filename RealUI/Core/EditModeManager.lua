@@ -579,6 +579,12 @@ function EditModeManager:EnsureLayouts(displayPresetId, forceRebuild, backupExis
 
     for role, layoutName in pairs(LAYOUT_NAMES) do
         local existingIndex = FindLayoutIndex(data, layoutName, targetType)
+        -- B407: a rebuild writes a layout of targetType, so it may only replace
+        -- one of that type. On the account's layouts with the per-character
+        -- option on, it would turn the account's layout into this character's.
+        if existingIndex and forceRebuild and data.layouts[existingIndex].layoutType ~= targetType then
+            existingIndex = nil
+        end
         if existingIndex and not forceRebuild then
             -- Preserve user customizations; do nothing for existing layouts
             debug("Preserving existing layout:", layoutName, "at index", existingIndex)
@@ -798,42 +804,126 @@ end
 -- Per-Character Support
 ---------------------------------------------------------------------------
 
---- Toggles per-character layout mode.
--- When enabled, creates character-specific layouts. When disabled, removes
--- them and reverts to account-wide layouts.
--- @param enabled boolean  Whether per-character mode should be active
-function EditModeManager:SetPerCharacter(enabled)
-    local dbc = RealUI.db and RealUI.db.char
-    if not dbc then return end
-    dbc.editmode = dbc.editmode or {}
-    dbc.editmode.perCharacter = enabled
+--- Index of a RealUI layout of exactly this type. FindLayoutIndex falls back
+-- to the other type, which is right for reading and activating, but hides that
+-- a character has no layouts of its own (B407).
+local function FindOwnLayoutIndex(data, layoutName, layoutType)
+    local index = FindLayoutIndex(data, layoutName, layoutType)
+    return index and data.layouts[index].layoutType == layoutType and index or nil
+end
 
-    -- B280: before the writes, the template asks the minimap where its entry goes.
+--- Whether there is a choice to make when this character gets its own layouts:
+-- one is missing, and the account has it to copy.
+-- @return boolean
+function EditModeManager:CanCopyAccountLayouts()
+    local ok, data = pcall(C_EditMode.GetLayouts)
+    if not ok or not (data and data.layouts) then return false end
+    for _, layoutName in pairs(LAYOUT_NAMES) do
+        if not FindOwnLayoutIndex(data, layoutName, 2) and FindOwnLayoutIndex(data, layoutName, 1) then
+            return true
+        end
+    end
+    return false
+end
+
+--- Gives the character the RealUI layouts it does not have yet. The ones it
+-- has are kept as they are. A raw writer: the caller opens the write scope.
+-- @param copyAccount boolean|nil  Copy the account's layout of the same name
+--   when there is one; otherwise RealUI's defaults
+-- @return boolean, string|nil  success, what went wrong
+function EditModeManager:CreateCharacterLayouts(copyAccount)
+    local ok, data = pcall(C_EditMode.GetLayouts)
+    if not ok or not (data and data.layouts) then
+        debug("ERROR: C_EditMode.GetLayouts() failed:", data)
+        return false, "the Edit Mode layouts could not be read."
+    end
+
+    local numCharacter = 0
+    for _, layout in ipairs(data.layouts) do
+        if layout.layoutType == 2 then
+            numCharacter = numCharacter + 1
+        end
+    end
+
+    local new = {}
+    for role, layoutName in pairs(LAYOUT_NAMES) do
+        if not FindOwnLayoutIndex(data, layoutName, 2) then
+            local accountIndex = copyAccount and FindOwnLayoutIndex(data, layoutName, 1)
+            local layout
+            if accountIndex then
+                layout = RealUI.EditModeTemplates.DeepCopy(data.layouts[accountIndex])
+            else
+                layout = self:BuildLayout(role, TemplatePresetId())
+            end
+            if not layout then
+                return false, "RealUI's Edit Mode layouts could not be built."
+            end
+            layout.layoutType = 2
+            new[#new + 1] = layout
+        end
+    end
+    if #new == 0 then return true end
+
+    local maxLayouts = _G.Constants.EditModeConsts.EditModeMaxLayoutsPerType
+    if numCharacter + #new > maxLayouts then
+        return false, ("a character can have %d Edit Mode layouts of its own, and there is no room for RealUI's. Delete one in Edit Mode first.")
+            :format(maxLayouts)
+    end
+
+    for _, layout in ipairs(new) do
+        table.insert(data.layouts, layout)
+    end
+    if not SaveLayouts(data, "CreateCharacterLayouts") then
+        return false, "the Edit Mode layouts could not be written."
+    end
+    return true
+end
+
+--- Toggles per-character layout mode.
+-- When enabled, gives the character its own RealUI layouts. When disabled,
+-- removes them and reverts to the account-wide ones. Nothing changes in combat
+-- or when the layouts cannot be written.
+-- @param enabled boolean  Whether per-character mode should be active
+-- @param copyAccount boolean|nil  Start from copies of the account's layouts
+--   instead of RealUI's defaults
+-- @return boolean, string|nil  success, what went wrong
+function EditModeManager:SetPerCharacter(enabled, copyAccount)
+    local dbc = RealUI.db and RealUI.db.char
+    if not dbc then return false end
+    if InCombatLockdown() then
+        return false, "Edit Mode layouts can't be changed in combat."
+    end
+
     local MinimapAdv = RealUI:GetModule("MinimapAdv", true)
+    dbc.editmode = dbc.editmode or {}
+
+    self:BeginUserWrite()
+    if enabled then
+        -- Before the option is on: a failed write must not leave it on, with
+        -- the character on the account's layouts.
+        local ok, message = self:CreateCharacterLayouts(copyAccount)
+        if not ok then
+            self:EndUserWrite()
+            return false, message
+        end
+    end
+
+    dbc.editmode.perCharacter = enabled
+    -- B280: before the layout is activated, so the minimap reads the right set.
     if MinimapAdv then
         MinimapAdv:OnPerCharacterLayouts(enabled)
     end
 
-    if enabled then
-        local role = state.currentRole or "dpstank"
-        self:ApplyLayout(role, TemplatePresetId())
-    else
-        -- RemovePerCharacterLayouts is a raw writer, and ActivateLayout can
-        -- fall back to EnsureLayouts; both need the scope.
-        local role = state.currentRole or "dpstank"
-
-        self:BeginUserWrite()
+    if not enabled then
         self:RemovePerCharacterLayouts()
-        self:ActivateLayout(role)
-        self:EndUserWrite()
     end
+    self:ActivateLayout(state.currentRole or "dpstank")
+    self:EndUserWrite()
 
-    if MinimapAdv then
-        MinimapAdv:OnPerCharacterLayouts(enabled) -- again: which layouts are in use is known now
-        if MinimapAdv:IsEnabled() then
-            MinimapAdv:UpdateMinimapPosition()
-        end
+    if MinimapAdv and MinimapAdv:IsEnabled() then
+        MinimapAdv:UpdateMinimapPosition()
     end
+    return true
 end
 
 --- Removes per-character (type 2) RealUI layouts from the EditMode data.
