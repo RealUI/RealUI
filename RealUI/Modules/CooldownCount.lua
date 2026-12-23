@@ -8,6 +8,7 @@ local _, private = ...
 local next = _G.next
 
 -- Libs --
+local LSM = _G.LibStub("LibSharedMedia-3.0")
 local Aurora = _G.Aurora
 local Color = Aurora.Color
 
@@ -253,15 +254,15 @@ function CooldownCount:OnInitialize()
 end
 
 function CooldownCount:OnEnable()
-    -- Use a fallback font since RealUI_Skins is a separate addon
     local fontPath = "Fonts\\FRIZQT__.TTF" -- Default WoW font
 
-    -- Try to get font from RealUI_Skins if it's loaded
-    if _G.C_AddOns.IsAddOnLoaded("RealUI_Skins") then
-        local skinsDB = _G.RealUI_SkinsDB
-        if skinsDB and skinsDB.profile and skinsDB.profile.fonts and skinsDB.profile.fonts.normal then
-            fontPath = skinsDB.profile.fonts.normal.path or fontPath
-        end
+    -- The normal font picked on the Skins page. RealUI_Skins is a separate
+    -- addon, and its saved table has no `.profile`: only its AceDB object does.
+    -- Fetch by name, so a font whose addon is gone falls back to the default.
+    local Skins = RealUI:GetModule("Skins", true)
+    local font = Skins and Skins.db and Skins.db.profile.fonts.normal
+    if font then
+        fontPath = LSM:Fetch("font", font.name, true) or fontPath
     end
 
     CD_FONT = {
