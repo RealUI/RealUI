@@ -1069,10 +1069,14 @@ do -- Inventory
         debug("AddFilter", filter.tag)
         local tag = filter.tag
 
+        -- The widths of a filter's four controls are shares of the page, so
+        -- each filter fills one line at every window size.
         args.filters.args[tag.."Index"] = {
             name = filter.name,
             desc = "|cff888888Disabled when this filter is not enabled.|r",
             type = "input",
+            width = "relative",
+            relWidth = 0.38,
             disabled = function()
                 return not filter:IsEnabled()
             end,
@@ -1112,7 +1116,8 @@ do -- Inventory
                 --print("Up:disabled", tag, filter:IsEnabled())
                 return not filter:IsEnabled()
             end,
-            width = 0.8,
+            width = "relative",
+            relWidth = 0.2,
             func = function()
                 filter:SetIndex(filter:GetIndex() - 1)
             end,
@@ -1127,7 +1132,8 @@ do -- Inventory
             disabled = function()
                 return not filter:IsEnabled()
             end,
-            width = 0.8,
+            width = "relative",
+            relWidth = 0.2,
             func = function()
                 filter:SetIndex(filter:GetIndex() + 1)
             end,
@@ -1140,7 +1146,8 @@ do -- Inventory
             args.filters.args[tag.."Delete"] = {
                 name = _G.DELETE,
                 type = "execute",
-                width = "half",
+                width = "relative",
+                relWidth = 0.18,
                 confirm = function() return L.Inventory_DeleteFilterConfirm:format(filter.name) end,
                 func = function()
                     filter:Delete()
@@ -1164,7 +1171,8 @@ do -- Inventory
                 hidden = function()
                     return not filter:IsEnabled()
                 end,
-                width = "half",
+                width = "relative",
+                relWidth = 0.18,
                 func = function()
                     filter:SetEnabled(false)
                     ACR:NotifyChange("RealUI")
@@ -1180,7 +1188,8 @@ do -- Inventory
                 hidden = function()
                     return filter:IsEnabled()
                 end,
-                width = "half",
+                width = "relative",
+                relWidth = 0.18,
                 func = function()
                     filter:SetEnabled(true)
                     ACR:NotifyChange("RealUI")
