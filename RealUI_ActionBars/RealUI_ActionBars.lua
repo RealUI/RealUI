@@ -303,8 +303,17 @@ local function SilenceButton(button)
     -- Consulted by the secure state drivers before a button is shown again.
     -- Legal out of combat only, which is what QueueSecure guarantees.
     _G.pcall(button.SetAttribute, button, "statehidden", true)
-    -- Sever the button -> bar backlink so the bar's own update loops skip it.
-    button.bar = nil
+    -- Sever the button -> bar backlink so UpdateAction leaves the parked bar
+    -- alone. B401: the key must read as secure again. The button stays in
+    -- Blizzard's dispatcher lists, and one ACTIONBAR_SLOT_CHANGED runs
+    -- UpdateAction for all buttons in a row: a tainted `bar` on the first one
+    -- taints the `action` written on every later one, and their next cooldown
+    -- update is refused its secret values.
+    ScrubKey(button, "bar")
+    -- Written by the button's own OnHide, which ran in our execution above.
+    if not _G.issecurevariable(button, "needsUpdate") then
+        ScrubKey(button, "needsUpdate")
+    end
 end
 
 local blizzHider
