@@ -493,6 +493,18 @@ function RealUI.GetOptions(modName, path)
     return options
 end
 
+--- The path of a font picked on the Appearance page.
+-- RealUI_Skins is a separate addon, so this can be nil: the caller brings its
+-- own fallback. Read through the module, because the raw saved table has no
+-- `.profile` (only its AceDB object does). Fetched by name, so a font whose
+-- addon is gone, or that lacks the client's language, is nil too.
+-- @param fontType string "normal", "chat", "header" or "crit"
+function RealUI.GetSkinFont(fontType)
+    local Skins = RealUI:GetModule("Skins", true)
+    local font = Skins and Skins.db and Skins.db.profile.fonts[fontType]
+    return font and _G.LibStub("LibSharedMedia-3.0"):Fetch("font", font.name, true) or nil
+end
+
 function RealUI.isSecret(value)
     return _G.issecrettable(value) or _G.issecretvalue(value)
 end
