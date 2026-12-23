@@ -233,7 +233,7 @@ function ns.commands:grouplink()
     end
 
     -- Setup: reads only, and the previews shown for the run if test mode
-    -- ("Show UI Elements" on the HuD config bar) is off. Under pcall.
+    -- ("Preview frames" on the HuD config bar) is off. Under pcall.
     local first, steps
     local setupOk, setupErr = _G.pcall(function()
         first = {
