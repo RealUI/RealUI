@@ -235,6 +235,31 @@ local function CopyScaleSettings(sourceProfile, targetProfile)
     targetProfile.isPixelScale = sourceProfile.isPixelScale
 end
 
+--- The scale belongs to the screen more than to the look: a profile whose scale
+--- was never set takes over the one in use when it is switched to. Without this
+--- the switch dropped a HiDPI screen to half size. AceDB has stripped the
+--- defaults from `oldProfile` by then, so a missing value is the default.
+local function CarryScaleSettings(oldProfile, newProfile)
+    if type(oldProfile) ~= "table" or oldProfile == newProfile then
+        return
+    end
+
+    local default = defaults.profile
+    if newProfile.isHighRes ~= default.isHighRes
+    or newProfile.isPixelScale ~= default.isPixelScale
+    or newProfile.uiModScale ~= default.uiModScale then
+        return
+    end
+
+    for _, key in ipairs({"uiModScale", "customScale", "isHighRes", "isPixelScale"}) do
+        local value = oldProfile[key]
+        if value == nil then
+            value = default[key]
+        end
+        newProfile[key] = value
+    end
+end
+
 local function GetStoredProfiles(aceDB)
     if not aceDB then
         return nil
@@ -647,7 +672,9 @@ function private.OnLoad()
 
     EnsureCanonicalSkinsProfiles(skinsDB)
 
-    skinsDB:RegisterCallback("OnProfileChanged", function(db)
+    -- CallbackHandler passes the event name first, then the database.
+    skinsDB:RegisterCallback("OnProfileChanged", function(_, db)
+        CarryScaleSettings(private.skinsDB, db.profile)
         private.skinsDB = db.profile
         private.skinsCharDB = db.char
         if private.skinsDB then
@@ -655,7 +682,7 @@ function private.OnLoad()
         end
         RealUI:ReloadUIDialog()
     end)
-    skinsDB:RegisterCallback("OnProfileCopied", function(db)
+    skinsDB:RegisterCallback("OnProfileCopied", function(_, db)
         private.skinsDB = db.profile
         private.skinsCharDB = db.char
         if private.skinsDB then
@@ -663,7 +690,7 @@ function private.OnLoad()
         end
         RealUI:ReloadUIDialog()
     end)
-    skinsDB:RegisterCallback("OnProfileReset", function(db)
+    skinsDB:RegisterCallback("OnProfileReset", function(_, db)
         private.skinsDB = db.profile
         private.skinsCharDB = db.char
         if private.skinsDB then
