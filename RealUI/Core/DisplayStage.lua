@@ -272,7 +272,7 @@ local function BuildCardGrid(parent)
     hdrCheckbox = _G.CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
     if Skin and Skin.UICheckButtonTemplate then Skin.UICheckButtonTemplate(hdrCheckbox) end
     hdrCheckbox:SetPoint("TOPLEFT", scrollFrame, "BOTTOMLEFT", 0, -8)
-    hdrCheckbox.Text:SetText("Enable HDR Colors")
+    hdrCheckbox.Text:SetText(L["Appearance_ColorModeHDR"])
     hdrCheckbox:SetChecked(DisplayStage.hdrEnabled)
     hdrCheckbox:SetScript("OnClick", function(self)
         DisplayStage.hdrEnabled = self:GetChecked() and true or false
