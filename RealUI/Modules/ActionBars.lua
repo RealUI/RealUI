@@ -354,8 +354,7 @@ end
 --- spec swap loads. The active profile is written through AceDB; the others
 --- through this namespace's raw store, its profile table created when
 --- absent, and only where that core profile exists (RealUI.db.profiles): a
---- profile that does not exist is never created here. Same pattern as
---- LayoutManager:SetSettingForAllLayouts.
+--- profile that does not exist is never created here.
 local function SetNagaFlagAllLayouts(moduleDB, enable)
     moduleDB.profile.enableNagaBar = enable
     -- A namespace database has no GetCurrentProfile (AceDB copies that
