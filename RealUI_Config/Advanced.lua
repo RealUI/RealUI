@@ -2521,6 +2521,32 @@ do -- Minimap, Frames and positions, Extras
             healing = "RealUI-Healing",
         }
 
+        -- B407: on or off, then the panel shows what really happened. A written
+        -- layout taints Edit Mode until a reload, so ask for one.
+        local function SetPerCharacter(enabled, copyAccount)
+            local ok, message = EditModeManager:SetPerCharacter(enabled, copyAccount)
+            if ok then
+                RealUI:FlagReloadPending()
+                if not _G.LibStub("AceConfigDialog-3.0").OpenFrames.RealUI then
+                    RealUI:PromptPendingReload() -- the window that would ask is closed
+                end
+            elseif message then
+                RealUI:Print(message)
+            end
+            _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("RealUI")
+        end
+        _G.StaticPopupDialogs["REALUI_CHARACTER_LAYOUTS"] = {
+            text = "What should this character's own Edit Mode layouts start from?\n\nCopies keep everything where it is now. After that, changes in Edit Mode stay on this character.",
+            button1 = "The account's layouts",
+            button2 = _G.CANCEL,
+            button3 = "RealUI's defaults",
+            OnAccept = function() SetPerCharacter(true, true) end,
+            OnAlt = function() SetPerCharacter(true, false) end,
+            timeout = 0,
+            whileDead = true,
+            hideOnEscape = true,
+        }
+
         editMode = {
             name = "EditMode",
             desc = "Manage RealUI's EditMode layout integration.",
@@ -2546,7 +2572,7 @@ do -- Minimap, Frames and positions, Extras
                         end
                         local role = (RealUI.cLayout == 2) and "healing" or "dpstank"
                         local layoutName = ROLE_LAYOUT_NAMES[role] or "Unknown"
-                        local layoutType = EditModeManager:GetCurrentLayoutType()
+                        local layoutType = EditModeManager:GetUsedLayoutType() or EditModeManager:GetCurrentLayoutType()
                         local typeName = LAYOUT_TYPE_NAMES[layoutType] or "Unknown"
                         return ("|cff88ccffActive Layout:|r %s\n|cff88ccffLayout Type:|r %s"):format(layoutName, typeName)
                     end,
@@ -2582,7 +2608,9 @@ do -- Minimap, Frames and positions, Extras
                 perCharacter = {
                     type = "toggle",
                     name = "Use per-character EditMode layout",
-                    desc = "When enabled, RealUI creates character-specific EditMode layouts instead of account-wide ones."
+                    desc = "Gives this character its own RealUI Edit Mode layouts, instead of the ones the whole account shares."
+                        .. " You choose whether they start as copies of the account's layouts or from RealUI's defaults."
+                        .. "\n\nSwitching it off deletes this character's two and goes back to the account's."
                         .. "\n\n" .. L["Scope_ControlCharacter"],
                     disabled = function()
                         return not EditModeManager or not EditModeManager:IsInitialized()
@@ -2596,7 +2624,11 @@ do -- Minimap, Frames and positions, Extras
                     end,
                     set = function(info, value)
                         if EditModeManager and EditModeManager:IsInitialized() then
-                            EditModeManager:SetPerCharacter(value)
+                            if value and EditModeManager:CanCopyAccountLayouts() then
+                                _G.StaticPopup_Show("REALUI_CHARACTER_LAYOUTS")
+                            else
+                                SetPerCharacter(value)
+                            end
                         end
                     end,
                     order = 50,
