@@ -110,7 +110,7 @@ for target debuffs are offered the new default there.
   like Blizzard. The install wizard's Action Bar Layout step offers the choice.
 * **Auto-repair on the Durability block:** the tooltip shows the auto-repair setting, the estimated
   cost and the last repair; Shift + Left Click on the block toggles auto-repair.
-* **Objective tracker** (`/realadv` → Objective Tracker): a quest item button with a key binding, a fade during
+* **Objective tracker** (`/realadv` → Tracker): a quest item button with a key binding, a fade during
   boss fights (not in a Mythic+ keystone), quest log capacity in the top header, green titles for quests
   ready to turn in, a "Wowhead link" entry in the quest right-click menus, and an optional mouseover
   reveal.
@@ -119,7 +119,7 @@ for target debuffs are offered the new default there.
   bars are skinned again, restyled in place. A few frames keep Blizzard's look, or a plainer one, on
   purpose.
 * **Colour modes:** all five of Aurora's colour modes, including the colour-blind ones, are in
-  `/realadv` → Appearance, and the Skins colour pickers follow the mode until you change them.
+  `/realadv` → Skins → Appearance, and the Skins colour pickers follow the mode until you change them.
 * **The inspect window closes when you change target,** as Blizzard's does. The old bundled InspectFix
   is removed; on WoW Forever it blocked Inspect Talents.
 * **Tracker options that changed:** a per-instance hide now fades the tracker out, and it stays
@@ -221,7 +221,7 @@ The de-bundling release: everything in the package is now RealUI's own code.
 * **Instant loot and auto-repair** — with auto-loot on, everything is looted at once and
   the loot window stays shut; it only opens for what could not be looted (full bags), with
   a sound. Auto-repair fixes your gear on the first visit to a repair vendor, optionally
-  from guild funds. Toggles in `/realadv` on the Extras page and on the Infobar page, Durability Settings.
+  from guild funds. Toggles under UI Tweaks and Core → Infobar → Durability Settings.
 * **Delve and scenario fixes** — the objective tracker no longer breaks in delves: the
   remaining taint injectors were traced to the tracker and widget skins themselves, which
   are switched off pending a taint-safe rebuild (tracker and world-event widgets render
@@ -237,20 +237,13 @@ The de-bundling release: everything in the package is now RealUI's own code.
   Aurora skins (12.1.0.7); EditMode layout writes gated to user-initiated actions; the
   nameplate absorb bar now works in combat via the engine's heal-prediction calculator.
 
-What's New in 3.4.0
---------------------
-
-* The WoW 12.1 "Curse of Ula'tek" release: the HuD migrated to oUF 14 — combat
-  right-click buff cancelling, dispel-type colored target debuff borders, optional
-  GCD bar, secret-value-safe cast time text; Grid2 profiles updated for Grid2 4.0;
-  Aurora 12.1.0.0 with skins for the new 12.1 surfaces.
-
 Quick Start
 -----------
 
 After first login, these are the most useful commands:
 
-* `/realui` - open configuration.
+* `/realui` - open the settings bar; each icon opens its page.
+* `/realadv` - open the window with every setting; Overview says what is on which page.
 * `/realui setup` - rerun setup flow.
 * `/realui display` - open display preset setup.
 * `/realui newdefaults` - review defaults that changed since 3.4.0 (upgrades only); run it after updating to 4.3.0.
@@ -323,7 +316,8 @@ Primary command aliases:
 Default behavior:
 
 * `/realui` opens the bar with the HuD pages. An unknown word after it lists the ones there are.
-* `/realadv` opens the window with all settings.
+* `/realadv` opens the window with all settings, on the Overview page.
+* The RealUI entry in Blizzard's Options → AddOns opens the same window.
 
 Supported `/realui` subcommands:
 
@@ -346,7 +340,7 @@ Supported `/realui` subcommands:
 
 RealUI_ActionBars:
 
-* `/rab` - open action bar settings (also on the Action Bars HuD config page).
+* `/rab` - open action bar settings (also in `/realui` → Action Bars).
 * `/rab bind` - hover keybind mode: point at a button and press a key; ESC clears.
 * `/rab import` - copy custom tweaks from an existing Bartender4 profile (optional). It also
   sets the profile's page numbering back to Bartender4's, which imported layouts use.
