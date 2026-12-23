@@ -573,9 +573,9 @@ function RealUI.UpdateUIScale(newScale, fromConfig)
         _G.print(("Running on %sx%s - Effective Scale: %.2f (%s)"):format(phyWidth, phyHeight, newScale, mode))
     end
 
-    -- Only prompt reload when explicitly triggered from config panel / optimizer
+    -- From the settings panel: offer the reload when its window closes.
     if fromConfig and parentScale ~= engineScale then
-        RealUI:ReloadUIDialog()
+        RealUI:FlagReloadPending()
     end
 end
 
