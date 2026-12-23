@@ -1145,15 +1145,7 @@ end
 -- the stock WoW font when Skins is not there. Also used by the config panel,
 -- whose LSM30_Font dropdown renders every entry in the font it maps to.
 function Infobar:GetDefaultFontPath()
-    local fontPath = "Fonts\\FRIZQT__.TTF" -- last resort: default WoW font
-    -- RealUI_Skins is a separate addon, so this is a guarded read.
-    if _G.C_AddOns.IsAddOnLoaded("RealUI_Skins") then
-        local skinsDB = _G.RealUI_SkinsDB
-        if skinsDB and skinsDB.profile and skinsDB.profile.fonts and skinsDB.profile.fonts.chat then
-            fontPath = skinsDB.profile.fonts.chat.path or fontPath
-        end
-    end
-    return fontPath
+    return RealUI.GetSkinFont("chat") or "Fonts\\FRIZQT__.TTF"
 end
 
 function Infobar:ResolveBlockFont()
