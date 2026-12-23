@@ -1664,11 +1664,12 @@ do -- Skins
                 order = 20,
             },
             scaleDesc = {
-                name = "Scale settings are applied in the following order of precedence:\n"
-                    .. "1. |cff00ff00Resolution Optimizer|r — When active, automatically sets HiDPI and may override Custom Scale.\n"
-                    .. "2. |cff00ff00Pixel Perfect|r — When enabled, calculates the optimal scale automatically and disables Custom Scale.\n"
-                    .. "3. |cff00ff00Custom Scale|r — Manual scale value, used when Pixel Perfect is off.\n"
-                    .. ("4. |cff00ff00%s|r — Scales only those two, independent of the above settings."):format(L.Appearance_ModScale),
+                name = "How the scale settings work together:\n"
+                    .. "1. |cff00ff00Display Setup|r — Picking a preset there sets all four settings below. You can change them here afterwards.\n"
+                    .. ("2. |cff00ff00%s|r — Works out the scale from your screen, and locks %s.\n"):format(L.Appearance_Pixel, L.Appearance_UIScale)
+                    .. ("3. |cff00ff00%s|r — Your own value, used when %s is off.\n"):format(L.Appearance_UIScale, L.Appearance_Pixel)
+                    .. ("4. |cff00ff00%s|r — Doubles the scale from 2 or 3.\n"):format(L.Appearance_HighRes)
+                    .. ("5. |cff00ff00%s|r — Scales only those two, on top of the rest."):format(L.Appearance_ModScale),
                 type = "description",
                 fontSize = "medium",
                 order = 20.5,
@@ -1683,7 +1684,7 @@ do -- Skins
             -- 1. isHighRes (Appearance → High Resolution) — Advanced.lua
             -- 2. layout (HuD → General → Layout) — ConfigBar.lua
             -- 3. useLarge / hudSize (HuD → General → Use Large) — ConfigBar.lua
-            -- 4. Resolution Optimizer re-optimization — triggered by wizard, not a direct config control
+            -- 4. The four scale settings — written by the display preset picked in the wizard (DisplayPresets.Apply)
             -- 5. Chat settings (RealUI_Chat) — not in RealUI_Config
             -- 6. CVars (nameplateShowFriendlyNPCs, etc.) — set directly by wizard, not config controls
             -- 7. Naga bar visibility — set by wizard based on mouse type selection
@@ -1708,7 +1709,7 @@ do -- Skins
             isHighRes = {
                 name = L.Appearance_HighRes,
                 desc = L.Appearance_HighResDesc
-                    .. "\n\n|cffffcc00Note:|r The Resolution Optimizer may manage this setting automatically based on your screen resolution."
+                    .. "\n\n|cffffcc00Note:|r Picking a preset in Display Setup sets this too."
                     .. "\n\n" .. L["Install_WizardMayReset"],
                 type = "toggle",
                 -- B214: HiDPI doubles whatever scale is set. Over the Desktop
@@ -1754,7 +1755,7 @@ do -- Skins
                 name = L.Appearance_UIScale,
                 desc = L.Appearance_UIScaleDesc:format(minScale, maxScale)
                     .. "\n\n|cffffcc00Note:|r This value is overridden when Pixel Perfect is enabled (scale is calculated automatically). "
-                    .. "The Resolution Optimizer may also override this value based on your screen resolution.",
+                    .. "Picking a preset in Display Setup sets it too.",
                 type = "input",
                 disabled = function() return SkinsDB.profile.isPixelScale end,
                 validate = function(info, value)
@@ -2352,13 +2353,12 @@ do -- Minimap, Frames and positions, Extras
                 order = 60,
                 args = {},
             }
-            local uiFramesOrderCnt = 10
             for uiSlug, ui in next, FrameList.uiframes do
                 -- Create base options for UIFrames
                 uiFramesOpts.args[uiSlug] = {
                     type = "group",
                     name = ui.name,
-                    order = uiFramesOrderCnt,
+                    order = 10, -- the same for all: the pages sort by name
                     args = {
                         header = {
                             type = "header",
@@ -2463,7 +2463,6 @@ do -- Minimap, Frames and positions, Extras
 
                     -- Add Frames to UI Frames options
                     uiFramesOpts.args[uiSlug].args.frames = frameopts
-                    uiFramesOrderCnt = uiFramesOrderCnt + 10
                 end
             end
             uiFramesOpts.args.worldstate = nil -- its frame is gone from the game
