@@ -946,8 +946,9 @@ function InstallWizard:Close()
     -- does what a login leaves out while the wizard is under way. The wizard
     -- holds every reload prompt back until it is gone.
     if isSetUp and installState.offerReload then
-        RealUI:ReloadUIDialog()
+        RealUI:FlagReloadPending()
     end
+    RealUI:PromptPendingReload()
 end
 
 -- Reset installation
