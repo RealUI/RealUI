@@ -21,7 +21,7 @@ local FramePoint = RealUI:GetModule("FramePoint")
 local uiWidth, uiHeight = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
 
 local ValidateOffset = private.ValidateOffset
-local CloseHuDWindow = private.CloseHuDWindow
+local LockNote = private.LockNote
 local options = private.options
 local debug = private.debug
 
@@ -35,7 +35,7 @@ end
 -- FramePoint.ANCHOR_FRAMES; "screen" means the legacy UIParent-relative
 -- LibWindow position.
 local ANCHOR_TO_VALUES = {
-    screen = "Screen",
+    screen = L["General_AnchorToScreen"],
     player = _G.PLAYER or "Player",
     target = _G.TARGET or "Target",
     focus  = _G.FOCUS or "Focus",
@@ -44,7 +44,7 @@ local ANCHOR_TO_ORDER = { "screen", "player", "target", "focus" }
 
 -- Where the aura rows of the HuD unit frames are set since 4.3.0 (spec
 -- aura-setup-review, task 4.6). That page says so when RealUI_Auras is off.
-local AURAS_NOTE = "Buffs and debuffs on this frame are set on the Auras page."
+local AURAS_NOTE = L["UnitFrames_AurasElsewhere"]
 
 -- Safe position accessor: returns the positions table for the current layout,
 -- or nil if unavailable.
@@ -190,7 +190,7 @@ do -- HuD (key "other", its name until 4.3.3)
     local MODNAME = "ActionBars"
     local ActionBars = RealUI:GetModule(MODNAME)
     optArgs.other = {
-        name = "HuD",
+        name = L["Pages_HuD"],
         type = "group",
         childGroups = "tab",
         args = {
@@ -201,7 +201,7 @@ do -- HuD (key "other", its name until 4.3.3)
                 args = {
                     layout = {
                         name = L["Layout_Layout"],
-                        desc = "|cffffcc00⚠|r This setting may be reset by the Install Wizard during first-time setup or upgrade.",
+                        desc = L["Scope_ControlCharacter"] .. "\n\n" .. L["Install_WizardMayReset"],
                         type = "select",
                         values = function()
                             return {
@@ -223,8 +223,8 @@ do -- HuD (key "other", its name until 4.3.3)
                     -- otherwise); these pickers let that re-assert target a
                     -- user-made layout instead of always forcing RealUI's own.
                     editModeDpsTank = {
-                        name = "Edit Mode layout: DPS/Tank",
-                        desc = "The Edit Mode layout RealUI keeps active for DPS and Tank specs. Default: RealUI.",
+                        name = L["HuD_EditModeDPSTank"],
+                        desc = L["HuD_EditModeDPSTankDesc"] .. "\n\n" .. L["Scope_ControlCharacter"],
                         type = "select",
                         values = function()
                             return RealUI.EditModeManager:GetSavedLayoutNames()
@@ -238,8 +238,8 @@ do -- HuD (key "other", its name until 4.3.3)
                         order = 12,
                     },
                     editModeHealing = {
-                        name = "Edit Mode layout: Healing",
-                        desc = "The Edit Mode layout RealUI keeps active for Healing specs. Default: RealUI-Healing.",
+                        name = L["HuD_EditModeHealing"],
+                        desc = L["HuD_EditModeHealingDesc"] .. "\n\n" .. L["Scope_ControlCharacter"],
                         type = "select",
                         values = function()
                             return RealUI.EditModeManager:GetSavedLayoutNames()
@@ -271,7 +271,7 @@ do -- HuD (key "other", its name until 4.3.3)
                     useLarge = {
                         name = L["HuD_UseLarge"],
                         desc = L["HuD_UseLargeDesc"]
-                            .. "\n\n|cffffcc00⚠|r This setting may be reset by the Install Wizard during first-time setup or upgrade.",
+                            .. "\n\n" .. L["Install_WizardMayReset"],
                         type = "toggle",
                         get = function() return RealUI.db.profile.settings.hudSize ~= 1 end, -- a stored 3 draws as 2
                         set = function(info, value)
@@ -314,7 +314,7 @@ do -- HuD (key "other", its name until 4.3.3)
                     },
                     hudHoriz = {
                         name = L["HuD_Horizontal"],
-                        desc = "Adjust the horizontal position of the unit frames and what is pinned to them. The action bars and the boss and arena frames stay where they are.",
+                        desc = L["HuD_HorizontalDesc"],
                         type = "range",
                         width = "full",
                         min = -round(uiWidth * 0.3),
@@ -360,7 +360,7 @@ do -- HuD (key "other", its name until 4.3.3)
                         order = 42,
                         func = function()
                             local count = FramePoint:ReattachToPositioners()
-                            _G.print(("|cff30d0ffRealUI|r: %d HuD element(s) re-attached to the position sliders."):format(count))
+                            _G.print(L["HuD_ReattachDone"]:format(count))
                         end,
                     },
                     undoReattach = {
@@ -373,7 +373,7 @@ do -- HuD (key "other", its name until 4.3.3)
                         end,
                         func = function()
                             local count = FramePoint:UndoReattach()
-                            _G.print(("|cff30d0ffRealUI|r: %d hand-placed position(s) restored."):format(count))
+                            _G.print(L["HuD_ReattachUndone"]:format(count))
                         end,
                     }
                 }
@@ -383,23 +383,25 @@ do -- HuD (key "other", its name until 4.3.3)
                 desc = L["Misc_SpellAlertsDesc"],
                 type = "group",
                 args = {
-                    enabled = {
+                    enabled = RealUI.NeedsReload({
                         name = L["General_Enabled"],
                         desc = L["General_EnabledDesc"]:format(_G.COMBAT_TEXT_SHOW_REACTIVES_TEXT),
                         type = "toggle",
                         get = function() return RealUI:GetModuleEnabled("SpellAlerts") end,
                         set = function(info, value)
                             RealUI:SetModuleEnabled("SpellAlerts", value)
-                            RealUI:ReloadUIDialog()
                         end,
                         order = 30,
-                    },
+                    }),
+                    scaleLocked = LockNote(35, L["General_LockedBy"]:format(L["General_Enabled"]), function()
+                        return not RealUI:GetModuleEnabled("SpellAlerts")
+                    end),
                     -- B13: spell alerts are statically centered on the character;
                     -- the only settings are on/off and scale (the old Width slider
                     -- wrote the retired SpellAlertWidth position key).
                     scale = {
                         name = L["General_Scale"],
-                        desc = "Adjust the size of the Spell Alerts around your character.",
+                        desc = L["Misc_SpellAlertsScaleDesc"],
                         type = "range",
                         width = "full",
                         min = 0.5,
@@ -449,8 +451,8 @@ do -- HuD (key "other", its name until 4.3.3)
                 -- toggle names its bar and points at the other two; bar 6's
                 -- automatic spot is right of the centre bars (Integration.lua
                 -- PlaceNagaBar), not the bottom centre.
-                name = "Bar 6 (Razer Naga)",
-                desc = "Switches action bar 6 on or off, on both layouts: 12 buttons in 4 rows of 3, for a Razer Naga or another mouse with many side buttons. It stands just right of the centre action bars until you move it. Bars 7 and 8 are extra bars with their own Enabled switch on this page.",
+                name = L["ActionBars_NagaBar"],
+                desc = L["ActionBars_NagaBarDesc"],
                 type = "toggle",
                 width = "full",
                 -- The one switch for bar 6 (SP-D10): it shows bar 6 itself, and
@@ -508,9 +510,14 @@ do -- HuD (key "other", its name until 4.3.3)
                         end,
                         order = 10,
                     },
+                    barPlacementLocked = LockNote(10.5, L["ActionBars_BarsOff"], function()
+                        local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                        return not (rab and rab:IsEnabled() and rab.SetPlacement)
+                    end),
                     -- Shown in Free only: how bars are moved, and why
                     -- the four layout controls below are disabled.
                     freeNote = {
+                        arg = "lock",
                         name = function()
                             return L["ActionBars_FreeNote"] .. "\n\n" .. L["ActionBars_FreeLayoutNote"]
                         end,
@@ -586,6 +593,10 @@ do -- HuD (key "other", its name until 4.3.3)
                         end,
                         order = 14,
                     },
+                    positionsLocked = LockNote(14.5, L["ActionBars_FreeOnly"], function()
+                        local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
+                        return rab and rab:IsEnabled() and rab.GetPlacement and rab:GetPlacement() ~= "free"
+                    end),
                     -- SP-D8: what these write, next to the wizard's.
                     layoutNote = {
                         name = function()
@@ -644,8 +655,8 @@ do -- HuD (key "other", its name until 4.3.3)
                         order = 30,
                     },
                     reverseOrder = {
-                        name = "Reverse Bar Order",
-                        desc = "Stack the main bars 3-2-1 from the top, with bar 1 lowest, instead of 1-2-3.",
+                        name = L["ActionBars_ReverseOrder"],
+                        desc = L["ActionBars_ReverseOrderDesc"],
                         type = "toggle",
                         disabled = function()
                             local rab = _G.LibStub("AceAddon-3.0"):GetAddon("RealUIActionBars", true)
@@ -660,7 +671,7 @@ do -- HuD (key "other", its name until 4.3.3)
                         order = 35,
                     },
                     vertical = {
-                        name = L["HuD_Vertical"],
+                        name = L["ActionBars_TopVertical"],
                         desc = L["HuD_VerticalActionBarDesc"],
                         type = "range",
                         disabled = function()
@@ -750,24 +761,26 @@ do -- UnitFrames
         end)
     end
 
+    local pageOff = L["General_LockedByPage"]:format(_G.UNITFRAME_LABEL)
     optArgs.unitframes = {
         name = _G.UNITFRAME_LABEL,
         type = "group",
         childGroups = "tab",
         args = {
-            enable = {
+            enable = RealUI.NeedsReload({
                 name = L["General_Enabled"],
                 desc = L["General_EnabledDesc"]:format("RealUI ".._G.UNITFRAME_LABEL),
                 type = "toggle",
+                order = 1,
                 get = function(info) return RealUI:GetModuleEnabled(MODNAME) end,
                 set = function(info, value)
                     RealUI:SetModuleEnabled("UnitFrames", value)
-                    CloseHuDWindow()
-                    RealUI:ReloadUIDialog()
                 end,
-            },
+            }),
+            pageLocked = LockNote(2, pageOff, function() return not RealUI:GetModuleEnabled(MODNAME) end),
             general = {
                 name = _G.GENERAL,
+                desc = pageOff,
                 type = "group",
                 disabled = function() return not(RealUI:GetModuleEnabled(MODNAME)) end,
                 order = 10,
@@ -813,14 +826,14 @@ do -- UnitFrames
                         order = 30,
                     },
                     statusTextOutline = {
-                        name = "Status Text Outline",
-                        desc = "Choose how health and power status text is outlined.",
+                        name = L["UnitFrames_StatusTextOutline"],
+                        desc = L["UnitFrames_StatusTextOutlineDesc"],
                         type = "select",
                         values = function()
                             return {
-                                shadow = "Shadow",
-                                outline = "Outline",
-                                thick = "Thick Outline",
+                                shadow = L["UnitFrames_StatusTextOutline_Shadow"],
+                                outline = L["UnitFrames_StatusTextOutline_Outline"],
+                                thick = L["UnitFrames_StatusTextOutline_Thick"],
                             }
                         end,
                         get = function()
@@ -832,7 +845,8 @@ do -- UnitFrames
                         end,
                         order = 31,
                     },
-                    focusClick = {
+                    -- Both are read when a frame is made.
+                    focusClick = RealUI.NeedsReload({
                         name = L["UnitFrames_SetFocus"],
                         desc = L["UnitFrames_SetFocusDesc"],
                         type = "toggle",
@@ -841,9 +855,13 @@ do -- UnitFrames
                             UnitFrames.db.profile.misc.focusclick = value
                         end,
                         order = 40,
-                    },
-                    focusKey = {
+                    }),
+                    focusKeyLocked = LockNote(41.5, L["General_LockedBy"]:format(L["UnitFrames_SetFocus"]), function()
+                        return not UnitFrames.db.profile.misc.focusclick
+                    end),
+                    focusKey = RealUI.NeedsReload({
                         name = L["UnitFrames_ModifierKey"],
+                        desc = L["General_LockedBy"]:format(L["UnitFrames_SetFocus"]),
                         type = "select",
                         values = function()
                             return {
@@ -860,10 +878,10 @@ do -- UnitFrames
                             UnitFrames.db.profile.misc.focuskey = value
                         end,
                         order = 41,
-                    },
+                    }),
                     showPrediction = {
-                        name = "Health Prediction",
-                        desc = "Show incoming heals, damage absorbs and heal absorbs on health bars.",
+                        name = L["UnitFrames_HealthPrediction"],
+                        desc = L["UnitFrames_HealthPredictionDesc"],
                         type = "toggle",
                         get = function() return UnitFrames.db.profile.misc.showPrediction end,
                         set = function(_, value)
@@ -876,13 +894,13 @@ do -- UnitFrames
                     -- (aura-setup-review 6.1, AS-D12 a), now its All rows tab.
                     -- Health Bar Colors
                     healthBarHeader = {
-                        name = "Health Bar Colors (player, target and boss)",
+                        name = L["UnitFrames_HealthBarColors"],
                         type = "header",
                         hidden = function() return not UnitFrames.db.profile.misc.alternativeBarStyle end,
                         order = 50,
                     },
                     foregroundColor = {
-                        name = "Foreground Color",
+                        name = L["UnitFrames_ForegroundColor"],
                         type = "color",
                         hasAlpha = false,
                         hidden = function() return not UnitFrames.db.profile.misc.alternativeBarStyle end,
@@ -903,7 +921,7 @@ do -- UnitFrames
                         end,
                     },
                     foregroundOpacity = {
-                        name = "Foreground Opacity",
+                        name = L["UnitFrames_ForegroundOpacity"],
                         type = "range",
                         min = 0, max = 1, step = 0.05,
                         isPercent = true,
@@ -923,7 +941,7 @@ do -- UnitFrames
                         end,
                     },
                     backgroundColor = {
-                        name = "Background Color",
+                        name = L["UnitFrames_BackgroundColor"],
                         type = "color",
                         hasAlpha = false,
                         hidden = function() return not UnitFrames.db.profile.misc.alternativeBarStyle end,
@@ -943,7 +961,7 @@ do -- UnitFrames
                         end,
                     },
                     backgroundOpacity = {
-                        name = "Background Opacity",
+                        name = L["UnitFrames_BackgroundOpacity"],
                         type = "range",
                         min = 0, max = 1, step = 0.05,
                         isPercent = true,
@@ -963,7 +981,7 @@ do -- UnitFrames
                         end,
                     },
                     colorForegroundByClass = {
-                        name = "Class Color Foreground",
+                        name = L["UnitFrames_ClassColorForeground"],
                         type = "toggle",
                         hidden = function() return not UnitFrames.db.profile.misc.alternativeBarStyle end,
                         order = 55,
@@ -981,7 +999,7 @@ do -- UnitFrames
                         end,
                     },
                     colorBackgroundByClass = {
-                        name = "Class Color Background",
+                        name = L["UnitFrames_ClassColorBackground"],
                         type = "toggle",
                         hidden = function() return not UnitFrames.db.profile.misc.alternativeBarStyle end,
                         order = 56,
@@ -1000,12 +1018,12 @@ do -- UnitFrames
                     },
                     -- Text Colors
                     textColorHeader = {
-                        name = "Text Colors",
+                        name = L["UnitFrames_TextColors"],
                         type = "header",
                         order = 60,
                     },
                     healthTextColor = {
-                        name = "Health Text Color",
+                        name = L["UnitFrames_HealthTextColor"],
                         type = "color",
                         hasAlpha = false,
                         order = 61,
@@ -1020,7 +1038,7 @@ do -- UnitFrames
                         end,
                     },
                     healthTextColorReset = {
-                        name = "Reset Health Text Color",
+                        name = L["UnitFrames_HealthTextColorReset"],
                         type = "execute",
                         order = 62,
                         func = function()
@@ -1029,7 +1047,7 @@ do -- UnitFrames
                         end,
                     },
                     powerTextColor = {
-                        name = "Power Text Color",
+                        name = L["UnitFrames_PowerTextColor"],
                         type = "color",
                         hasAlpha = false,
                         order = 63,
@@ -1044,7 +1062,7 @@ do -- UnitFrames
                         end,
                     },
                     powerTextColorReset = {
-                        name = "Reset Power Text Color",
+                        name = L["UnitFrames_PowerTextColorReset"],
                         type = "execute",
                         order = 64,
                         func = function()
@@ -1053,7 +1071,7 @@ do -- UnitFrames
                         end,
                     },
                     nameTextColor = {
-                        name = "Name Text Color",
+                        name = L["UnitFrames_NameTextColor"],
                         type = "color",
                         hasAlpha = false,
                         order = 65,
@@ -1068,7 +1086,7 @@ do -- UnitFrames
                         end,
                     },
                     nameTextColorReset = {
-                        name = "Reset Name Text Color",
+                        name = L["UnitFrames_NameTextColorReset"],
                         type = "execute",
                         order = 66,
                         func = function()
@@ -1078,13 +1096,13 @@ do -- UnitFrames
                     },
                     -- Alternative Bar Style
                     altBarStyleHeader = {
-                        name = "Bar Style",
+                        name = L["UnitFrames_BarStyle"],
                         type = "header",
                         order = 75,
                     },
                     alternativeBarStyle = {
-                        name = "Alternative Bar Style",
-                        desc = "Use a dark foreground that shrinks to reveal a colored background bar. When disabled, bars use the standard solid color fill.",
+                        name = L["UnitFrames_AltBarStyle"],
+                        desc = L["UnitFrames_AltBarStyleDesc"],
                         type = "toggle",
                         order = 76,
                         get = function()
@@ -1099,6 +1117,7 @@ do -- UnitFrames
             },
             units = {
                 name = L["UnitFrames_Units"],
+                desc = pageOff,
                 type = "group",
                 childGroups = "tab",
                 disabled = function() return not(RealUI:GetModuleEnabled(MODNAME)) end,
@@ -1144,6 +1163,7 @@ do -- UnitFrames
             },
             groups = {
                 name = _G.GROUPS,
+                desc = pageOff,
                 type = "group",
                 childGroups = "tab",
                 disabled = function() return not(RealUI:GetModuleEnabled(MODNAME)) end,
@@ -1167,7 +1187,7 @@ do -- UnitFrames
                         type = "group",
                         order = 20,
                         args = {
-                            enabled = {
+                            enabled = RealUI.NeedsReload({ -- read when the frames are made
                                 name = L["General_Enabled"],
                                 desc = L["General_EnabledDesc"]:format("RealUI ".._G.SHOW_ARENA_ENEMY_FRAMES_TEXT),
                                 type = "toggle",
@@ -1176,9 +1196,13 @@ do -- UnitFrames
                                     UnitFrames.db.profile.arena.enabled = value
                                 end,
                                 order = 10,
-                            },
+                            }),
+                            optionsLocked = LockNote(15, L["General_LockedBy"]:format(L["General_Enabled"]), function()
+                                return not UnitFrames.db.profile.arena.enabled
+                            end),
                             options = {
                                 name = "",
+                                desc = L["General_LockedBy"]:format(L["General_Enabled"]),
                                 type = "group",
                                 inline = true,
                                 disabled = function() return not UnitFrames.db.profile.arena.enabled end,
@@ -1194,6 +1218,10 @@ do -- UnitFrames
                                         end,
                                         order = 10,
                                     },
+                                    announceChatLocked = LockNote(21, L["General_LockedBy"]:format(L["UnitFrames_AnnounceTrink"]), function()
+                                        local arena = UnitFrames.db.profile.arena
+                                        return arena.enabled and not arena.announceUse
+                                    end),
                                     announceChat = {
                                         name = _G.CHAT,
                                         desc = L["UnitFrames_AnnounceChatDesc"],
@@ -1276,6 +1304,9 @@ do -- UnitFrames
                                 end,
                                 order = 3,
                             },
+                            groupsLocked = LockNote(3.01, L["UnitFrames_GroupsOff"], function()
+                                return _G.Grid2 == nil and GroupsOff()
+                            end),
                             -- SP-D8: the account default (the setup wizard's
                             -- choice) and the way back to it.
                             groupDefaultNote = {
@@ -1302,6 +1333,9 @@ do -- UnitFrames
                                 end,
                                 order = 3.06,
                             },
+                            groupUseDefaultLocked = LockNote(3.07, L["General_AccountDefaultUsed"], function()
+                                return not GroupsOff() and not UnitFrames:HasOwnGroupPosition()
+                            end),
                             groupDraggedNote = {
                                 name = L["UnitFrames_GroupPositionDragged"],
                                 type = "description",
@@ -1339,8 +1373,12 @@ do -- UnitFrames
                                 end,
                                 order = 4,
                             },
+                            groupPositionResetLocked = LockNote(4.5, L["UnitFrames_GroupNothingDragged"], function()
+                                return not GroupsOff() and not UnitFrames:HasGroupDrag()
+                            end),
                             grid2Note = {
-                                name = "Grid2 is handling group frames — RealUI's built-in raid frames are inactive while it is enabled.",
+                                name = L["UnitFrames_Grid2"],
+                                arg = "lock",
                                 type = "description",
                                 hidden = not _G.Grid2,
                                 order = 0,
@@ -1355,18 +1393,14 @@ do -- UnitFrames
                                 order = 1,
                             },
                             enabled = {
-                                name = L["General_Enabled"] or "Enabled",
-                                desc = "Show RealUI's built-in party/raid frames. Requires a UI reload.",
+                                name = L["General_Enabled"],
+                                desc = L["UnitFrames_GroupsEnabledDesc"],
                                 type = "toggle",
                                 disabled = function() return _G.Grid2 ~= nil end,
                                 get = function() return UnitFrames.db.profile.units.raid.enabled ~= false end,
                                 set = function(info, value)
                                     UnitFrames.db.profile.units.raid.enabled = value
                                     if UnitFrames.RefreshRaid then UnitFrames:RefreshRaid() end
-                                    -- Always prompt: the headers are spawn-time,
-                                    -- so both enabling and disabling leave the
-                                    -- frames in a stale layout until a reload.
-                                    RealUI:ReloadUIDialog()
                                 end,
                                 order = 5,
                             },
@@ -1379,8 +1413,8 @@ do -- UnitFrames
                             -- "RealUI" (B301), so a value on one layout alone
                             -- was not the one a live party used.
                             partyHorizontal = {
-                                name = "Party frames in a row",
-                                desc = "Arrange the party frames in a row instead of a column, on both layouts (and on the custom profile in use, if any). Requires a UI reload.",
+                                name = L["UnitFrames_PartyRow"],
+                                desc = L["UnitFrames_PartyRowDesc"],
                                 type = "toggle",
                                 disabled = function() return _G.Grid2 ~= nil end,
                                 get = function()
@@ -1403,7 +1437,6 @@ do -- UnitFrames
                                         rdb.party = rdb.party or {}
                                         rdb.party.horizontal = value
                                     end
-                                    RealUI:ReloadUIDialog()
                                 end,
                                 order = 6,
                             },
@@ -1426,43 +1459,38 @@ do -- UnitFrames
                                 order = 7,
                             },
                             width = {
-                                name = "Cell width",
-                                desc = "Requires a UI reload.",
+                                name = L["UnitFrames_CellWidth"],
                                 type = "range", min = 50, max = 140, step = 1,
                                 disabled = function() return _G.Grid2 ~= nil end,
                                 get = function() return UnitFrames.db.profile.units.raid.size.x end,
                                 set = function(info, value)
                                     UnitFrames.db.profile.units.raid.size.x = value
-                                    RealUI:ReloadUIDialog()
                                 end,
                                 order = 10,
                             },
                             height = {
-                                name = "Cell height",
-                                desc = "Requires a UI reload.",
+                                name = L["UnitFrames_CellHeight"],
                                 type = "range", min = 20, max = 60, step = 1,
                                 disabled = function() return _G.Grid2 ~= nil end,
                                 get = function() return UnitFrames.db.profile.units.raid.size.y end,
                                 set = function(info, value)
                                     UnitFrames.db.profile.units.raid.size.y = value
-                                    RealUI:ReloadUIDialog()
                                 end,
                                 order = 11,
                             },
                             spacing = {
-                                name = "Spacing",
-                                desc = "Requires a UI reload.",
+                                name = L["UnitFrames_Spacing"],
                                 type = "range", min = 0, max = 10, step = 1,
                                 disabled = function() return _G.Grid2 ~= nil end,
                                 get = function() return UnitFrames.db.profile.units.raid.spacing end,
                                 set = function(info, value)
                                     UnitFrames.db.profile.units.raid.spacing = value
-                                    RealUI:ReloadUIDialog()
                                 end,
                                 order = 12,
                             },
                             rangeAlpha = {
-                                name = "Out-of-range opacity",
+                                name = L["UnitFrames_OutOfRangeOpacity"],
+                                desc = L["UnitFrames_OutOfRangeOpacityDesc"],
                                 type = "range", min = 0.1, max = 1, step = 0.05, isPercent = true,
                                 disabled = function() return _G.Grid2 ~= nil end,
                                 get = function() return UnitFrames.db.profile.units.raid.rangeAlpha end,
@@ -1473,43 +1501,40 @@ do -- UnitFrames
                                 order = 13,
                             },
                             centerDebuff = {
-                                name = "Dispellable debuff icon",
-                                desc = "Requires a UI reload.",
+                                name = L["UnitFrames_DispelIcon"],
                                 type = "toggle",
                                 disabled = function() return _G.Grid2 ~= nil end,
                                 get = function() return UnitFrames.db.profile.units.raid.icons.centerDebuff end,
                                 set = function(info, value)
                                     UnitFrames.db.profile.units.raid.icons.centerDebuff = value
-                                    RealUI:ReloadUIDialog()
                                 end,
                                 order = 20,
                             },
                             debuffType = {
-                                name = "Debuff type colour",
-                                desc = "A small square in the top-left corner, coloured by debuff type (Magic, Curse, Disease, Poison), for any debuff of those types, not only the ones you can dispel. Requires a UI reload.",
+                                name = L["UnitFrames_DebuffType"],
+                                desc = L["UnitFrames_DebuffTypeDesc"],
                                 type = "toggle",
                                 disabled = function() return _G.Grid2 ~= nil end,
                                 get = function() return UnitFrames.db.profile.units.raid.icons.debuffType ~= false end,
                                 set = function(info, value)
                                     UnitFrames.db.profile.units.raid.icons.debuffType = value
-                                    RealUI:ReloadUIDialog()
                                 end,
                                 order = 21,
                             },
                             hots = {
-                                name = "My buffs icon",
-                                desc = "Requires a UI reload.",
+                                name = L["UnitFrames_MyBuffsIcon"],
                                 type = "toggle",
                                 disabled = function() return _G.Grid2 ~= nil end,
                                 get = function() return UnitFrames.db.profile.units.raid.icons.hots end,
                                 set = function(info, value)
                                     UnitFrames.db.profile.units.raid.icons.hots = value
-                                    RealUI:ReloadUIDialog()
                                 end,
                                 order = 21,
                             },
                             hotsCount = {
-                                name = "My buffs shown",
+                                name = L["UnitFrames_MyBuffsCount"],
+                                desc = L["UnitFrames_MyBuffsCountDesc"]
+                                    .. "\n\n" .. L["General_LockedBy"]:format(L["UnitFrames_MyBuffsIcon"]),
                                 type = "range", min = 1, max = 4, step = 1,
                                 disabled = function() return _G.Grid2 ~= nil or not UnitFrames.db.profile.units.raid.icons.hots end,
                                 get = function() return UnitFrames.db.profile.units.raid.icons.hotsCount or 2 end,
@@ -1520,8 +1545,8 @@ do -- UnitFrames
                                 order = 22,
                             },
                             hotsFilter = {
-                                name = "HoTs/shields only",
-                                desc = "Limit the left icons to a curated heal-over-time and shield list instead of all your buffs.",
+                                name = L["UnitFrames_HoTsOnly"],
+                                desc = L["UnitFrames_HoTsOnlyDesc"],
                                 type = "toggle",
                                 disabled = function() return _G.Grid2 ~= nil or not UnitFrames.db.profile.units.raid.icons.hots end,
                                 get = function() return UnitFrames.db.profile.units.raid.icons.hotsFilter ~= false end,
@@ -1531,6 +1556,9 @@ do -- UnitFrames
                                 end,
                                 order = 23,
                             },
+                            hotsLocked = LockNote(24, L["General_LockedBy"]:format(L["UnitFrames_MyBuffsIcon"]), function()
+                                return _G.Grid2 == nil and not UnitFrames.db.profile.units.raid.icons.hots
+                            end),
                         }
                     },
                 }
@@ -1539,6 +1567,10 @@ do -- UnitFrames
     }
 
     local ufArgs = optArgs.unitframes.args
+    -- The group headers and their cells are made at login with these.
+    for _, key in next, { "enabled", "partyHorizontal", "width", "height", "spacing", "centerDebuff", "debuffType", "hots" } do
+        RealUI.NeedsReload(ufArgs.groups.args.raid.args[key])
+    end
     CombatFader:AddFadeConfig("UnitFrames", ufArgs.general, 50, true)
     --[[ B122/B123: pin a secondary frame to the primary it belongs to.
 
@@ -1602,7 +1634,7 @@ do -- UnitFrames
 
         unit.args.x = {
             name = L["General_XOffset"],
-            desc = function() return OffsetsDisabled() and offsetPinnedDesc or nil end,
+            desc = function() return L["General_XOffsetDesc"] .. (OffsetsDisabled() and offsetPinnedDesc or "") end,
             type = "input",
             order = 10,
             disabled = OffsetsDisabled,
@@ -1615,7 +1647,7 @@ do -- UnitFrames
         }
         unit.args.y = {
             name = L["General_YOffset"],
-            desc = function() return OffsetsDisabled() and offsetPinnedDesc or nil end,
+            desc = function() return L["General_YOffsetDesc"] .. (OffsetsDisabled() and offsetPinnedDesc or "") end,
             type = "input",
             order = 20,
             disabled = OffsetsDisabled,
@@ -1626,6 +1658,7 @@ do -- UnitFrames
                 UnitFrames:RepositionFrames()
             end,
         }
+        unit.args.offsetsLocked = LockNote(20.5, _G.strtrim(offsetPinnedDesc), OffsetsDisabled)
         -- B353: drops the drag or pin on this profile, so the offsets above
         -- drive the frame again; greyed while there is none (as the Boss and arena tab's).
         if UnitFrames:IsFollowerUnit(unitSlug) then
@@ -1644,6 +1677,9 @@ do -- UnitFrames
                     end
                 end,
             }
+            unit.args.positionResetLocked = LockNote(21.5,
+                L["General_NothingDragged"]:format(L["UnitFrames_GroupPositionReset"]),
+                function() return not UnitFrames:HasFollowerDrag(unitSlug) end)
             unit.args.positionResetUndo = {
                 name = L["UnitFrames_FollowerPositionUndo"],
                 desc = L["UnitFrames_FollowerPositionUndoDesc"],
@@ -1663,16 +1699,8 @@ do -- UnitFrames
         if ANCHORABLE_UNITS[unitSlug] then
             local suggested = ANCHORABLE_UNITS[unitSlug]
             unit.args.anchorTo = {
-                name = "Anchor To",
-                desc = ("Pin this frame to a unit frame so it follows that frame, or leave it on the screen.")
-                    .. ("\n\nSuggested: |cff00ff00%s|r."):format(ANCHOR_TO_VALUES[suggested])
-                    .. "\n\nThis frame already starts out positioned relative to "
-                    .. ANCHOR_TO_VALUES[suggested]
-                    .. ", but that link is lost the moment the frame is dragged. Pinning restores it"
-                    .. " permanently — the offset is stored against the anchor, so the frame keeps"
-                    .. " following it however either one moves."
-                    .. "\n\nWhen pinned, the X/Y offsets above stop applying. Drag the frame to"
-                    .. " fine-tune; the drag is saved as an offset from the anchor.",
+                name = L["General_AnchorTo"],
+                desc = L["General_AnchorToUnitDesc"]:format(ANCHOR_TO_VALUES[suggested], ANCHOR_TO_VALUES[suggested]),
                 type = "select",
                 values = ANCHOR_TO_VALUES,
                 sorting = ANCHOR_TO_ORDER,
@@ -1726,7 +1754,7 @@ do -- UnitFrames
         -- their defaults (126-138 x 10-13).
         local isBigFrame = unitSlug == "player" or unitSlug == "target"
         unit.args.frameSizeHeader = {
-            name = "Frame Size",
+            name = L["UnitFrames_FrameSize"],
             type = "header",
             order = 31,
         }
@@ -1864,8 +1892,15 @@ do -- UnitFrames
             end
         end,
     }
+    args.placementUseDefaultLocked = LockNote(1.3, L["General_AccountDefaultUsed"], function()
+        return not UnitFrames:HasOwnBossPlacement()
+    end)
+    args.positionResetLocked = LockNote(1.6, L["UnitFrames_BossNothingDragged"], function()
+        return not (UnitFrames.HasBossDrag and UnitFrames:HasBossDrag())
+    end)
+    args.slidersLocked = LockNote(1.9, L["UnitFrames_BossNearTarget"], NearTargetChosen)
     args.horizontal = {
-        name = L["HuD_Horizontal"],
+        name = L["UnitFrames_BossArenaHorizontal"],
         desc = L["UnitFrames_BossPlacementEdgeOnly"],
         disabled = NearTargetChosen,
         type = "range",
@@ -1888,7 +1923,7 @@ do -- UnitFrames
         order = 2,
     }
     args.vertical = {
-        name = L["HuD_Vertical"],
+        name = L["UnitFrames_BossArenaVertical"],
         desc = L["UnitFrames_BossPlacementEdgeOnly"],
         disabled = NearTargetChosen,
         type = "range",
@@ -1942,8 +1977,8 @@ do -- UnitFrames
         }
     end
     bossArgs.altPowerOnly = {
-        name = "Power Bar Only With Alt Power",
-        desc = "Hide the boss power bar unless the encounter provides alternative power. Leaving this off keeps boss mana visible on drain/interrupt fights.",
+        name = L["UnitFrames_BossAltPowerOnly"],
+        desc = L["UnitFrames_BossAltPowerOnlyDesc"],
         type = "toggle",
         width = "full",
         order = 8,
@@ -1961,8 +1996,8 @@ do -- UnitFrames
         order = 10,
     }
     bossArgs.showCastbar = {
-        name = "Show Cast Bars",
-        desc = "A cast bar under each boss frame. Tinted dark red while the cast cannot be interrupted.",
+        name = L["UnitFrames_BossCastBars"],
+        desc = L["UnitFrames_BossCastBarsDesc"],
         type = "toggle",
         order = 30,
         get = function() return UnitFrames.db.profile.boss.showCastbar ~= false end,
@@ -1972,8 +2007,8 @@ do -- UnitFrames
         end,
     }
     bossArgs.targetHighlight = {
-        name = "Highlight Current Target",
-        desc = "Border around the boss frame of whichever boss you are targeting.",
+        name = L["UnitFrames_BossHighlight"],
+        desc = L["UnitFrames_BossHighlightDesc"],
         type = "toggle",
         order = 31,
         get = function() return UnitFrames.db.profile.boss.targetHighlight ~= false end,
@@ -1987,10 +2022,12 @@ do -- CastBars
     debug("HuD CastBars")
     local MODNAME = "CastBars"
     local CastBars = RealUI:GetModule(MODNAME)
+    local pageOff = L["General_LockedByPage"]:format(L[MODNAME])
 
     local function CreateFrameOptions(unit, order)
         return {
             name = _G[unit:upper()],
+            desc = pageOff,
             type = "group",
             disabled = function(info)
                 return not RealUI:GetModuleEnabled(MODNAME)
@@ -1998,7 +2035,7 @@ do -- CastBars
             order = order,
             args = {
                 scale = {
-                    name = L["General_Scale"] or "Scale",
+                    name = L["General_Scale"],
                     type = "range",
                     min = 0.5, max = 2.0, step = 0.05,
                     isPercent = true,
@@ -2045,9 +2082,10 @@ do -- CastBars
                     end,
                     order = 1,
                 },
-                showGCD = {
-                    name = _G.SHOW_GLOBAL_COOLDOWN or "Show Global Cooldown",
-                    desc = "Show the global cooldown on the cast bar (requires /reload)",
+                -- This and the swing timer are made with the bar.
+                showGCD = RealUI.NeedsReload({
+                    name = _G.SHOW_GLOBAL_COOLDOWN or L["CastBars_ShowGCD"],
+                    desc = L["CastBars_ShowGCDDesc"],
                     type = "toggle",
                     hidden = unit ~= "player",
                     get = function() return CastBars.db.profile[unit].showGCD end,
@@ -2055,10 +2093,10 @@ do -- CastBars
                         CastBars.db.profile[unit].showGCD = value
                     end,
                     order = 1.5,
-                },
-                showSwing = {
-                    name = "Show Swing Timer",
-                    desc = "Show your melee swing timer (and ranged, for Hunters) as thin bars beside the cast bar. Replaces Blizzard's swing timer while on. Requires /reload.",
+                }),
+                showSwing = RealUI.NeedsReload({
+                    name = L["CastBars_ShowSwing"],
+                    desc = L["CastBars_ShowSwingDesc"],
                     type = "toggle",
                     hidden = unit ~= "player" or not RealUI.isForever,
                     get = function() return CastBars.db.profile[unit].showSwing end,
@@ -2071,7 +2109,7 @@ do -- CastBars
                         end
                     end,
                     order = 1.6,
-                },
+                }),
                 text = {
                     name = _G.LOCALE_TEXT_LABEL,
                     type = "select",
@@ -2095,9 +2133,8 @@ do -- CastBars
                     order = 3,
                     args = {
                         anchorTo = {
-                            name = "Anchor To",
-                            desc = "Anchor this cast bar to the screen, or pin it to a unit frame so it follows that frame."
-                                .. "\n\nWhen pinned, the offsets below are measured from the unit frame instead of the screen.",
+                            name = L["General_AnchorTo"],
+                            desc = L["General_AnchorToCastBarDesc"],
                             type = "select",
                             values = ANCHOR_TO_VALUES,
                             sorting = ANCHOR_TO_ORDER,
@@ -2160,8 +2197,8 @@ do -- CastBars
                         -- loses its LEFT/RIGHT half, which leaves the Y offset
                         -- measured from the same screen edge, and X becomes 0.
                         center = {
-                            name = "Center horizontally",
-                            desc = "Anchor this cast bar to the screen, centered left to right. Its height stays where it is.",
+                            name = L["CastBars_CenterHorizontally"],
+                            desc = L["CastBars_CenterHorizontallyDesc"],
                             type = "execute",
                             func = function()
                                 local path = {"profile", unit, "position"}
@@ -2188,18 +2225,17 @@ do -- CastBars
         type = "group",
         childGroups = "tab",
         args = {
-            enable = {
+            enable = RealUI.NeedsReload({
                 name = L["General_Enabled"],
                 desc = L["General_EnabledDesc"]:format(L[MODNAME]),
                 type = "toggle",
                 get = function(info) return RealUI:GetModuleEnabled(MODNAME) end,
                 set = function(info, value)
                     RealUI:SetModuleEnabled("CastBars", value)
-                    CloseHuDWindow()
-                    RealUI:ReloadUIDialog()
                 end,
                 order = 1,
-            },
+            }),
+            pageLocked = LockNote(3, pageOff, function() return not RealUI:GetModuleEnabled(MODNAME) end),
             lock = {
                 name = L["General_Lock"],
                 desc = L["General_LockDesc"],
@@ -2234,9 +2270,11 @@ do -- ClassResource
     local points, bars = ClassResource:GetResources()
     debug("points and bars", points, bars)
     if points or bars then
+        local pageOff = L["General_LockedByPage"]:format(L["Resource"])
         local barOptions, pointOptions
         pointOptions = {
             name = points.name,
+            desc = pageOff,
             type = "group",
             disabled = function(info)
                 return not RealUI:GetModuleEnabled(MODNAME)
@@ -2331,9 +2369,8 @@ do -- ClassResource
                     order = 20,
                     args = {
                         anchorTo = {
-                            name = "Anchor To",
-                            desc = "Anchor the class resource to the screen, or pin it to a unit frame so it follows that frame."
-                                .. "\n\nWhen pinned, the offsets below are measured from the unit frame instead of the screen.",
+                            name = L["General_AnchorTo"],
+                            desc = L["General_AnchorToResourceDesc"],
                             type = "select",
                             values = ANCHOR_TO_VALUES,
                             sorting = ANCHOR_TO_ORDER,
@@ -2408,6 +2445,7 @@ do -- ClassResource
         if bars then
             barOptions = {
                 name = bars.name,
+                desc = pageOff,
                 type = "group",
                 disabled = function(info)
                     return not RealUI:GetModuleEnabled(MODNAME)
@@ -2442,9 +2480,8 @@ do -- ClassResource
                         args = {
                             -- as the points group's (SP-D12)
                             anchorTo = {
-                                name = "Anchor To",
-                                desc = "Anchor the resource bar to the screen, or pin it to a unit frame so it follows that frame."
-                                    .. "\n\nWhen pinned, the offsets below are measured from the unit frame instead of the screen.",
+                                name = L["General_AnchorTo"],
+                                desc = L["General_AnchorToResourceDesc"],
                                 type = "select",
                                 values = ANCHOR_TO_VALUES,
                                 sorting = ANCHOR_TO_ORDER,
@@ -2508,20 +2545,19 @@ do -- ClassResource
             type = "group",
             childGroups = "tab",
             args = {
-                enable = {
+                enable = RealUI.NeedsReload({
                     name = L["General_Enabled"],
-                    desc = L["General_EnabledDesc"]:format(L["Resource"]),
+                    desc = L["General_EnabledDesc"]:format(L["Resource"]) .. "\n\n" .. L["Scope_ControlPerLayout"],
                     type = "toggle",
                     get = function(info)
                         return RealUI:GetModuleEnabled(MODNAME)
                     end,
                     set = function(info, value)
                         RealUI:SetModuleEnabled(MODNAME, value)
-                        CloseHuDWindow()
-                        RealUI:ReloadUIDialog()
                     end,
                     order = 1,
-                },
+                }),
+                pageLocked = LockNote(3, pageOff, function() return not RealUI:GetModuleEnabled(MODNAME) end),
                 lock = {
                     name = L["General_Lock"],
                     desc = L["General_LockDesc"],
@@ -2561,14 +2597,14 @@ do -- The suite addons' pages
                 optArgs[key] = page
                 return page
             end
-            text = ("This page could not be built because of an error in %s."):format(folder)
+            text = L["Pages_BuildError"]:format(folder)
             _G.geterrorhandler()(tostring(page))
         elseif addon then
-            text = ("%s is standing down because another addon does its job. Turn that addon off in the AddOn list and reload to use it."):format(folder)
+            text = L["Pages_StandingDown"]:format(folder)
         elseif _G.C_AddOns.DoesAddOnExist(folder) then
-            text = ("%s is off. Switch it on, on the Components page or in the AddOn list, and reload."):format(folder)
+            text = L["Pages_Off"]:format(folder)
         else
-            text = ("%s is not installed."):format(folder)
+            text = L["Pages_NotInstalled"]:format(folder)
         end
         optArgs[key] = {
             name = name,
@@ -2586,11 +2622,9 @@ do -- The suite addons' pages
 
     local suitePages = {
         { "actionbars", _G.ACTIONBARS_LABEL, "RealUI_ActionBars", "RealUIActionBars" },
-        { "auras", "Auras", "RealUI_Auras", "RealUI_Auras",
-            "Blizzard's buff and debuff frames at the top right of the screen show your own buffs and debuffs. "
-            .. "The target, focus, target of target, boss and arena frames show no auras." },
-        { "nameplates", "Nameplates", "RealUI_Nameplates", "RealUI_Nameplates" },
-        { "tracker", "Objective Tracker", "RealUI_Tracker", "RealUI_Tracker" },
+        { "auras", L["Pages_Auras"], "RealUI_Auras", "RealUI_Auras", L["Pages_AurasOff"] },
+        { "nameplates", L["Pages_Nameplates"], "RealUI_Nameplates", "RealUI_Nameplates" },
+        { "tracker", L["Pages_Tracker"], "RealUI_Tracker", "RealUI_Tracker" },
     }
     for i = 1, #suitePages do
         local page = MountPage(_G.unpack(suitePages[i]))
@@ -2598,7 +2632,7 @@ do -- The suite addons' pages
             page.args.layout = actionBarsLayout
             -- One switch for bar 6 (SP-D10), on the Layout tab.
             page.args.bar6.args.enabled = {
-                name = "Switched on or off with \"Bar 6 (Razer Naga)\" on the Layout tab.",
+                name = L["ActionBars_NagaBarElsewhere"]:format(L["ActionBars_NagaBar"]),
                 type = "description",
                 fontSize = "medium",
                 order = 1,
