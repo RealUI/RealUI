@@ -1,3 +1,116 @@
+## [4.4.0] - Unreleased ##
+### Summary ###
+**Every RealUI setting now has one place, in one window.** The `/realui` bar stays, and its icons open their page in that window; `/realadv` opens it on a new Overview page that says what is where. Your settings are kept. Each page says who a change reaches, and RealUI asks for a needed reload once, when the window closes.
+
+**Edit Mode can place and size the minimap**, on retail and WoW Forever. RealUI asks once whether to move yours over; until you say yes, nothing changes.
+
+**The HuD's angled bars were rebuilt to keep every fill inside its bar.** The damage absorb starts where your health ends, with Blizzard's overshield glow for a shield that does not fit, and Rage and Energy no longer look the same on the Alternative Bar Style. **After a change of screen, the bars and the HuD you have not moved go to the new screen's defaults.** The Infobar, the action bars and the cooldown numbers now use the fonts picked on the Appearance page, so their text looks a little different for everyone.
+
+**Check auto-repair after updating:** a profile where ticking "Use guild funds" had switched auto-repair off without saying so reads as on again. If you switched auto-repair off yourself, it stays off.
+
+Aurora goes from 12.1.7.3 to 12.1.7.4: the tabs of the talents and spell book window are skinned, and the friends, transmog, housing and professions windows have the same flat tabs. The customer crafting order window is skinned in full.
+
+### Modified AddOns ###
+
+  * RealUI
+  * RealUI_ActionBars
+  * RealUI_Auras
+  * RealUI_Bugs
+  * RealUI_Config
+  * RealUI_Dev
+  * RealUI_Inventory
+  * RealUI_Nameplates
+  * RealUI_Skins
+  * RealUI_Tracker
+  * Aurora
+
+### Added ###
+
+  * add: **an Overview page** with what is on which page, and buttons for Display Setup and AddOn Control. `/realadv` opens it
+  * add: **a "Saved for" line at the top of each settings page**: this layout, this character, or every character
+  * add: **the minimap moves and sizes in Edit Mode**: drag the Minimap box and set its Size, and the info lines, button box, world markers and the other pieces around the map follow, turning to face the screen as the box crosses its middle
+  * add: **a one-time prompt moves an existing minimap over**: its corner stays where it was, its size goes to the nearest Edit Mode step, and the UI reloads. "Later" keeps everything as it is; the same step is under Minimap > Position in RealUI's options. There is no way back once you have moved over
+  * add: on retail, moving over also puts the group finder eye on the map in a layout where it was never moved
+  * add: **aura icons show the stack count top left and the timer bottom right**, so more of the icon is visible. Auras > All rows > "Stack count and timer" brings the old places back
+  * add: RealUI, RealUI ActionBars and RealUI Nameplates each have an entry in Blizzard's Options > AddOns from login on, with a button that opens their settings
+  * add: nameplate settings that had no control: the enemy cast bar's height and colors, the reaction colors, "Execute (in combat)", the power bar switch, and a Font tab
+  * add: "HuD Horizontal" on the HuD page, a Combat Fade tab for the cast bars, and "Anchor To" for the class resource bar
+  * add: "Use the account default" for the raid and party position and for the boss and arena position
+  * add: "Re-apply cooldown presets (all specs)" on Auras > Cooldown Manager
+  * add: the setup wizard can be closed with an X. Closing a re-run leaves the character set up as it was
+  * add: settings that are greyed out say why
+
+### Fixed ###
+
+  * fix: **the HuD's angled bars keep their fill inside the bar's shape at every value**: a nearly empty or nearly full health, power or cast bar no longer sticks out past its border, including a channel running out (such as Fishing) and the first moment of a cast
+  * fix: every angled bar's fill is drawn off the pixel grid like its border, so no bar stands a pixel taller than its frame (the cast bars had this since 4.3.0)
+  * fix: **the damage absorb starts where your health ends**, after any incoming heal, and covers at most your missing health. A shield bigger than that, or any shield at full health, shows as Blizzard's overshield glow at the bar's full end instead of covering the health bar
+  * fix: **Rage and Energy no longer look the same on the Alternative Bar Style**: Rage, Runic Power, Fury and the other powers that start empty colour what you have, while Energy, Mana and Focus colour what you are missing, as health does. On the standard style every power colours what you have
+  * fix: health and power bars ease to a new value again, enemies included; the smoothing setting had stopped taking effect
+  * fix: the incoming heal bar starts flush on the health fill's slanted edge on the pet and focus target frames
+  * fix: the Alternative Bar Style's red is no longer dimmed by the bar's own background drawn over it
+  * fix: **after a change of screen (a new monitor, windowed mode) the bars and the HuD you have not moved go to that screen's defaults**, and back when you go back. What you moved stays, and a chat line tells you
+  * fix: windowed mode on a 1080p screen no longer switches both layouts to the small HuD for good. If yours is small and you never chose that, tick "Use Large HuD"
+  * fix: `/hudsize` and `/hudoptimize` no longer save a third size that RealUI has no positions for
+  * fix: a display preset sets the scale for both layouts when your Skins profile switches by spec, and the Infobar gets its scale after a `/reload` in combat
+  * fix: **the Infobar, the action bars and Cooldown Count use the fonts picked on the Appearance page.** By default that is Roboto Condensed on the Infobar, key bindings and counts, and Roboto for macro names and cooldown numbers. A font you picked for the Infobar itself is kept
+  * fix: **"Use per-character EditMode layout" gives the character layouts of its own**, and asks whether they start as copies of the account's or from RealUI's defaults. Before, what you moved on it moved on every character. If you already had it on, switch it off and on again
+  * fix: `/realui editmode reset` on such a character no longer turns the account's layouts into that character's
+  * fix: **auto-repair: ticking "Use guild funds" first on a fresh profile no longer switches auto-repair off**
+  * fix: a repair mount this character cannot use falls back to the faction's own, and "None" stays None
+  * fix: the Infobar's durability and calendar alerts are drawn at a readable size, and come back after a repair or answered invites. Only a click on their close button keeps them away
+  * fix: picking a hearthstone for the Infobar works at once, without a reload
+  * fix: the Infobar's currency block does what its hint says: its clicks work while the Infobar is locked
+  * fix: the Alt Power Bar's size and position change at once, without an error
+  * fix: the class resource's Width and Height are saved as numbers, and changing them for a bar such as Stagger no longer errors
+  * fix: arena trinket announcements reach instance chat after you pick it in the settings
+  * fix: the action bars' vertical position no longer creeps by half a pixel each time you set it
+  * fix: the stance column and the extra action button move at once after a Free drag or when a centre bar is switched on or off
+  * fix: with Masque installed, action bar icons and borders keep the size of their buttons
+  * fix: errors about a cooldown on Blizzard's own hidden action bars, such as `MultiBar7Button2Cooldown:SetCooldown()`
+  * fix: the minimap's Farm Mode and minimize buttons say no in combat, where they could end up out of step with the map
+  * fix: **the Skins profile picker switches the Skins profile only**, both profile pickers list only profiles that exist, and a Skins profile without a scale of its own keeps the one in use instead of shrinking a high-resolution screen
+  * fix: the AddOn list's Sets button shows again; Save replaces the whole set, New always makes a new one, a name in use is refused and Delete asks first. A set switches addons for the character picked in the list's own dropdown, no longer for every character
+  * fix: Inventory: deleting a filter asks first and says its items lose their filter; Auto Sell Junk is greyed out, with the reason, while the Junk filter is off; each filter has its own line on the page
+  * fix: switching Mirror Bar off brings Blizzard's breath and fatigue bars back without a reload
+  * fix: `/resetFrames` keeps the reset
+  * fix: safe mode (`/compat safemode`) ends after a reload and switches back on only what it had switched off
+  * fix: the `/realui reset` question says what "This Character" resets
+  * fix: `/findSpell` looks for the spell you type
+  * fix: the error window no longer fails on an entry that has no count or time
+  * fix: the Communities window shows its background while you drag it, and no longer prints "CommunitiesFrameMover" in chat
+  * fix: Aurora: opening a profession from an action button in combat is no longer blocked
+  * fix: Aurora: the customer crafting order window, its order form, My Orders and the quality dialog are skinned in full
+  * fix: Aurora: the house editor's storage panel and side panels were almost see-through; they now have the opacity of the other windows
+  * fix: Aurora: the tab and page of the What's Training? addon show in the spell book
+  * fix: Aurora: the Personal Resource Display and the vehicle bar's health and power bars are skinned without any Aurora code in Blizzard's updates of them
+
+### Changed ###
+
+  * chg: **one settings window with every page.** HuD > Other is now HuD, and its Action Bars tab is Action Bars > Layout. Core, Display and UI Tweaks are split into Infobar, Minimap, Appearance (Skins before), Frames and positions, Extras and Components. The full list of moves is in the Known Issues
+  * chg: settings that stood in two places have one: Anchor Width above the unit tabs, the boss and arena frames' position and gap on a "Boss and arena" tab, and the aura placement on Auras > All rows
+  * chg: **bar 6 (Razer Naga) has one switch for both layouts**, on Action Bars > Layout. `/naga` and the setup wizard use the same one
+  * chg: **a setting that needs a reload asks once, when the window closes**, and after the fight if you are in combat. `/rab`, `/rnp` and the setup wizard do the same
+  * chg: Draggable Frames is one switch for all characters
+  * chg: the setup wizard's bar arrangement and repair mount reach both layouts
+  * chg: entering combat closes the settings window when `/realadv` opened it too
+  * chg: once the minimap is moved over to Edit Mode, RealUI's own Position Scope, Size, Scale, X Offset, Y Offset and Anchor To options are gone. Farm Mode keeps its own spot and options
+  * chg: a new account's minimap is on Edit Mode from the start, at the top left
+  * chg: "Edit Mode layouts: one spot per frame on both layouts" in `/realui newdefaults` no longer includes the minimap
+  * chg: **focus and target-of-target health bars are parallelograms**, both ends slanted the same way, and the focus cast bar with them
+  * chg: config mode shows each cast bar at a fixed 6 of 10 instead of the last cast's leftover fill
+  * chg: the cast bars' Reverse toggle reads "Reverse fill"
+  * chg: clearer names, such as "HuD Vertical", "Top Bars Vertical", "Stance Bar Position", "Infobar and Config Bar Scale" and "Skin the World Map" (before, "Disable World Map Skin"). The new and changed texts on the HuD pages are translated into the ten other languages
+  * chg: RealUI_Bugs still switches off BugGrabber, BugSack, Swatter and ImprovedErrorFrame, and now says so in chat with how to keep yours
+  * chg: `/realui` with a word it does not know lists the ones it does
+  * chg: settings that did nothing under RealUI are gone: "Colored when full", Hide raid filters, Reverse percent, Multi-tip, the minimap's Fade out Coords and the X and Y Offset of its information lines, Frame Mover's World State, ten Skins switches (bags, banks, loot, chat, chat bubbles, chat bubble names, tooltips, character sheet, main menu bar, fonts) and Frame Opacity
+  * chg: the two switches for changing layout or profile by specialization are gone; they did not stop the change
+  * chg: `/framemover`, `/configmode` and `/resoptimizer`, which did nothing, are gone
+  * chg: Aurora: **flat tabs on the talents and spell book window**: Specialization, Talents and Spellbook along the bottom, the spell book's categories, and on WoW Forever the talent trees and the spell book's icon tabs. The open tab has a white label, an open icon tab an outline in your highlight colour
+  * chg: Aurora: the tabs of the friends window, transmog, the house editor's storage, the housing dashboard and the whole professions window have the same flat tabs
+  * chg: Aurora 12.1.7.3 to 12.1.7.4
+
+
 ## [4.3.3] - 2026-12-13 ##
 ### Summary ###
 **Blizzard's damage meter gets a spot beside bar 6** instead of over the objective tracker, and RealUI offers to move it there when bar 6 ends up covering it. **A linked raid block of six or more groups steps aside** for bar 6 and the meter. **The HuD player frame shows your level and name**, and in a raid your group, such as G6. **Class resource points turn white at max**, for every class with points, as an option that is on by default.
@@ -1133,7 +1246,8 @@ Aurora updates to 12.1.0.7.
 
 
 ## Detailed Changes ##
-[Unreleased]: https://github.com/RealUI/RealUI/compare/4.3.3...develop
+[Unreleased]: https://github.com/RealUI/RealUI/compare/4.4.0...develop
+[4.4.0]: https://github.com/RealUI/RealUI/compare/4.3.3...4.4.0
 [4.3.3]: https://github.com/RealUI/RealUI/compare/4.3.2...4.3.3
 [4.3.2]: https://github.com/RealUI/RealUI/compare/4.3.1...4.3.2
 [4.3.1]: https://github.com/RealUI/RealUI/compare/4.3.0...4.3.1
