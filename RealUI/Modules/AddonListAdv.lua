@@ -122,6 +122,17 @@ local function IsNameTaken(name)
     end
 end
 
+-- The character picked in the AddOn list's own dropdown, the way Blizzard's
+-- buttons use it: nil is "All". Without a character C_AddOns switches the addon
+-- for everyone. (The dropdown's GetSelectionData returns the wrong value, so
+-- this reads the selections themselves.)
+local function GetSelectedCharacter()
+    local _, _, selections = _G.AddonList.Dropdown:CollectSelectionData()
+    local selected = selections[1] and selections[1]:GetData()
+    if selected == "All" then return nil end
+    return selected or _G.UnitGUID("player")
+end
+
 function AddonListAdv:NewSet(name)
     if IsNameTaken(name) then return end
     table.insert(dbc, {["name"] = name,})
@@ -153,10 +164,11 @@ function AddonListAdv:UnloadSet(set)
         set = GetSet(set)
     end
 
+    local character = GetSelectedCharacter()
     for i = 1, #set do
         --print("UnloadSet:", set[i])
         if _G.C_AddOns.GetAddOnInfo(set[i]) then
-            _G.C_AddOns.DisableAddOn(set[i])
+            _G.C_AddOns.DisableAddOn(set[i], character)
         end
     end
 
@@ -185,7 +197,7 @@ function AddonListAdv:ClearSelectionAndLoadSet(name)
     --print("ClearSelectionAndLoadSet", name)
     local set = GetSet(name)
 
-    _G.C_AddOns.DisableAllAddOns()
+    _G.C_AddOns.DisableAllAddOns(GetSelectedCharacter())
     self:LoadSet(set)
 end
 
@@ -195,10 +207,11 @@ function AddonListAdv:LoadSet(set)
         set = GetSet(set)
     end
 
+    local character = GetSelectedCharacter()
     for i = 1, #set do
         --print("LoadSet: name", set[i])
         if _G.C_AddOns.GetAddOnInfo(set[i]) then
-            _G.C_AddOns.EnableAddOn(set[i])
+            _G.C_AddOns.EnableAddOn(set[i], character)
         end
     end
 
