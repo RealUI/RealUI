@@ -13,6 +13,8 @@ local POINTS = {
     LEFT = "Left", RIGHT = "Right", CENTER = "Center",
 }
 
+local FADE_HELP = "Used while the visibility conditional above gives \"fade\". A bar whose conditional never says fade does not fade."
+
 -- B239 phase 5 (review finding 5): the X/Y sliders of the bars and the
 -- stance/pet bars reach every point a mover drop can write. Offsets are in
 -- the bar's scaled space, so the widest is the screen's larger side divided
@@ -24,6 +26,12 @@ local function OffsetLimit()
     local w, h = _G.UIParent:GetWidth(), _G.UIParent:GetHeight()
     local side = _G.math.max(w or 0, h or 0)
     return _G.math.max(2000, _G.math.ceil(side / MIN_BAR_SCALE))
+end
+
+-- Blizzard places both buttons again only at the next load.
+local function FlagReload()
+    local RealUI = _G.RealUI
+    if RealUI and RealUI.FlagReloadPending then RealUI:FlagReloadPending() end
 end
 
 local function BarOptions(id)
@@ -102,7 +110,7 @@ local function BarOptions(id)
     -- (page 13), so it gets the plain name (B151).
     local function barName()
         if id == 6 and private.GetPageLayout() == "bartender" then
-            return "Bar 6 (Naga)"
+            return "Bar 6 (Razer Naga)"
         end
         return "Bar " .. id
     end
@@ -113,6 +121,7 @@ local function BarOptions(id)
         args = {
             enabled = {
                 type = "toggle", name = "Enabled", order = 1,
+                desc = id == 6 and "Saved for both layouts." or nil,
                 get = function() return db().enabled end,
                 set = function(_, v)
                     if id == 6 then
@@ -142,7 +151,7 @@ local function BarOptions(id)
             layoutNote = {
                 type = "description", order = 3,
                 hidden = function() return not layoutOwned() end,
-                name = "|cffffcc00Rows, grow direction and position|r on this bar are set by the HuD layout — they follow layout swaps, spec changes and HuD size. Button size, padding, scale and everything below are yours. To place bars 1-5 yourself, set Bar Placement to Free (/realui → Action Bars → Layout).",
+                name = "|cffffcc00Rows, grow direction and position|r on this bar are set by the HuD layout — they follow layout swaps, spec changes and HuD size. Button size, padding, scale and everything below are yours. To place bars 1-5 yourself, set Bar Placement to Free on RealUI's Action Bars page, Layout tab.",
             },
             rows = {
                 type = "range", name = "Rows", min = 1, max = 12, step = 1, order = 3,
@@ -233,7 +242,7 @@ local function BarOptions(id)
                         return "Put this bar back on its automatic spot: just above the Infobar, to the right of where the HuD layout stacks the main bars."
                     end
                     if id > 6 then
-                        return "Put this bar back on its default spot, above the centre of the screen."
+                        return "Put this bar back on its default spot, above the center of the screen."
                     end
                     return "Put this bar back where the HuD layout would place it. It stays Free."
                 end,
@@ -262,7 +271,8 @@ local function BarOptions(id)
                 set = function(_, v) db().visibility = v; refresh() end,
             },
             fadeoutalpha = {
-                type = "range", name = "Faded alpha", min = 0, max = 1, step = 0.05, order = 12,
+                type = "range", name = "Opacity when faded", min = 0, max = 1, step = 0.05, order = 12,
+                desc = FADE_HELP,
                 get = function() return db().fadeoutalpha end,
                 set = function(_, v) db().fadeoutalpha = v; refresh() end,
             },
@@ -340,7 +350,8 @@ local function AuxBarOptions(displayName, order, getDB, key)
                 set = function(_, v) getDB().visibility = v; refresh() end,
             },
             fadeoutalpha = {
-                type = "range", name = "Faded alpha", min = 0, max = 1, step = 0.05, order = 6,
+                type = "range", name = "Opacity when faded", min = 0, max = 1, step = 0.05, order = 6,
+                desc = FADE_HELP,
                 get = function() return getDB().fadeoutalpha end,
                 set = function(_, v) getDB().fadeoutalpha = v; refresh() end,
             },
@@ -358,9 +369,9 @@ local STANCE_DOCK_NAMES = {
 local function StanceBarOptions()
     local group = AuxBarOptions("Stance Bar", 7, function() return AB.dbStanceBar.profile end, "stance")
     group.args.dock = {
-        type = "select", name = "Placement", order = 1.5, width = "double",
+        type = "select", name = "Stance Bar Position", order = 1.5, width = "double",
         values = STANCE_DOCK_NAMES, sorting = { "row", "left", "right" },
-        desc = "Old position: a row left of the centre bars. Left column, Right column: a column of buttons beside them. "
+        desc = "Old position: a row left of the center bars. Left column, Right column: a column of buttons beside them. "
             .. "Choosing one puts the bar on that spot; you can still drag it in Edit Mode. "
             .. "This layout only; the setup wizard sets both.",
         get = function() return private.GetStanceDock() end,
@@ -388,6 +399,8 @@ local function ButtonLockText()
     return ("|cffff4040Action bars are unlocked|r — actions can be dragged off the bars, in combat too. This follows the game setting (%s)."):format(where)
 end
 
+local VEHICLE_LOCKED = "Scale and Position are greyed out while \"Position the vehicle exit button\" is off."
+
 -- B151: page numbering choice (Bar.lua PAGE_LAYOUTS).
 local PAGE_LAYOUT_NAMES = {
     bartender = "Bartender4 (RealUI default)",
@@ -395,12 +408,33 @@ local PAGE_LAYOUT_NAMES = {
 }
 local PAGE_LAYOUT_HELP = "Which action slots each bar shows. |cffffcc00Bartender4|r: bar N shows page N — the numbering every RealUI profile and Bartender4 import uses. |cffffcc00Blizzard|r: bars 1-6 show the same slots as Blizzard's Action Bars 1-6, and use their keybinds — for players arriving from the default UI.\n\nSwitching does not move any spells; it changes which slots each bar shows, so on an existing profile your bars will look shuffled. Switching back restores them. /rab import switches to Bartender4."
 
+-- Who the page is saved for: the bars profile, which goes with the layout
+-- unless its scope is unlinked on RealUI's Profiles page.
+local function ScopeText()
+    local text
+    local other, reason = private.GetOtherLayoutProfile()
+    if other or reason ~= "shared" and not private.IsStandalone() then
+        local layout = _G.RealUI.cLayout == 2 and "Healing" or "DPS/Tank"
+        text = ("the %s layout, for every character that uses it. The other layout keeps its own."):format(layout)
+    elseif reason == "shared" then
+        text = "the action bars profile in use, on both layouts, for every character that uses it."
+            .. " The bar stacking on the Layout tab is kept per layout."
+    else
+        text = "the action bars profile in use, for every character that uses it."
+    end
+    return "|cffffcc00Saved for:|r " .. text
+end
+
 local function BuildOptions()
     local options = {
         type = "group", name = "RealUI ActionBars", childGroups = "tab",
         args = {
+            scopeNote = {
+                type = "description", order = 0, width = "full", fontSize = "medium",
+                name = ScopeText,
+            },
             bindMode = {
-                type = "execute", name = "Keybind mode", order = 0,
+                type = "execute", name = "Keybind mode", order = 0.05,
                 desc = "Hover a button and press a key to bind it (ESC clears). Also /rab bind.",
                 func = function() private.ToggleBindMode() end,
             },
@@ -432,11 +466,11 @@ local function BuildOptions()
             },
             moveExtraButton = {
                 type = "toggle", name = "Anchor Extra/Zone ability to bar 1", order = 0.5, width = "full",
-                desc = "Places the Extra Action Button and Zone Ability left of bar 1. Off = wherever EditMode puts the container.",
+                desc = "Places the Extra Action Button and Zone Ability left of bar 1. Off = where Edit Mode puts them, after a UI reload.",
                 get = function() return AB.db.profile.moveExtraButton end,
                 set = function(_, v)
                     AB.db.profile.moveExtraButton = v
-                    if v then private.QueueSecure(private.ApplyExtraButtons) end
+                    if v then private.QueueSecure(private.ApplyExtraButtons) else FlagReload() end
                 end,
             },
             stance = StanceBarOptions(),
@@ -450,15 +484,22 @@ local function BuildOptions()
                     enabled = {
                         type = "toggle", name = "Position the vehicle exit button", order = 1,
                         width = "full",
-                        desc = "Off = leave it wherever Edit Mode puts it.",
+                        desc = "Off = where Edit Mode puts it, after a UI reload.",
                         get = function() return AB.dbVehicle.profile.enabled end,
                         set = function(_, v)
                             AB.dbVehicle.profile.enabled = v
-                            if v then private.QueueSecure(private.ApplyVehicleButton) end
+                            if v then private.QueueSecure(private.ApplyVehicleButton) else FlagReload() end
                         end,
+                    },
+                    -- Text, as no greyed control has a tooltip.
+                    locked = {
+                        type = "description", order = 1.5, width = "full", fontSize = "medium", arg = "lock",
+                        name = VEHICLE_LOCKED,
+                        hidden = function() return AB.dbVehicle.profile.enabled end,
                     },
                     scale = {
                         type = "range", name = "Scale", min = 0.5, max = 2, step = 0.01, order = 2,
+                        desc = VEHICLE_LOCKED,
                         disabled = function() return not AB.dbVehicle.profile.enabled end,
                         get = function() return AB.dbVehicle.profile.scale end,
                         set = function(_, v)
@@ -468,6 +509,7 @@ local function BuildOptions()
                     },
                     position = {
                         type = "group", name = "Position", inline = true, order = 3,
+                        desc = VEHICLE_LOCKED,
                         disabled = function() return not AB.dbVehicle.profile.enabled end,
                         args = {
                             point = {
@@ -513,7 +555,7 @@ local function BuildWindowOptions()
     if _G.RealUI then
         options.args.layoutPage = {
             type = "description", order = 0.4, width = "full", fontSize = "medium",
-            name = "How the HuD layout stacks the bars, and Bar Placement: /realui → Action Bars → Layout.",
+            name = "How the HuD layout stacks the bars, and Bar Placement: RealUI's Action Bars page, Layout tab.",
         }
     end
     return options
