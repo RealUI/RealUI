@@ -43,30 +43,33 @@ private.options = options
 -- page a button on the HuD config bar, in the same order. A `heading` is a
 -- greyed line in the tree. A page that is not built (a class without a
 -- resource display) is left out of both.
+-- `scope` is who the page's settings are saved for, its first line; %s is the
+-- layout. The suite addons' pages without one bring their own line, which
+-- their own windows show too.
 local pages = {
-    { key = "overview" },
-    { heading = "Around your character" },
-    { key = "other", icon = "sliders" },
-    { key = "unitframes", icon = "th" },
-    { key = "castbars", icon = "bolt" },
-    { key = "classresource", icon = "cogs" },
+    { key = "overview", scope = L["Scope_Overview"] },
+    { heading = L["Pages_AroundCharacter"] },
+    { key = "other", icon = "sliders", scope = L["Scope_HuD"] },
+    { key = "unitframes", icon = "th", scope = L["Scope_LayoutMixed"] },
+    { key = "castbars", icon = "bolt", scope = L["Scope_Layout"] },
+    { key = "classresource", icon = "cogs", scope = L["Scope_Class"] },
     { key = "actionbars", icon = "keyboard-o" },
     { key = "auras", icon = "magic" },
     { key = "nameplates", icon = "crosshairs" },
-    { heading = "The rest of the screen" },
-    { key = "infobar" },
-    { key = "minimap" },
-    { key = "inventory" },
-    { key = "tooltips" },
-    { key = "combatText" },
+    { heading = L["Pages_RestOfScreen"] },
+    { key = "infobar", scope = L["Scope_Layout"] },
+    { key = "minimap", scope = L["Scope_Minimap"] },
+    { key = "inventory", scope = L["Scope_Inventory"] },
+    { key = "tooltips", scope = L["Scope_Account"] },
+    { key = "combatText", scope = L["Scope_Account"] },
     { key = "tracker" },
-    { key = "skins" },
-    { key = "frames" },
-    { key = "extras" },
-    { heading = "RealUI itself" },
-    { key = "components" },
-    { key = "profiles" },
-    { key = "systems" },
+    { key = "skins", scope = L["Scope_Appearance"] },
+    { key = "frames", scope = L["Scope_Frames"] },
+    { key = "extras", scope = L["Scope_Extras"] },
+    { heading = L["Pages_RealUI"] },
+    { key = "components", scope = L["Scope_Character"] },
+    { key = "profiles", scope = L["Scope_Profiles"] },
+    { key = "systems", scope = L["Scope_Systems"] },
 }
 
 -- The page `/realadv` opens.
@@ -77,6 +80,26 @@ local BAR_PAGE = false
 
 local debug = RealUI.GetDebug(MOD_NAME)
 private.debug = debug
+
+-- The current layout's name, for the texts that say what a setting is saved for.
+function private.GetLayoutName()
+    local layout = RealUI.cLayout or RealUI.db.char.layout.current
+    return layout == 2 and L["Layout_Healing"] or L["Layout_DPSTank"]
+end
+
+-- A line that says why the options next to it are greyed out, there only while
+-- they are. A tooltip cannot: AceGUI takes the mouse off a greyed control.
+-- `arg` marks it for the checks.
+function private.LockNote(order, text, isLocked)
+    return {
+        name = text,
+        type = "description",
+        fontSize = "medium",
+        order = order,
+        hidden = function() return not isLocked() end,
+        arg = "lock",
+    }
+end
 
 _G.hooksecurefunc(_G.ZoneAbilityFrame, "Hide", function(dialog)
     if dialog._show then
@@ -468,6 +491,16 @@ local function InitializeOptions()
             }
         elseif args[page.key] then
             args[page.key].order = i
+            if page.scope and not args[page.key].args.state then -- `state`: the addon is off
+                args[page.key].args.scopeNote = {
+                    name = function()
+                        return L["Scope_SavedFor"]:format(page.scope:format(private.GetLayoutName()))
+                    end,
+                    type = "description",
+                    fontSize = "medium",
+                    order = 0,
+                }
+            end
             if page.icon then
                 tabs[#tabs + 1] = { slug = page.key, name = args[page.key].name, icon = page.icon }
             end
