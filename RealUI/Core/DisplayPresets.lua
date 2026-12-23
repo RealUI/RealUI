@@ -389,15 +389,24 @@ function DisplayPresets.Apply(id, hdrEnabled)
     end
 
     -- Fallback: also write directly to the saved variable in case the
-    -- Skins module hasn't created its AceDB yet (e.g. during wizard)
+    -- Skins module hasn't created its AceDB yet (e.g. during wizard).
+    -- B337: with "Skins" switching by spec, each spec's profile has a Skins
+    -- profile of the same name, and the screen is the same for all.
     if _G.RealUI_SkinsDB and _G.RealUI_SkinsDB.profiles then
-        local currentProfile = Skins and Skins.db and Skins.db:GetCurrentProfile() or "RealUI"
-        local svProfile = _G.RealUI_SkinsDB.profiles[currentProfile]
-        if svProfile then
-            svProfile.customScale  = actualCustomScale
-            svProfile.isHighRes    = preset.isHighRes
-            svProfile.isPixelScale = preset.isPixelScale
-            svProfile.uiModScale   = preset.uiModScale or 1
+        local Coordinator = RealUI.ProfileCoordinator
+        local names = {}
+        if Coordinator and Coordinator:IsScopeLinked(Coordinator.SCOPE_SKINS) then
+            names = RealUI.LayoutManager:GetProfileNames()
+        end
+        names[#names + 1] = Skins and Skins.db and Skins.db:GetCurrentProfile() or "RealUI"
+        for _, name in _G.ipairs(names) do
+            local svProfile = _G.RealUI_SkinsDB.profiles[name]
+            if svProfile then
+                svProfile.customScale  = actualCustomScale
+                svProfile.isHighRes    = preset.isHighRes
+                svProfile.isPixelScale = preset.isPixelScale
+                svProfile.uiModScale   = preset.uiModScale or 1
+            end
         end
     end
 
