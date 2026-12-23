@@ -408,11 +408,16 @@ end
 RealUI.textures = private.textures
 
 local moddedFrames, pixelScale = {}, 768 / (select(2, _G.GetPhysicalScreenSize()))
+local UpdateModScale
 local function ResetScale(frame)
     if not private.skinsDB then return end
     if _G.InCombatLockdown() then
         -- Never touch frame scale during combat; any SetScale call from addon
         -- code can propagate taint to the action bar secure execution path.
+        -- B337: after a reload in combat the frames still need it: later.
+        if RealUI.TryInCombat then
+            RealUI.TryInCombat(UpdateModScale, false)
+        end
         return
     end
     if frame.IsProtected and frame:IsProtected() then
@@ -432,7 +437,7 @@ local function ResetScale(frame)
         frame:SetScale(1)
     end
 end
-local function UpdateModScale()
+function UpdateModScale()
     if not private.skinsDB then return end
     private.uiScale = private.skinsDB.uiModScale
     for frame, func in next, moddedFrames do
