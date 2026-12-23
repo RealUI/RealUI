@@ -239,8 +239,17 @@ end
 --- was never set takes over the one in use when it is switched to. Without this
 --- the switch dropped a HiDPI screen to half size. AceDB has stripped the
 --- defaults from `oldProfile` by then, so a missing value is the default.
+--- A scale left at the defaults on purpose looks the same as one never set, so
+--- this happens once per profile: a profile that has been in use keeps its own.
 local function CarryScaleSettings(oldProfile, newProfile)
     if type(oldProfile) ~= "table" or oldProfile == newProfile then
+        return
+    end
+
+    local isSettled = newProfile.scaleSettled
+    oldProfile.scaleSettled = true
+    newProfile.scaleSettled = true
+    if isSettled then
         return
     end
 
@@ -308,7 +317,10 @@ local function EnsureCanonicalSkinsProfiles(skinsDB)
     local links = RealUI.db and RealUI.db.char and RealUI.db.char.scopeLinks or nil
     local skinsScopeLinked = links and links.skins == true
 
-    if HasValidScaleSettings(realUIProfile) and (not HasValidScaleSettings(healingProfile) or not skinsScopeLinked) then
+    local isHealingSettled = HasValidScaleSettings(healingProfile)
+        or (type(healingProfile) == "table" and healingProfile.scaleSettled)
+
+    if HasValidScaleSettings(realUIProfile) and (not isHealingSettled or not skinsScopeLinked) then
         skinsDB:SetProfile("RealUI-Healing")
         CopyScaleSettings(realUIProfile, skinsDB.profile)
     end
