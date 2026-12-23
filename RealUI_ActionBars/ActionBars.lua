@@ -206,6 +206,19 @@ end
 
 local vehicleHooked = false
 
+-- B281: the hooks below fire inside Edit Mode's own pass over its systems, so
+-- they only ask for the re-apply; it runs on the next frame, once, outside
+-- Blizzard's execution.
+local vehiclePending = false
+local function RequestVehicleButton()
+    if vehiclePending then return end
+    vehiclePending = true
+    _G.C_Timer.After(0, function()
+        vehiclePending = false
+        private.QueueSecure(private.ApplyVehicleButton)
+    end)
+end
+
 function private.ApplyVehicleButton()
     local button = _G.MainMenuBarVehicleLeaveButton
     if not button then return end
@@ -238,9 +251,7 @@ function private.ApplyVehicleButton()
         -- last write without us fighting the frame every OnUpdate.
         for _, method in _G.next, {"UpdateSystemSettingFramePosition", "ApplySystemAnchor", "UpdateShownState"} do
             if type(button[method]) == "function" then
-                _G.hooksecurefunc(button, method, function()
-                    private.QueueSecure(private.ApplyVehicleButton)
-                end)
+                _G.hooksecurefunc(button, method, RequestVehicleButton)
             end
         end
     end
