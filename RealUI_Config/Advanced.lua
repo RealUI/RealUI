@@ -1940,8 +1940,11 @@ do -- Tooltips
     end
 
     if Tooltips then
+        -- B417: the lines these three switch have not run since 2026-01-28 (B416).
+        -- Hidden, with their saved values kept, until the rebuild brings them back.
         args = {
             showTitles = {
+                hidden = true,
                 name = L.Tooltips_ShowTitles,
                 type = "toggle",
                 get = appGet,
@@ -1949,6 +1952,7 @@ do -- Tooltips
                 order = 1,
             },
             showRealm = {
+                hidden = true,
                 name = L.Tooltips_ShowRealm,
                 type = "toggle",
                 get = appGet,
@@ -1957,12 +1961,14 @@ do -- Tooltips
             },
             showIDs = RealUI.NeedsReload({ -- read once, when its hooks are set
                 name = L.Tooltips_ShowIDs,
+                desc = "Quest IDs only for now, on world quests, the quest log and the objective tracker.",
                 type = "toggle",
                 get = appGet,
                 set = appSet,
                 order = 3,
             }),
             showTransmog = {
+                hidden = true,
                 name = L.Tooltips_ShowTransmog,
                 type = "toggle",
                 get = appGet,
