@@ -218,21 +218,42 @@ end
 -- HoT/shield watch-list for the left icons (Grid2-profile parity set + the
 -- obvious modern additions). Combined across healer classes: the PLAYER filter
 -- already limits it to the player's own casts, so foreign entries never match.
+-- B419: Blizzard reads includeSpellIDs as a map, spell ID -> true. A plain
+-- list lets nothing through, and raises no error. The IDs are the buff's, not
+-- the cast's.
 local HOT_SPELLS = {
-    139,    -- Renew
-    33076,  -- Prayer of Mending
-    17,     -- Power Word: Shield
-    61295,  -- Riptide
-    774,    -- Rejuvenation
-    33763,  -- Lifebloom
-    8936,   -- Regrowth
-    48438,  -- Wild Growth
-    119611, -- Renewing Mist
-    124682, -- Enveloping Mist
-    53563,  -- Beacon of Light
-    364343, -- Echo (Evoker)
-    355941, -- Dream Breath
+    [139] = true,    -- Renew
+    [41635] = true,  -- Prayer of Mending (the cast is 33076)
+    [17] = true,     -- Power Word: Shield
+    [61295] = true,  -- Riptide
+    [774] = true,    -- Rejuvenation
+    [33763] = true,  -- Lifebloom
+    [8936] = true,   -- Regrowth
+    [48438] = true,  -- Wild Growth
+    [119611] = true, -- Renewing Mist
+    [124682] = true, -- Enveloping Mist
+    [53563] = true,  -- Beacon of Light
+    [364343] = true, -- Echo (Evoker)
+    [355941] = true, -- Dream Breath
 }
+if RealUI.isForever then
+    -- Every rank is a spell of its own on WoW Forever.
+    HOT_SPELLS = {}
+    for _, ranks in _G.ipairs({
+        { 139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315 }, -- Renew
+        { 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901 }, -- Power Word: Shield
+        { 774, 1058, 1430, 2090, 2091, 3627, 8910, 9839, 9840, 9841, 25299 }, -- Rejuvenation
+        { 8936, 8938, 8939, 8940, 8941, 9750, 9856, 9857, 9858 }, -- Regrowth
+        -- New on Forever; which of these is the buff was not read in game.
+        { 41637, 401859, 401863, 401877, 401880, 401882, 402832, 1240826, 1240827,
+          1240848, 1240849, 1240918, 1240919, 1313379, 1313381 }, -- Prayer of Mending
+        { 408120, 409810, 1238214, 1238215 }, -- Wild Growth
+    }) do
+        for _, spellID in _G.ipairs(ranks) do
+            HOT_SPELLS[spellID] = true
+        end
+    end
+end
 local HOT_CANDIDATES = { includeSpellIDs = HOT_SPELLS }
 
 local function ApplyHotFilter(element, filtered)
