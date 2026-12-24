@@ -86,12 +86,11 @@ local function SetupQuestTooltips()
         end)
     end
     local function QuestTooltipHook(sender, self, questID, isGroup)
-        AddToTooltip(_G.GameTooltip, TooltipTypes.item, questID)
+        AddToTooltip(_G.GameTooltip, TooltipTypes.quest, questID)
         _G.GameTooltip:Show()
     end
 
     _G.EventRegistry:RegisterCallback("TaskPOI.TooltipShown", QuestTooltipHook, Inventory)
-    _G.EventRegistry:RegisterCallback("QuestPin.OnEnter", QuestTooltipHook, Inventory)
     _G.EventRegistry:RegisterCallback("QuestMapLogTitleButton.OnEnter", QuestTooltipHook, Inventory)
     _G.EventRegistry:RegisterCallback("OnQuestBlockHeader.OnEnter", QuestTooltipHook, Inventory)
 end
