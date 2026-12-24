@@ -915,8 +915,9 @@ function private.OnLoad()
 
         Aurora.Base.SetBackdropColor(panel, Color.frame, frameColor.a)
         -- As Base.SetBackdrop does for the panel tabs: follow a live color mode.
-        Color.RegisterPaletteElement(panel, "frame", frameColor.a)
-        panel._auroraPaletteBorderDefault = true
+        -- The border argument needs an Aurora newer than 12.1.7.4; an older one
+        -- ignores it, and the border then follows after a reload.
+        Color.RegisterPaletteElement(panel, "frame", frameColor.a, true)
         local stripes = RealUI:AddFrameStripes(panel)
         if stripes then
             -- A button panel's fill is at -6 and its edge at -5, above a frame's.
