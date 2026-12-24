@@ -74,10 +74,6 @@ externals:
         url: https://repos.wowace.com/wow/libsharedmedia-3-0/trunk/LibSharedMedia-3.0
         tag: latest
 
-    RealUI_Tooltips/Libs/LibObjectiveProgress-1.0:
-        url: https://github.com/MMOSimca/LibObjectiveProgress-1.0.git
-        tag: latest
-
     RealUI_Auras/Libs/LibStub:
         url: https://github.com/WoWUIDev/Ace3.git/LibStub
     RealUI_Auras/Libs/CallbackHandler-1.0:

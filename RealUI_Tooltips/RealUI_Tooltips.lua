@@ -23,7 +23,6 @@ local defaults = {
         showTransmog = true,
         multiTip = true,
         currency = {},
-        questCache = {},
         position = {
             -- HT-D6 b: new keys; the pre-12.0 atCursor/x/y/point are never read.
             cursor = {
@@ -48,8 +47,8 @@ local classificationTypes = {
      `_unitToken`, `_questID`, `_id` and `factionIcon` fields written onto
      GameTooltip (and every tooltip TooltipDataProcessor hands us) in the
      middle of Blizzard's tooltip processing: plants on Blizzard frames
-     (tracker taint doctrine R1). Shared with ObjectID.lua and
-     ObjectiveProgress.lua, which load after this file. ]]
+     (tracker taint doctrine R1). Shared with ObjectID.lua,
+     which loads after this file. ]]
 local tipUnit = _G.setmetatable({}, {__mode = "k"})  -- tooltip -> unit token
 local tipQuest = _G.setmetatable({}, {__mode = "k"}) -- tooltip -> quest ID
 local tipID = _G.setmetatable({}, {__mode = "k"})    -- tooltip -> ID line already added
@@ -281,14 +280,6 @@ if _G.issecure and _G.issecure() then
             tipQuest[tooltip] = lineData.id
         end
     end)
-    _G.TooltipDataProcessor.AddLinePreCall(LineTypeEnums.QuestObjective, function(tooltip, lineData)
-        if not IsSafeTooltipData(tooltip, lineData) then
-            return
-        end
-        if tipUnit[tooltip] and tipQuest[tooltip] then
-            private.AddObjectiveProgress(tooltip, lineData)
-        end
-    end)
     _G.TooltipDataProcessor.AddLinePreCall(LineTypeEnums.UnitName, function(tooltip, lineData)
         if not IsSafeTooltipData(tooltip, lineData) then
             return
@@ -433,7 +424,6 @@ function Tooltips:OnInitialize()
     if self.db.global.showIDs then
         private.SetupIDTips()
     end
-    private.questCache = self.db.global.questCache
 
     --[[ B94: the comparison tooltips belong on this list too.
 
