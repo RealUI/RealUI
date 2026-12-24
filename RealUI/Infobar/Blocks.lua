@@ -1654,7 +1654,9 @@ function Infobar:CreateBlocks()
 
                         local name
                         if accountInfo.accountName then
-                            name = accountInfo.accountName
+                            -- B423: Blizzard's display name, hidden when streamer mode asks for
+                            -- it. The meta below keeps the real one, the whisper needs it.
+                            name = _G.BNet_GetBNetAccountName(accountInfo)
                             characterName = _G.FriendsFrame_GetFormattedCharacterName(accountInfo.gameAccountInfo.characterName, nil, accountInfo.gameAccountInfo.clientProgram, accountInfo.gameAccountInfo.timerunningSeasonID);
                         else
                             name = _G.UNKNOWN
