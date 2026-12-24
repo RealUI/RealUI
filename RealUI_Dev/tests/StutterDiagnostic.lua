@@ -2,7 +2,7 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 
 -- Stutter Diagnostic Tool
 -- Profiles suspected microstutter sources: GC pressure, Aurora backdrop allocations,
--- LibStrataFix CreateFrame hooks, tooltip processing, chat bubble OnUpdate,
+-- tooltip processing, chat bubble OnUpdate,
 -- and RealUI_Skins FrameTypeFrame hooks.
 --
 -- Usage: /realdev stutterdiag [start|stop|report|reset|gc]
@@ -154,19 +154,7 @@ local function InstallHooks()
         end
     end
 
-    -- 5. LibStrataFix CreateFrame hook
-    local LSF = _G.LibStrataFix or (_G.LibStub and _G.LibStub("LibStrataFix", true))
-    if LSF and LSF.CreateFrameHook then
-        local origCFH = LSF.CreateFrameHook
-        LSF.CreateFrameHook = function(...)
-            local t = debugprofilestop()
-            local r = origCFH(...)
-            RecordProbe("stratafix_CreateFrame", t)
-            return r
-        end
-    end
-
-    -- 6. Tooltip hooks — use TooltipDataProcessor (modern API)
+    -- 5. Tooltip hooks — use TooltipDataProcessor (modern API)
     --    We measure each individual callback's cost, not the span between events.
     if _G.TooltipDataProcessor and _G.Enum and _G.Enum.TooltipDataType then
         -- Wrap the Unit post-call: measure just the time our callback takes
@@ -189,7 +177,7 @@ local function InstallHooks()
         end)
     end
 
-    -- 7. Chat bubble OnUpdate — hook the Aurora Hook table if available
+    -- 6. Chat bubble OnUpdate — hook the Aurora Hook table if available
     if Aurora and Aurora.Hook and Aurora.Hook.ChatBubble_OnUpdate then
         local origBubble = Aurora.Hook.ChatBubble_OnUpdate
         Aurora.Hook.ChatBubble_OnUpdate = function(...)
