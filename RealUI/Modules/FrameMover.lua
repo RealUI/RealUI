@@ -8,7 +8,7 @@ local RealUI = private.RealUI
 local db
 
 local MODNAME = "FrameMover"
-local FrameMover = RealUI:NewModule(MODNAME, "AceEvent-3.0", "AceBucket-3.0")
+local FrameMover = RealUI:NewModule(MODNAME, "AceEvent-3.0")
 
 local EnteredWorld
 local FrameList = {
