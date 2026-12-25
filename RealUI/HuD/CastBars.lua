@@ -252,6 +252,48 @@ function CastBars.AnchorSwingBars(castbar, above)
         prev = swing
     end
 end
+
+--[[ B361: the GCD mark on a swing bar, one global cooldown before the swing
+     lands. No call gives the length of a GCD that is not running, so it is read
+     from a running one (1283885 is Forever's GCD spell, as in oUF's
+     castbar.lua) and the last length seen is kept: 1.5 until then. A secret
+     length is never compared, it leaves the last one in place. ]]--
+local GCD_SPELL_ID = 1283885
+local GCD_MARK_WIDTH, GCD_MARK_OVERHANG = 2, 1
+local gcdLength = 1.5
+local function PlaceGCDMark(swing, event, _, swingLength)
+    if event ~= "PLAYER_SWING" or not swingLength or swingLength <= 0 then return end
+
+    local mark = swing.gcdMark
+    if not db.player.showSwingGCD then
+        mark:Hide()
+        return
+    end
+
+    local info = _G.C_Spell.GetSpellCooldown(GCD_SPELL_ID)
+    local length = info and info.duration
+    if not _G.issecretvalue(length) and length and length > 0 then
+        gcdLength = length
+    end
+
+    -- A swing no longer than the GCD has no such moment
+    if swingLength <= gcdLength then
+        mark:Hide()
+        return
+    end
+
+    -- The swing lands where the fill ends. Width from the settings, as in
+    -- SetBarTicks; a new swing length comes with a new PLAYER_SWING.
+    local offset = CastBars:GetWidth("player") * db.player.scale * gcdLength / swingLength
+    mark:ClearAllPoints()
+    if swing:GetReverseFill() then
+        mark:SetPoint("CENTER", swing, "LEFT", offset, 0)
+    else
+        mark:SetPoint("CENTER", swing, "RIGHT", -offset, 0)
+    end
+    mark:Show()
+end
+
 local function CreateSwingBars(unitFrame, castbar)
     local SwingType = _G.Enum.PlayerSwingType
     local types = { SwingType.MainHand }
@@ -268,6 +310,12 @@ local function CreateSwingBars(unitFrame, castbar)
         local bg = swing:CreateTexture(nil, "BACKGROUND")
         bg:SetAllPoints()
         bg:SetColorTexture(0, 0, 0, 0.6)
+        local mark = swing:CreateTexture(nil, "OVERLAY")
+        mark:SetColorTexture(1, 1, 1, 1)
+        mark:SetSize(GCD_MARK_WIDTH, SWING_HEIGHT + GCD_MARK_OVERHANG * 2)
+        mark:Hide()
+        swing.gcdMark = mark
+        swing.PostUpdate = PlaceGCDMark
         castbar.swingBars[i] = swing
     end
 end
@@ -670,6 +718,7 @@ function CastBars:OnInitialize()
                 reverse = true,
                 showGCD = false, -- oUF 14 showGlobalCooldown (player only)
                 showSwing = false, -- B241: Forever swing timer (oUF 14.3 Swing)
+                showSwingGCD = false, -- B361: GCD mark on the swing bars
                 debug = false
             },
             target = {
