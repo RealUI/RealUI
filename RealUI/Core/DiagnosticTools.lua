@@ -356,7 +356,7 @@ function DiagnosticTools:GetSystemStatus()
         local perfData = RealUI.PerformanceMonitor:GetPerformanceData()
         if perfData then
             status.performance = {
-                monitoring = true,
+                monitoring = perfData.system.monitoring,
                 memoryUsage = perfData.memory and perfData.memory.current,
                 cpuUsage = perfData.cpu and perfData.cpu.current
             }
