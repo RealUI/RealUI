@@ -28,7 +28,7 @@ Notes:
 When editing Localizations, make sure not to touch any of the 'codes'
 Codes:  |r  \n  |cff######
 
-To test changes, first reload the ui (/rl) then reactive the tutorial (/run TestTutorial())
+To test changes, first reload the ui (/rl) then reactive the tutorial (/run RealUI:InitTutorial())
 
 ]]--
 
@@ -430,15 +430,4 @@ function RealUI:InitTutorial()
     btnClose:SetAttribute("type", "macro")
     btnClose:SetAttribute("macrotext", macroClose)
     btnClose:Hide()
-end
-
-function _G.TestTutorial()
-    if rTB then
-        _G.RealUITutorialLogo:Show()
-        _G.RealUITutorialButtonOpen:Show()
-        _G.RealUITutorialButtonSkip:Show()
-        _G.RealUITutorialBG:Show()
-    else
-        RealUI:InitTutorial()
-    end
 end
