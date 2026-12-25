@@ -21,6 +21,7 @@ body:
     description: Which WoW client are you running RealUI on?
     options:
       - Retail (Mainline)
+      - WoW Forever
       - Beta
       - PTR
   validations:

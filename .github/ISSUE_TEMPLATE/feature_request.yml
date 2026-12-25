@@ -20,6 +20,7 @@ body:
     multiple: true
     options:
       - Retail (Mainline)
+      - WoW Forever
       - Beta
       - PTR
   validations:
