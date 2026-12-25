@@ -19,7 +19,6 @@ function ProfileManager:OnInitialize()
     debug("ProfileManager:OnInitialize")
 
     self.db = RealUI.db
-    self.exportCache = {}
     self.backupHistory = {}
     self.maxBackups = 5
 end
@@ -255,19 +254,8 @@ function ProfileManager:GetStatus()
     return {
         currentProfile = self.db and self.db:GetCurrentProfile() or "Unknown",
         backupCount = #self.backupHistory,
-        maxBackups = self.maxBackups,
-        exportCacheSize = self:GetTableSize(self.exportCache),
-        sharedProfiles = self.db and self.db.global.sharedProfiles and self:GetTableSize(self.db.global.sharedProfiles) or 0
+        maxBackups = self.maxBackups
     }
-end
-
--- Helper function to get table size
-function ProfileManager:GetTableSize(tbl)
-    local count = 0
-    for _ in pairs(tbl) do
-        count = count + 1
-    end
-    return count
 end
 
 -- Print status to chat
@@ -277,8 +265,6 @@ function ProfileManager:PrintStatus()
     print("=== Profile Manager Status ===")
     print(("Current Profile: %s"):format(status.currentProfile))
     print(("Backups: %d/%d"):format(status.backupCount, status.maxBackups))
-    print(("Export Cache: %d"):format(status.exportCacheSize))
-    print(("Shared Profiles: %d"):format(status.sharedProfiles))
 
     if #self.backupHistory > 0 then
         print("\nRecent Backups:")
