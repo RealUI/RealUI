@@ -11,8 +11,9 @@ local RealUI = private.RealUI
 local L = RealUI.L
 
 --[[ The tutorial window: five steps with Back, Next and Close, opened by
-     /tutorial and by nothing else. /tutorial help shows one page of commands in
-     the same window. ]]--
+     /tutorial, and by itself once per account: at the first login after the
+     install wizard's first run (InstallWizard:Complete). /tutorial help shows
+     one page of commands in the same window. ]]--
 local TutorialSystem = {}
 RealUI.TutorialSystem = TutorialSystem
 
@@ -98,3 +99,18 @@ function TutorialSystem:Open(showHelp)
     ShowPage(not showHelp and 1 or nil)
     window:Show()
 end
+
+-- `offer` and not `stage`: 4.4.x shares the saved settings, and its old tour
+-- starts from `stage`.
+local loginFrame = _G.CreateFrame("Frame")
+loginFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+loginFrame:SetScript("OnEvent", function(self)
+    self:UnregisterAllEvents()
+    if not RealUI.db.global.tutorial.offer then return end
+    _G.C_Timer.After(3, function()
+        -- Another character's own wizard, or a fight: at a later login
+        if RealUI.db.char.init.installStage ~= -1 or _G.InCombatLockdown() then return end
+        RealUI.db.global.tutorial.offer = nil
+        TutorialSystem:Open()
+    end)
+end)

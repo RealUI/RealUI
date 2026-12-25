@@ -548,6 +548,7 @@ function InstallWizard:Complete()
         dbg.tags.firsttime = false
         dbg.tutorial = dbg.tutorial or {}
         dbg.tutorial.stage = -1
+        dbg.tutorial.offer = true -- the tutorial window opens at the next login
     end
 
     -- Character CVars apply for every new character, not just the first account
