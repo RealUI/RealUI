@@ -6,7 +6,6 @@ https://raw.githubusercontent.com/Meorawr/wow-ui-schema/main/UI.xsd">
     <Script file="Core\ProfileCoordinator.lua"/>
     <Script file="Core\ProfileExporter.lua"/>
     <Script file="Core\DualSpecSystem.lua"/>
-    <Script file="Core\ConfigPersistence.lua"/>
     <Script file="Core\ModuleFramework.lua"/>
     <Script file="Core\LayoutManager.lua"/>
     <Script file="Core\HuDPositioning.lua"/>
@@ -35,7 +34,6 @@ https://raw.githubusercontent.com/Meorawr/wow-ui-schema/main/UI.xsd">
     <Script file="Core\CompatibilityManager.lua"/>
     <Script file="Core\ProfileManager.lua"/>
     <Script file="Core\SystemIntegration.lua"/>
-    <Script file="Core\ErrorRecovery.lua"/>
     <Script file="Core\ResourceManager.lua"/>
     <Script file="Core\UserExperiencePolish.lua"/>
     <Script file="Core\DeploymentValidator.lua"/>

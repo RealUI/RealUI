@@ -1210,11 +1210,6 @@ function RealUI:OnInitialize()
         self.DualSpecSystem:Initialize()
     end
 
-    -- Initialize Configuration Persistence System
-    if self.ConfigPersistence then
-        self.ConfigPersistence:Initialize()
-    end
-
     -- Initialize Layout Manager
     if self.LayoutManager then
         self.LayoutManager:Initialize()
@@ -1238,11 +1233,6 @@ function RealUI:OnInitialize()
     -- Initialize Diagnostic Tools
     if self.DiagnosticTools then
         self.DiagnosticTools:Initialize()
-    end
-
-    -- Initialize Error Recovery System
-    if self.ErrorRecovery then
-        self.ErrorRecovery:Initialize()
     end
 
     -- Initialize Resource Manager
@@ -1398,15 +1388,6 @@ function RealUI:OnInitialize()
         if versionChange ~= "none" then
             debug("Version change detected:", savedVersion.string, "->", currentVersion.string, "Type:", versionChange)
             dbg.versionChange = versionChange
-
-            -- Run any necessary migrations using ConfigPersistence
-            if self.ConfigPersistence then
-                local configVersion = dbg.configVersion or 0
-                local success, err = self.ConfigPersistence:RunMigrations(tostring(configVersion), tostring(1))
-                if not success then
-                    debug("Configuration migration failed:", err)
-                end
-            end
 
             -- Run version-specific migrations
             local success, err = self.VersionManager:RunMigrations(savedVersion, currentVersion)
