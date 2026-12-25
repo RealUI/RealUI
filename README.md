@@ -1,5 +1,5 @@
 RealUI
-[![Build Status](https://github.com/RealUI/RealUI/workflows/CI/badge.svg)](https://github.com/RealUI/RealUI/actions?query=workflow%3ACI)
+[![Nightly](https://github.com/RealUI/RealUI/actions/workflows/nightly.yml/badge.svg)](https://github.com/RealUI/RealUI/actions/workflows/nightly.yml)
 [![RealUI Discord](https://img.shields.io/badge/discord-RealUI-7289DA.svg)](https://discord.gg/sasExJYxgf)
 ======
 
