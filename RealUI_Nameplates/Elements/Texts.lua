@@ -2,7 +2,8 @@ local _, private = ...
 local NP = private.NP
 local Safe = private.Safe
 
---[[ Name (above the bar; the whole plate for friendlies) and health percent.
+--[[ Name (above the bar; the whole plate for friendlies), health percent and
+     the title under a friendly NPC's name.
      UnitName and health values can be secret in rated PvP — all guarded. ]]--
 
 local Texts = {}
@@ -11,6 +12,13 @@ function Texts.Create(plate)
     local name = plate:CreateFontString(nil, "OVERLAY")
     name:SetWordWrap(false)
     name:SetPoint("BOTTOM", plate, "TOP", 0, 3)
+
+    -- B439: light grey, so it reads apart from the name
+    local title = plate:CreateFontString(nil, "OVERLAY")
+    title:SetWordWrap(false)
+    title:SetPoint("TOP", name, "BOTTOM", 0, 0)
+    title:SetTextColor(0.8, 0.8, 0.8)
+    title:Hide()
 
     local healthPercent = plate:CreateFontString(nil, "OVERLAY")
     healthPercent:SetPoint("LEFT", plate, "RIGHT", 4, 0)
@@ -21,9 +29,10 @@ function Texts.Create(plate)
     -- font-less FontString throws "FontString:SetText(): Font not set"
     -- (x7, 2026-08-22). Attach re-applies the configured sizes afterwards.
     private.ApplyFont(name, NP.db.profile.enemy.texts.name.size)
+    private.ApplyFont(title, 9)
     private.ApplyFont(healthPercent, 9)
 
-    plate.Texts = { name = name, healthPercent = healthPercent }
+    plate.Texts = { name = name, title = title, healthPercent = healthPercent }
 end
 
 local function FriendlyNameColor(unit)
@@ -94,13 +103,75 @@ local function UpdateName(plate)
         texts.name:SetTextColor(1, 1, 1)
         -- Fixed width, no GetStringWidth comparison: string width of a secret name
         -- is itself secret. Short names center inside the fixed box.
-        texts.name:SetWidth(enemyDB.maxWidth)
+        -- B438: wider for a larger name, or long names are cut sooner.
+        texts.name:SetWidth(enemyDB.maxWidth * _G.math.max(enemyDB.size / private.NAME_BASE_SIZE, 1))
     end
     texts.name:Show()
     -- B244: pull the rare and quest icons in to the drawn name
     if private.AnchorNameMarkers then
         private.AnchorNameMarkers(plate)
     end
+end
+
+-- canaccesstable: a table can be readable as a value and still refuse its fields.
+local function ReadableTable(value)
+    return private.Accessible(value) and _G.type(value) == "table"
+        and (not _G.canaccesstable or _G.canaccesstable(value))
+end
+
+--[[ B439: an NPC's title ("Innkeeper"), or nil. It has no line type of its own:
+     it is the first untyped line between name and level. Without a level line
+     there is no telling it from the faction and "PvP" lines, so no title. For a
+     player that line is the guild. Every value is checked before it is used;
+     one that is secret or missing means no title. The Safe is for the call
+     alone, whose unit argument is restricted in PvP. ]]--
+local function ReadTitle(unit)
+    local GetUnit = _G.C_TooltipInfo and _G.C_TooltipInfo.GetUnit
+    local lineTypes = _G.Enum and _G.Enum.TooltipDataLineType
+    if not (GetUnit and lineTypes and lineTypes.None and lineTypes.UnitName and lineTypes.UnitLevel) then return end
+    if private.IsIdentitySecret(unit) or private.SafeBool(_G.UnitIsPlayer(unit)) ~= false then return end
+
+    local data = Safe(GetUnit, unit)
+    if not ReadableTable(data) then return end
+    local lines = data.lines
+    if not ReadableTable(lines) then return end
+
+    -- Color-blind mode seems to add a line of its own right after the name (not
+    -- seen in game): leave out one untyped line then, a wrong title is worse than none.
+    local skipLine = _G.C_CVar.GetCVarBool("colorblindMode")
+    local nameSeen, title
+    for i = 1, #lines do
+        local line = lines[i]
+        if not ReadableTable(line) then return end
+        local lineType = line.type
+        if not private.Accessible(lineType) then return end
+        if lineType == lineTypes.UnitLevel then
+            return title ~= "" and title or nil
+        elseif lineType == lineTypes.UnitName then
+            nameSeen = true
+        elseif lineType == lineTypes.None and nameSeen and not title then
+            if skipLine then
+                skipLine = false
+            else
+                title = line.leftText
+                if not private.Accessible(title) or _G.type(title) ~= "string" then return end
+            end
+        end
+    end
+end
+
+local function UpdateTitle(plate, unit)
+    local title = plate.Texts.title
+    title:SetText("")
+    title:Hide()
+    local db = NP.db.profile.friendly
+    if plate.design ~= "friendly" or not db.showTitles then return end
+
+    local text = ReadTitle(unit)
+    if not text then return end
+    private.ApplyFont(title, _G.math.max(db.name.size - 2, 7))
+    title:SetText(text)
+    title:Show()
 end
 
 -- B138: "Health values" puts cur - max - pct inside the bar, centred; the
@@ -191,11 +262,14 @@ function Texts.Attach(plate, unit)
     end
 
     UpdateName(plate)
+    UpdateTitle(plate, unit)
     UpdateHealthPercent(plate)
 end
 
 function Texts.Detach(plate)
     plate.Texts.name:SetText("")
+    plate.Texts.title:SetText("")
+    plate.Texts.title:Hide()
     plate.Texts.healthPercent:Hide()
 end
 

@@ -13,6 +13,10 @@ local function c(hex, a)
 end
 private.hexColor = c
 
+-- The enemy name size that maxWidth and the aura offsets below are made for.
+-- A larger name widens its box and lifts the aura rows above the bar (B438).
+private.NAME_BASE_SIZE = 11
+
 private.defaults = {
     profile = {
         enemy = {
@@ -91,6 +95,7 @@ private.defaults = {
                 },
             },
             showInInstances = false,
+            showTitles = true, -- B439: an NPC's title under its name
             targetGlow = true,
         },
         alpha = {

@@ -95,6 +95,19 @@ local function FontOption(order)
     })
 end
 
+-- An inline group without a name: only there for the path to name.size.
+local function NameSizeOption(order, desc)
+    return {
+        type = "group", name = "", inline = true, order = order,
+        args = {
+            size = {
+                type = "range", name = L["General_NameSize"], min = 8, max = 20, step = 1, order = 1,
+                desc = desc,
+            },
+        },
+    }
+end
+
 local function AuraGroupOptions(displayName, order, maxCap)
     return {
         type = "group", name = displayName, inline = true, order = order,
@@ -305,6 +318,7 @@ local function BuildOptions()
                     texts = {
                         type = "group", name = L["Texts_Title"], inline = true, order = 50,
                         args = {
+                            name = NameSizeOption(0, L["Texts_NameSizeDesc"]),
                             healthPercent = {
                                 type = "toggle", name = L["Texts_HealthPercent"], order = 1,
                                 desc = L["Texts_HealthPercentDesc"],
@@ -384,6 +398,11 @@ local function BuildOptions()
                 type = "group", name = L["Pages_Friendly"], order = 20,
                 args = {
                     desc = { type = "description", name = L["Friendly_Desc"], order = 0 },
+                    name = NameSizeOption(0.3),
+                    showTitles = {
+                        type = "toggle", name = L["Friendly_Titles"], order = 0.6,
+                        desc = L["Friendly_TitlesDesc"],
+                    },
                     showInInstances = {
                         type = "toggle", name = L["Friendly_Instances"], order = 1,
                         desc = L["Friendly_InstancesDesc"],

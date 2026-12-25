@@ -248,8 +248,13 @@ end
 local function ApplyPosition(plate, key, container, groupDB)
     local preset = POSITIONS[groupDB.position] or POSITIONS.aboveLeft
     local offset = groupDB.offset or { x = 0, y = 0 }
+    local y = offset.y
+    -- B438: a larger name pushes the rows above the bar up
+    if preset.relPoint:find("^TOP") then
+        y = y + _G.math.max(NP.db.profile.enemy.texts.name.size - private.NAME_BASE_SIZE, 0)
+    end
     container:ClearAllPoints()
-    container:SetPoint(preset.point, plate, preset.relPoint, offset.x, offset.y)
+    container:SetPoint(preset.point, plate, preset.relPoint, offset.x, y)
     private.Try(function()
         container:SetFlowLayoutAnchorPoint(preset.flowAnchor)
         container:SetFlowLayoutGrowthDirection(preset.growX, 1)
