@@ -1,0 +1,13 @@
+## Interface: 120107, 16001
+## AllowLoadGameType: standard, camelot
+## ExcludeLoadGameType: classic
+## Title: RealUI Flyouts (prototype)
+## Category: RealUI_Core
+## Notes: B316 prototype: one button that opens a column of your equipment sets
+## Author: Hanshi
+## Version: 0.1.0
+## IconTexture: Interface\AddOns\RealUI\Media\Icon
+## OptionalDeps: Aurora
+## SavedVariables: RealUI_FlyoutsDB
+
+RealUI_Flyouts.lua
