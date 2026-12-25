@@ -1720,28 +1720,11 @@ function RealUI:OnInitialize()
         end
     )
 
-    -- Tutorial System commands
+    -- The tutorial window
     self:RegisterChatCommand(
         "tutorial",
         function(input)
-            if self.TutorialSystem then
-                if input == "start" then
-                    self.TutorialSystem:Start()
-                    print("Tutorial started")
-                elseif input == "skip" then
-                    self.TutorialSystem:Skip()
-                    print("Tutorial skipped")
-                elseif input == "reset" then
-                    self.TutorialSystem:Reset()
-                    print("Tutorial reset")
-                elseif input == "help" then
-                    self.TutorialSystem:ShowSetupInstructions()
-                else
-                    print("Usage: /tutorial <start|skip|reset|help>")
-                end
-            else
-                print("TutorialSystem not available")
-            end
+            self.TutorialSystem:Open(input:trim():lower() == "help")
         end
     )
 
@@ -2032,26 +2015,21 @@ function RealUI:OnEnable()
             self:SetLowResOptimizations()
         end
 
-        -- Handle tutorial system
-        if dbg.tutorial.stage > -1 then
-            self:InitTutorial()
-        else
-            -- Display helpful messages for completed installations
-            for name, messageInfo in next, onLoadMessages do
-                if not dbg.messages[name] then
-                    self:Notification(name, true, messageInfo.text, messageInfo.func, messageInfo.icon)
-                    if name ~= "test" then
-                        dbg.messages[name] = true
-                    end
+        -- Display helpful messages for completed installations
+        for name, messageInfo in next, onLoadMessages do
+            if not dbg.messages[name] then
+                self:Notification(name, true, messageInfo.text, messageInfo.func, messageInfo.icon)
+                if name ~= "test" then
+                    dbg.messages[name] = true
                 end
             end
+        end
 
-            -- Localization contribution message
-            if not _G.LOCALE_enUS then
-                _G.print(
-                    "Want to contribute? You can help localize RealUI into your native language at bit.ly/RealUILocale"
-                )
-            end
+        -- Localization contribution message
+        if not _G.LOCALE_enUS then
+            _G.print(
+                "Want to contribute? You can help localize RealUI into your native language at bit.ly/RealUILocale"
+            )
         end
     end
 

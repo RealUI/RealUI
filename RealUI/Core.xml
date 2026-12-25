@@ -15,7 +15,6 @@ https://raw.githubusercontent.com/Meorawr/wow-ui-schema/main/UI.xsd">
     <Script file="Core\AddonControl.lua"/>
     <Script file="Core\Settings.lua"/>
     <Script file="Core\Positioners.lua"/>
-    <Script file="Core\Tutorial.lua"/>
     <Script file="Core\TutorialSystem.lua"/>
     <Script file="Core\InstallWizard.lua"/>
     <Script file="Core\DisplayPresets.lua"/>
