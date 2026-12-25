@@ -186,7 +186,7 @@ end
 
 function DiagnosticTools:GetPerformanceStatus()
     if RealUI.PerformanceMonitor then
-        return RealUI.PerformanceMonitor:GetMonitoringState()
+        return RealUI.PerformanceMonitor:IsMonitoring()
     end
     return nil
 end
