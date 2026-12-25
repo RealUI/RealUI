@@ -8,17 +8,12 @@ local RealUI = private.RealUI
 local debug = RealUI.GetDebug("ProfileManager")
 
 -- Advanced Configuration Features
--- Implements profile sharing and export/import functionality
--- Provides configuration backup and restoration systems
--- Adds advanced user customization options
+-- Provides configuration backup and restoration systems (/profilemgr)
 
 local ProfileManager = RealUI:NewModule("ProfileManager", "AceEvent-3.0", "AceSerializer-3.0")
 
--- Profile export format version
+-- Backup format version
 local EXPORT_FORMAT_VERSION = 1
-
--- Compression library
-local LibDeflate = _G.LibStub:GetLibrary("LibDeflate", true)
 
 function ProfileManager:OnInitialize()
     debug("ProfileManager:OnInitialize")
@@ -88,147 +83,6 @@ function ProfileManager:DeserializeProfile(serialized)
 
     debug("Profile deserialized:", profileData.profileName)
     return profileData, nil
-end
-
--- Encode profile data for export
-function ProfileManager:EncodeProfile(serialized)
-    if not serialized then
-        return nil, "No data to encode"
-    end
-
-    -- Compress if LibDeflate is available
-    local compressed = serialized
-    if LibDeflate then
-        compressed = LibDeflate:CompressDeflate(serialized)
-        debug("Compressed:", #serialized, "->", #compressed)
-    end
-
-    -- Encode to base64
-    local encoded
-    if LibDeflate then
-        encoded = LibDeflate:EncodeForPrint(compressed)
-    else
-        -- Fallback to simple encoding
-        encoded = _G.EncodeBase64(compressed)
-    end
-
-    debug("Encoded profile, size:", #encoded)
-    return encoded, nil
-end
-
--- Decode profile data from import
-function ProfileManager:DecodeProfile(encoded)
-    if not encoded or encoded == "" then
-        return nil, "Empty encoded data"
-    end
-
-    -- Decode from base64
-    local compressed
-    if LibDeflate then
-        compressed = LibDeflate:DecodeForPrint(encoded)
-    else
-        -- Fallback to simple decoding
-        compressed = _G.DecodeBase64(encoded)
-    end
-
-    if not compressed then
-        return nil, "Decoding failed"
-    end
-
-    -- Decompress if LibDeflate is available
-    local serialized = compressed
-    if LibDeflate then
-        serialized = LibDeflate:DecompressDeflate(compressed)
-        if not serialized then
-            return nil, "Decompression failed"
-        end
-        debug("Decompressed:", #compressed, "->", #serialized)
-    end
-
-    return serialized, nil
-end
-
--- Export profile to string
-function ProfileManager:ExportProfile(profileName)
-    debug("Exporting profile:", profileName or "current")
-
-    -- Serialize profile
-    local serialized, err = self:SerializeProfile(profileName)
-    if not serialized then
-        return nil, err
-    end
-
-    -- Encode for export
-    local encoded, encodeErr = self:EncodeProfile(serialized)
-    if not encoded then
-        return nil, encodeErr
-    end
-
-    -- Cache export
-    self.exportCache[profileName or "current"] = {
-        data = encoded,
-        timestamp = _G.time()
-    }
-
-    debug("Profile exported successfully")
-    return encoded, nil
-end
-
--- Import profile from string
-function ProfileManager:ImportProfile(encoded, targetProfileName)
-    debug("Importing profile to:", targetProfileName or "new profile")
-
-    -- Decode import data
-    local serialized, err = self:DecodeProfile(encoded)
-    if not serialized then
-        return false, err
-    end
-
-    -- Deserialize profile
-    local profileData, deserializeErr = self:DeserializeProfile(serialized)
-    if not profileData then
-        return false, deserializeErr
-    end
-
-    -- Validate profile data
-    if not profileData.data or not profileData.data.profile then
-        return false, "Invalid profile data structure"
-    end
-
-    -- Determine target profile name. AceDB's SetProfile errors past 50
-    -- characters, so check it before the backup below.
-    local PC = RealUI.ProfileCoordinator
-    local newProfileName = targetProfileName or PC.ClampProfileName(profileData.profileName, " (Imported)")
-    local nameOk, nameErr = PC.ValidateProfileName(newProfileName)
-    if not nameOk then
-        return false, nameErr
-    end
-
-    -- Create backup of current profile before importing
-    self:CreateBackup("pre-import")
-
-    -- Create or switch to target profile
-    self.db:SetProfile(newProfileName)
-
-    -- Import profile data
-    for key, value in pairs(profileData.data.profile) do
-        self.db.profile[key] = _G.CopyTable(value)
-    end
-
-    -- Import character data if available
-    if profileData.data.char then
-        for key, value in pairs(profileData.data.char) do
-            self.db.char[key] = _G.CopyTable(value)
-        end
-    end
-
-    -- Notify other systems of profile change
-    if RealUI.OnProfileUpdate then
-        RealUI:OnProfileUpdate("OnProfileImported", self.db, newProfileName)
-    end
-
-    debug("Profile imported successfully:", newProfileName)
-    return true, newProfileName
 end
 
 -- Create backup of current configuration
@@ -337,58 +191,6 @@ function ProfileManager:ClearBackups()
     debug("Clearing backup history")
     self.backupHistory = {}
     return true
-end
-
--- Share profile with another character
-function ProfileManager:ShareProfile(sourceProfile, targetCharacter)
-    debug("Sharing profile:", sourceProfile, "to", targetCharacter)
-
-    if not self.db then
-        return false, "Database not available"
-    end
-
-    -- Export source profile
-    local exported, err = self:ExportProfile(sourceProfile)
-    if not exported then
-        return false, err
-    end
-
-    -- Store in global database for cross-character access
-    if not self.db.global.sharedProfiles then
-        self.db.global.sharedProfiles = {}
-    end
-
-    self.db.global.sharedProfiles[targetCharacter] = {
-        data = exported,
-        sourceProfile = sourceProfile,
-        timestamp = _G.time()
-    }
-
-    debug("Profile shared successfully")
-    return true, exported
-end
-
--- Retrieve shared profile
-function ProfileManager:RetrieveSharedProfile(sourceCharacter)
-    debug("Retrieving shared profile from:", sourceCharacter)
-
-    if not self.db or not self.db.global.sharedProfiles then
-        return nil, "No shared profiles available"
-    end
-
-    local shared = self.db.global.sharedProfiles[sourceCharacter]
-    if not shared then
-        return nil, "No profile shared from this character"
-    end
-
-    -- Import the shared profile
-    local success, profileName = self:ImportProfile(shared.data, RealUI.ProfileCoordinator.ClampProfileName(shared.sourceProfile, " (Shared)"))
-    if not success then
-        return nil, profileName
-    end
-
-    debug("Shared profile retrieved successfully")
-    return profileName, nil
 end
 
 -- Copy profile settings
