@@ -1,4 +1,5 @@
 local RealUI_Tracker = LibStub("AceAddon-3.0"):GetAddon("RealUI_Tracker")
+local L = _G.RealUI.L
 
 ---------------------------------------------------------
 -- ObjectivesAdv config migration (Task 8)
@@ -92,11 +93,11 @@ local FADE_KEY_ORDER = {
     "outofcombat",
 }
 local FADE_KEY_LABELS = {
-    incombat    = "In Combat",
-    hurt        = "Hurt / Low Power",
-    harmtarget  = "Hostile Target",
-    target      = "Friendly Target",
-    outofcombat = "Out of Combat",
+    incombat    = L["CombatFade_InCombat"],
+    hurt        = L["Tracker_FadeHurt"],
+    harmtarget  = L["Tracker_FadeHostile"],
+    target      = L["Tracker_FadeFriendly"],
+    outofcombat = L["CombatFade_NoCombat"],
 }
 
 local function BuildTrackerOptions()
@@ -113,8 +114,8 @@ local function BuildTrackerOptions()
     ---------------------------------------------------------------------------
     local contextArgs = {
         enabled = {
-            name = "Hide in instances",
-            desc = "Hide the tracker automatically in the instance types chosen below.",
+            name = L["Tracker_Hide"],
+            desc = L["Tracker_HideDesc"],
             type = "toggle",
             width = "full",
             get = function() return db.context.enabled end,
@@ -125,15 +126,13 @@ local function BuildTrackerOptions()
             order = 1,
         },
         hideNote = {
-            name = "The tracker fades out completely in these instance types and comes back when you "
-                .. "leave. It stays clickable where it sits, quest item buttons included.",
+            name = L["Tracker_HideNote"],
             type = "description",
             order = 5,
         },
         bossFade = {
-            name = "Fade during boss fights",
-            desc = "Fade the tracker out from the pull until the encounter ends, in any instance or in the "
-                .. "open world. Not during a Mythic+ keystone, where the tracker holds the timer.",
+            name = L["Tracker_BossFade"],
+            desc = L["Tracker_BossFadeDesc"],
             type = "toggle",
             width = "full",
             get = function() return db.context.bossFade end,
@@ -141,21 +140,21 @@ local function BuildTrackerOptions()
             order = 30,
         },
         mouseover = {
-            name = "Mouseover reveal",
+            name = L["Tracker_Mouseover"],
             type = "group",
             inline = true,
             order = 40,
             args = {
                 enabled = {
-                    name = "Reveal on mouseover",
-                    desc = "Out of combat, keep the tracker faded until the mouse is over it.",
+                    name = L["Tracker_MouseoverReveal"],
+                    desc = L["Tracker_MouseoverRevealDesc"],
                     type = "toggle",
                     get = function() return db.mouseover.enabled end,
                     set = function(_, value) db.mouseover.enabled = value; RealUI_Tracker:UpdateMouseover() end,
                     order = 1,
                 },
                 alphaLocked = {
-                    name = "Faded opacity is greyed out while \"Reveal on mouseover\" is off.",
+                    name = L["General_OtherLockedBy"]:format(L["Tracker_MouseoverOpacity"], L["Tracker_MouseoverReveal"]),
                     type = "description",
                     fontSize = "medium",
                     order = 3,
@@ -163,8 +162,8 @@ local function BuildTrackerOptions()
                     arg = "lock", -- a greyed control has no tooltip
                 },
                 alpha = {
-                    name = "Faded opacity",
-                    desc = "Greyed out while \"Reveal on mouseover\" is off.",
+                    name = L["Tracker_MouseoverOpacity"],
+                    desc = L["General_LockedBy"]:format(L["Tracker_MouseoverReveal"]),
                     type = "range",
                     isPercent = true,
                     min = 0, max = 1, step = 0.05,
@@ -176,12 +175,12 @@ local function BuildTrackerOptions()
             },
         },
         hideHeader = {
-            name = "Hide tracker in:",
+            name = L["Tracker_HideIn"],
             type = "description",
             order = 9,
         },
         hideLocked = {
-            name = "Greyed out while \"Hide in instances\" is off.",
+            name = L["General_LockedBy"]:format(L["Tracker_Hide"]),
             type = "description",
             fontSize = "medium",
             order = 9.5,
@@ -189,8 +188,8 @@ local function BuildTrackerOptions()
             arg = "lock", -- a greyed control has no tooltip
         },
         hideArena = {
-            name = "Arena",
-            desc = "Greyed out while \"Hide in instances\" is off.",
+            name = _G.ARENA,
+            desc = L["General_LockedBy"]:format(L["Tracker_Hide"]),
             type = "toggle",
             get = function() return db.context.hide.arena end,
             set = function(_, value) db.context.hide.arena = value; RealUI_Tracker:UpdateState() end,
@@ -198,8 +197,8 @@ local function BuildTrackerOptions()
             order = 10,
         },
         hideRaid = {
-            name = "Raids",
-            desc = "Greyed out while \"Hide in instances\" is off.",
+            name = _G.RAIDS,
+            desc = L["General_LockedBy"]:format(L["Tracker_Hide"]),
             type = "toggle",
             get = function() return db.context.hide.raid end,
             set = function(_, value) db.context.hide.raid = value; RealUI_Tracker:UpdateState() end,
@@ -207,8 +206,8 @@ local function BuildTrackerOptions()
             order = 11,
         },
         hidePvp = {
-            name = "Battlegrounds",
-            desc = "Greyed out while \"Hide in instances\" is off.",
+            name = _G.BATTLEGROUNDS,
+            desc = L["General_LockedBy"]:format(L["Tracker_Hide"]),
             type = "toggle",
             get = function() return db.context.hide.pvp end,
             set = function(_, value) db.context.hide.pvp = value; RealUI_Tracker:UpdateState() end,
@@ -216,8 +215,8 @@ local function BuildTrackerOptions()
             order = 12,
         },
         hideParty = {
-            name = "Dungeons",
-            desc = "Greyed out while \"Hide in instances\" is off.",
+            name = _G.DUNGEONS,
+            desc = L["General_LockedBy"]:format(L["Tracker_Hide"]),
             type = "toggle",
             get = function() return db.context.hide.party end,
             set = function(_, value) db.context.hide.party = value; RealUI_Tracker:UpdateState() end,
@@ -225,8 +224,8 @@ local function BuildTrackerOptions()
             order = 13,
         },
         hideScenario = {
-            name = "Scenarios",
-            desc = "Greyed out while \"Hide in instances\" is off.",
+            name = _G.SCENARIOS,
+            desc = L["General_LockedBy"]:format(L["Tracker_Hide"]),
             type = "toggle",
             get = function() return db.context.hide.scenario end,
             set = function(_, value) db.context.hide.scenario = value; RealUI_Tracker:UpdateState() end,
@@ -239,7 +238,7 @@ local function BuildTrackerOptions()
     -- Combat Fade section (14.4: read/write db.profile.combatFade directly,
     -- call CombatFader:RefreshMod() on changes — do NOT use AddFadeConfig)
     ---------------------------------------------------------------------------
-    local FADE_LOCKED = "Greyed out while \"Fade in and out of combat\" is off."
+    local FADE_LOCKED = L["General_LockedBy"]:format(L["Tracker_CombatFade"])
     local fadeOpacityArgs = {}
     for i, key in ipairs(FADE_KEY_ORDER) do
         fadeOpacityArgs[key] = {
@@ -261,8 +260,8 @@ local function BuildTrackerOptions()
 
     local combatFadeArgs = {
         enabled = {
-            name = "Fade in and out of combat",
-            desc = "Give the tracker the opacities below, by combat, target and health.",
+            name = L["Tracker_CombatFade"],
+            desc = L["Tracker_CombatFadeDesc"],
             type = "toggle",
             width = "full",
             get = function() return db.combatFade.enabled end,
@@ -282,7 +281,7 @@ local function BuildTrackerOptions()
             arg = "lock", -- a greyed control has no tooltip
         },
         opacity = {
-            name = "Opacity",
+            name = _G.OPACITY,
             desc = FADE_LOCKED,
             type = "group",
             inline = true,
@@ -297,17 +296,16 @@ local function BuildTrackerOptions()
     ---------------------------------------------------------------------------
     local displayArgs = {
         questCount = {
-            name = "Quest Count",
-            desc = "Show the number of tracked items in each module header.",
+            name = L["Tracker_QuestCount"],
+            desc = L["Tracker_QuestCountDesc"],
             type = "toggle",
             get = function() return db.display.questCount end,
             set = function(_, value) db.display.questCount = value end,
             order = 1,
         },
         questCapacity = {
-            name = "Quest Log Capacity",
-            desc = "Show how full the quest log is in the tracker's top header, e.g. 12/35. "
-                .. "Orange within three of the limit, red when full.",
+            name = L["Tracker_QuestCapacity"],
+            desc = L["Tracker_QuestCapacityDesc"],
             type = "toggle",
             get = function() return db.display.questCapacity end,
             set = function(_, value)
@@ -317,8 +315,8 @@ local function BuildTrackerOptions()
             order = 2,
         },
         turnInColor = {
-            name = "Turn-in Color",
-            desc = "Show the titles of quests that are ready to turn in in green.",
+            name = L["Tracker_TurnInColor"],
+            desc = L["Tracker_TurnInColorDesc"],
             type = "toggle",
             get = function() return db.display.turnInColor end,
             set = function(_, value)
@@ -328,8 +326,8 @@ local function BuildTrackerOptions()
             order = 3,
         },
         wowheadLink = {
-            name = "Wowhead Link",
-            desc = "Add \"Wowhead link\" to the quest right-click menu in the tracker and the quest log.",
+            name = L["Tracker_Wowhead"],
+            desc = L["Tracker_WowheadDesc"],
             type = "toggle",
             get = function() return db.display.wowheadLink end,
             set = function(_, value) db.display.wowheadLink = value end,
@@ -342,8 +340,8 @@ local function BuildTrackerOptions()
     ---------------------------------------------------------------------------
     local itemButtonArgs = {
         enabled = {
-            name = "Show the quest item button",
-            desc = "Show a button for the usable item of the nearest quest, or of the super-tracked quest when it has one.",
+            name = L["Tracker_ItemButtonShow"],
+            desc = L["Tracker_ItemButtonShowDesc"],
             type = "toggle",
             width = "full",
             get = function() return db.itemButton.enabled end,
@@ -354,21 +352,20 @@ local function BuildTrackerOptions()
             order = 1,
         },
         note = {
-            name = "Left-click or the key binding uses the item. Right-drag moves the button. Set the key "
-                .. "under Key Bindings > AddOns > RealUI Tracker. Changes made in combat apply when combat ends.",
+            name = L["Tracker_ItemButtonNote"],
             type = "description",
             order = 2,
         },
         reset = {
-            name = "Reset position",
-            desc = "Put the button back on its default spot.",
+            name = L["UnitFrames_GroupPositionReset"],
+            desc = L["Tracker_ItemButtonResetDesc"],
             type = "execute",
             func = function() RealUI_Tracker:ResetItemButtonPosition() end,
             disabled = function() return not db.itemButton.enabled end,
             order = 3,
         },
         resetLocked = {
-            name = "Reset position is greyed out while \"Show the quest item button\" is off.",
+            name = L["General_OtherLockedBy"]:format(L["UnitFrames_GroupPositionReset"], L["Tracker_ItemButtonShow"]),
             type = "description",
             fontSize = "medium",
             order = 4,
@@ -386,7 +383,7 @@ local function BuildTrackerOptions()
         childGroups = "tab",
         args = {
             scopeNote = {
-                name = "|cffffcc00Saved for:|r this character.",
+                name = L["Scope_SavedFor"]:format(L["Scope_Character"]),
                 type = "description",
                 fontSize = "medium",
                 order = 0,
@@ -397,34 +394,31 @@ local function BuildTrackerOptions()
                 order = 0.1,
             },
             desc = {
-                name = "Fades Blizzard's objective tracker in combat, boss fights and chosen instance types, adds a quest item button, and shows quest counts, quest log capacity and quests ready to turn in."
-                    .. "\n\nSet elsewhere: the tracker's place and height in Blizzard's Edit Mode, its look with"
-                    .. " \"Skin Objective Tracker\" on the Appearance page, and the item button's key under"
-                    .. " Key Bindings > AddOns > RealUI Tracker.",
+                name = L["Tracker_Desc"],
                 type = "description",
                 fontSize = "medium",
                 order = 1,
             },
             context = {
-                name = "Context",
+                name = L["Tracker_Context"],
                 type = "group",
                 order = 20,
                 args = contextArgs,
             },
             combatFade = {
-                name = "Combat Fade",
+                name = L["CombatFade"],
                 type = "group",
                 order = 30,
                 args = combatFadeArgs,
             },
             display = {
-                name = "Display",
+                name = L["Tracker_Display"],
                 type = "group",
                 order = 40,
                 args = displayArgs,
             },
             itemButton = {
-                name = "Item Button",
+                name = L["Tracker_ItemButton"],
                 type = "group",
                 order = 50,
                 args = itemButtonArgs,

@@ -32,6 +32,7 @@
 --   * PLAYER_REGEN_ENABLED, for a change asked for in combat.
 
 local AurasAddon = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras")
+local L = _G.RealUI.L
 local Placement = {}
 AurasAddon.Placement = Placement
 
@@ -96,7 +97,7 @@ function Placement.Set(value)
         now = AurasAddon:RequestRefresh(rowKey) and now
     end
     if not now and _G.InCombatLockdown() then
-        Print("where your buffs and debuffs are shown changes when combat ends.")
+        Print(L["Auras_PlacementAfterCombat"])
     end
     return true
 end

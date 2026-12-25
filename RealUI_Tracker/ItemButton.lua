@@ -1,5 +1,6 @@
 local ADDON_NAME = ...
 local RealUI_Tracker = LibStub("AceAddon-3.0"):GetAddon(ADDON_NAME)
+local L = _G.RealUI.L
 
 --[[ Quest item button (2026-10-10).
 
@@ -18,7 +19,7 @@ local RealUI_Tracker = LibStub("AceAddon-3.0"):GetAddon(ADDON_NAME)
 local BUTTON_NAME = "RealUI_TrackerItemButton"
 local BINDING = "CLICK " .. BUTTON_NAME .. ":LeftButton"
 _G.BINDING_HEADER_REALUI_TRACKER = "RealUI Tracker"
-_G["BINDING_NAME_" .. BINDING] = "Use nearest quest item"
+_G["BINDING_NAME_" .. BINDING] = L["Tracker_ItemButtonBinding"]
 
 local BUTTON_SIZE = 36
 local DEFAULT_POINT = { "TOPRIGHT", "TOPRIGHT", -310, -205 }
@@ -178,7 +179,7 @@ local function OnEnter(self)
     if not self.itemID then return end
     _G.GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     _G.GameTooltip:SetItemByID(self.itemID)
-    _G.GameTooltip:AddLine("Right-drag to move", 0.6, 0.6, 0.6)
+    _G.GameTooltip:AddLine(L["Tracker_ItemButtonDrag"], 0.6, 0.6, 0.6)
     _G.GameTooltip:Show()
 end
 

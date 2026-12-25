@@ -37,6 +37,7 @@
 --     hang on the hosts and on each other, never on a container.
 
 local AurasAddon = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras")
+local L = _G.RealUI.L
 local Filters = AurasAddon.Filters
 local Rows = {}
 AurasAddon.Rows = Rows
@@ -1327,15 +1328,15 @@ local function LabelBox(box, info, hungOn)
     end
     local upper = hungOn[box]
     if info.afterRow then
-        text = text .. "\n" .. info.afterRow .. " empty: starts at\nthat box's bottom"
+        text = text .. "\n" .. L["Auras_PreviewHung"]:format(info.afterRow)
     elseif upper then
-        text = text .. "\ndrawn full; " .. upper .. " starts\non this row's live top"
+        text = text .. "\n" .. L["Auras_PreviewUnder"]:format(upper)
     elseif Rows.GetArrangement(unitKey) == "sideBySide" then
         if info.growLeft then
-            PlaceLabel(box, info, text .. "\ndrawn full, from the right", true, LABEL_DROP)
+            PlaceLabel(box, info, text .. "\n" .. L["Auras_PreviewFromRight"], true, LABEL_DROP)
             return
         end
-        text = text .. "\ndrawn full, from the left"
+        text = text .. "\n" .. L["Auras_PreviewFromLeft"]
     end
     PlaceLabel(box, info, text, info.growLeft, 0)
 end

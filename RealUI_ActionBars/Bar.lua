@@ -1,5 +1,6 @@
 local _, private = ...
 local AB = private.AB
+local L = private.L
 
 local LAB = _G.LibStub("LibActionButton-1.0")
 
@@ -167,7 +168,7 @@ function private.SetPageLayout(layout, noApply)
     AB.db.profile.pageLayout = layout
     if noApply then return true end
     if _G.InCombatLockdown() then
-        _G.print("|cff30d0ffRealUI ActionBars|r: page numbering changes when combat ends.")
+        _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Combat_Paging"])
     end
     private.QueueSecure(function()
         private.ApplyAllBars()

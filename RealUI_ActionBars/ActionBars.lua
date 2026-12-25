@@ -1,5 +1,6 @@
 local _, private = ...
 local AB = private.AB
+local L = private.L
 
 --[[ The six bars + bar 1's paging state driver.
 
@@ -269,7 +270,7 @@ _G.SlashCmdList.REALUIABNAGA = function()
     -- list comes back with the active profile first).
     _G.table.sort(written)
     -- B151: "Naga" is bar 6's Bartender-numbering name (see Options.lua).
-    local label = (private.GetPageLayout() == "bartender") and "Bar 6 (Razer Naga)" or "Bar 6"
-    _G.print(("|cff30d0ffRealUI ActionBars|r: %s %s (%s)."):format(label,
-        db.enabled and "enabled" or "disabled", _G.table.concat(written, ", ")))
+    local label = (private.GetPageLayout() == "bartender") and L["Bars_Naga"] or L["Bars_Bar"]:format(6)
+    _G.print("|cff30d0ffRealUI ActionBars|r: " .. L[db.enabled and "Chat_BarOn" or "Chat_BarOff"]:format(label,
+        _G.table.concat(written, ", ")))
 end

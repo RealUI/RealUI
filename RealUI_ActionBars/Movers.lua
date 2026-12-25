@@ -1,5 +1,6 @@
 local _, private = ...
 local AB = private.AB
+local L = private.L
 
 --[[ B239 (spec: actionbars-free-placement), phase 5: bar movers and the Edit
      Mode watch (design.md "Edit Mode detection" and "Movers"; AF-D4, AF-D5,
@@ -133,10 +134,10 @@ local function TargetKeys()
 end
 
 local function TargetLabel(key)
-    if key == "stance" then return "Stance Bar" end
-    if key == "pet" then return "Pet Bar" end
-    if key == 6 and private.GetPageLayout() == "bartender" then return "Bar 6 (Razer Naga)" end
-    return "Bar " .. key
+    if key == "stance" then return L["Bars_Stance"] end
+    if key == "pet" then return L["Bars_Pet"] end
+    if key == 6 and private.GetPageLayout() == "bartender" then return L["Bars_Naga"] end
+    return L["Bars_Bar"]:format(key)
 end
 
 --- Write a drop into the target's user-owned point, in the active bars
@@ -315,7 +316,7 @@ function FinishDrag(mover, retries, commit)
     if not unchanged then
         -- The bars profile or this bar's record changed under the drag: the
         -- point belongs to records that are gone. Write nothing.
-        Print(("%s: drag discarded, the bar profile changed."):format(TargetLabel(key)))
+        Print(L["Movers_DragDiscarded"]:format(TargetLabel(key)))
         if not commit then RefreshTarget(key) end
         return
     end
@@ -327,7 +328,7 @@ function FinishDrag(mover, retries, commit)
             return
         end
         if inLockdown then
-            Print(("%s: drag ended by combat, saved where the bar stands."):format(TargetLabel(key)))
+            Print(L["Movers_DragCombat"]:format(TargetLabel(key)))
         end
         SaveTarget(key, x, y)
     end
@@ -447,11 +448,11 @@ local function Evaluate()
     local inCombat = _G.InCombatLockdown()
     if toggleClearedByExit then
         toggleClearedByExit = false
-        Print("bar movers off: Edit Mode closed.")
+        Print(L["Movers_OffEditMode"])
     end
     if moveToggle and inCombat then
         moveToggle = false
-        Print("bar movers off: combat started.")
+        Print(L["Movers_OffCombat"])
     end
     local manager = _G.EditModeManagerFrame
     local editModeShown = editModeActive and manager ~= nil and manager:IsShown()
@@ -506,7 +507,7 @@ function private.OnCombatStart()
     end
     if moveToggle then
         moveToggle = false
-        Print("bar movers off: combat started.")
+        Print(L["Movers_OffCombat"])
     end
     toggleClearedByExit = false  -- the combat line says it; no second line
     if layerWanted then
@@ -580,13 +581,12 @@ end
 --- Edit Mode is closed (AF-D15 b, OnEditModeExit).
 function private.ToggleMovers()
     if _G.InCombatLockdown() then
-        Print("bar movers are not available in combat.")
+        Print(L["Movers_NotInCombat"])
         return
     end
     moveToggle = not moveToggle
     toggleClearedByExit = false  -- a pending exit notice is stale now
-    Print(moveToggle and "bar movers on: the bars cannot be clicked while they show (/rab move again to hide them)."
-        or "bar movers off.")
+    Print(moveToggle and L["Movers_On"] or L["Movers_Off"])
     StartWatch()
 end
 

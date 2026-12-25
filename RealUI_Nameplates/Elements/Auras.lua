@@ -1,5 +1,6 @@
 local _, private = ...
 local NP = private.NP
+local L = private.L
 
 --[[ Three filtered aura rows on Blizzard's AuraContainer intrinsic.
 
@@ -68,15 +69,15 @@ local POSITIONS = {
     belowRight = { point = "TOPRIGHT",    relPoint = "BOTTOMRIGHT", flowAnchor = "TOPRIGHT",    growX = -1 },
 }
 private.auraPositionNames = {
-    aboveCenter = "Above, centered", aboveLeft = "Above, grow right", aboveRight = "Above, grow left",
-    left = "Left side", right = "Right side",
-    belowCenter = "Below, centered", belowLeft = "Below, grow right", belowRight = "Below, grow left",
+    aboveCenter = L["Auras_AboveCenter"], aboveLeft = L["Auras_AboveLeft"], aboveRight = L["Auras_AboveRight"],
+    left = L["Auras_Left"], right = L["Auras_Right"],
+    belowCenter = L["Auras_BelowCenter"], belowLeft = L["Auras_BelowLeft"], belowRight = L["Auras_BelowRight"],
 }
 
 local Auras = {}
 
 -- B163 sort choices. Values are AuraContainerSortMethod keys.
-private.auraSortNames = { default = "Default", expiration = "Time remaining" }
+private.auraSortNames = { default = L["Auras_SortDefault"], expiration = L["Auras_SortTime"] }
 local SORT_METHODS = { default = "Default", expiration = "Expiration" }
 
 -- Spell lists are stored as { [spellID] = true }; a removed spell may linger as

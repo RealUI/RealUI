@@ -6,6 +6,7 @@ local RealUI_Tracker = LibStub("AceAddon-3.0"):GetAddon(ADDON_NAME)
 -- distinct from RealUI core's `private`. Other tracker files use the
 -- same `_G.RealUI` access pattern (see RealUI_Tracker.lua).
 local RealUI = _G.RealUI
+local L = RealUI.L
 
 -- EditMode system enum value for ObjectiveTracker. The corresponding
 -- constant in EditModeTemplates.lua / EditModeManager.lua is `local`
@@ -24,8 +25,7 @@ local COMPETING_ADDONS = {
 function RealUI_Tracker:CheckForConflicts()
     for _, entry in ipairs(COMPETING_ADDONS) do
         if _G.C_AddOns.IsAddOnLoaded(entry.name) then
-            _G.print("|cffff6600RealUI Tracker:|r disabled — conflicts with "
-                .. entry.display .. ". Uninstall it to use RealUI Tracker.")
+            _G.print(L["Tracker_Conflict"]:format(entry.display))
             self:SetEnabledState(false)
             return true
         end

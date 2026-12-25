@@ -1,5 +1,6 @@
 local AurasAddon = LibStub("AceAddon-3.0"):NewAddon("RealUI_Auras", "AceEvent-3.0")
 RealUI_Auras = AurasAddon
+local L = _G.RealUI.L
 
 -- Core.lua: lifecycle of RealUI_Auras.
 --
@@ -148,20 +149,16 @@ end
 -- is Rows.arrangementNames.
 AurasAddon.arrangementText = {
     stacked = {
-        label = "Debuffs nearest the frame, buffs above them",
-        desc = "The debuff row sits on the frame's top; the buff row stands on it and moves up"
-            .. " a line with every debuff line.",
+        label = L["Auras_ArrangementStacked"],
+        desc = L["Auras_ArrangementStackedDesc"],
     },
     buffsFirst = {
-        label = "Buffs nearest the frame, debuffs above them",
-        desc = "The buff row sits on the frame's top; the debuff row stands on it and moves up"
-            .. " a line with every buff line.",
+        label = L["Auras_ArrangementBuffsFirst"],
+        desc = L["Auras_ArrangementBuffsFirstDesc"],
     },
     sideBySide = {
-        label = "Side by side: debuffs from the left, buffs from the right",
-        desc = "Both rows start on the frame's top, debuffs from the left and buffs from the"
-            .. " right, and each wraps at the frame's full width. With more than 7 icons between"
-            .. " them (8 on Healing) they lie over each other.",
+        label = L["Auras_ArrangementSideBySide"],
+        desc = L["Auras_ArrangementSideBySideDesc"],
     },
 }
 
@@ -217,18 +214,17 @@ end
 ---         off), "placement" (the player's rows need "Above the player frame")
 function AurasAddon:CanArrangeRows(unitKey)
     if not (self.db and self.Rows and self:IsEnabled()) then
-        return false, "RealUI_Auras is not loaded or not enabled.", "addon"
+        return false, L["Auras_NotLoaded"], "addon"
     end
     if not DEFAULT_ARRANGEMENT[unitKey] then
-        return false, "This unit has no row arrangement.", "unit"
+        return false, L["Auras_NoArrangement"], "unit"
     end
     local UnitFrames = GetUnitFrames()
     if not (UnitFrames and UnitFrames.GetAuraHosts and UnitFrames:IsEnabled()) then
-        return false, "The HuD unit frames are off, so RealUI draws no aura rows.", "unitframes"
+        return false, L["Auras_UnitFramesOff"], "unitframes"
     end
     if unitKey == "player" and self.Placement and self.Placement.Get() ~= "hud" then
-        return false, "Your buffs and debuffs are shown by Blizzard's frames at the top right."
-            .. " These rows are drawn only with \"Above the player frame\" (Auras, All rows tab).",
+        return false, L["Auras_CornerPlacement"],
             "placement"
     end
     return true
@@ -314,8 +310,8 @@ function AurasAddon:OnInitialize()
     -- Register with the install wizard (API defined by realui-display-wizard spec)
     if RealUI and RealUI.InstallWizard and RealUI.InstallWizard.RegisterStage then
         RealUI.InstallWizard:RegisterStage("STAGE_COOLDOWNS", {
-            title       = "Cooldown Layouts",
-            description = "Apply RealUI's recommended cooldown tracker layouts for your specialization.",
+            title       = L["Auras_WizardTitle"],
+            description = L["Auras_WizardDesc"],
             available   = function() return C_CooldownViewer.IsCooldownViewerAvailable() end,
             OnApply     = function()
                 -- Merge presets for ALL specs of the player's class at once.
@@ -324,7 +320,7 @@ function AurasAddon:OnInitialize()
                 -- every spec's layout immediately after the next reload.
                 local added, _, err = RealUI_Auras.CooldownViewer.MergeAllSpecsForClass()
                 if err then
-                    print(("|cffff4444[RealUI_Auras]|r Cooldown preset apply failed: %s"):format(err))
+                    print(L["Auras_WizardFailed"]:format(err))
                 end
                 if added and added > 0 then
                     StaticPopup_Show("REALUI_AURAS_RELOAD")
@@ -403,7 +399,7 @@ function AurasAddon:PLAYER_LOGIN()
     if self.db.char.cooldownPresetOffered then
         local added, _, err = CooldownViewer.MergeAllSpecsForClass()
         if err then
-            print(("|cffff4444[RealUI_Auras]|r Cooldown merge-all-specs error: %s"):format(err))
+            print(L["Auras_PresetsMergeError"]:format(err))
         end
         if added and added > 0 then
             -- A spec that was missing got added — nudge a reload so it
@@ -440,9 +436,9 @@ end
 -- up the new layout data without requiring a manual /reload.
 ---------------------------------------------------------------------------
 StaticPopupDialogs["REALUI_AURAS_RELOAD"] = {
-    text = "Cooldown layouts applied. Reload UI now to activate them?",
-    button1 = "Reload",
-    button2 = "Later",
+    text = L["Auras_PresetsReload"],
+    button1 = L["Auras_PresetsReloadNow"],
+    button2 = L["Auras_PresetsReloadLater"],
     OnAccept = function() ReloadUI() end,
     timeout = 0,
     whileDead = true,
@@ -457,7 +453,7 @@ StaticPopupDialogs["REALUI_AURAS_RELOAD"] = {
 function AurasAddon:ApplyCooldownPresets()
     local added, _, err = self.CooldownViewer.MergeAllSpecsForClass()
     if err then
-        print("[RealUI_Auras] Preset apply failed:", err)
+        print(L["Auras_PresetsFailed"], err)
     end
     self.db.char.cooldownPresetOffered = true
     return added or 0, err
@@ -469,9 +465,9 @@ end
 -- Cancel = set flag only (suppress future popups).
 ---------------------------------------------------------------------------
 StaticPopupDialogs["REALUI_AURAS_PRESET"] = {
-    text = "RealUI has cooldown layout presets for your specialization. Apply them now?",
-    button1 = "Apply",
-    button2 = "Skip",
+    text = L["Auras_PresetsPrompt"],
+    button1 = _G.APPLY,
+    button2 = L["Auras_PresetsSkip"],
     OnAccept = function()
         local added, err = AurasAddon:ApplyCooldownPresets()
         if added > 0 and not err then

@@ -1,5 +1,6 @@
 local _, private = ...
 local AB = private.AB
+local L = private.L
 
 --[[ RealUI HuD integration: compute the bar layout from the HuD settings and
      write it into our own DB. Standalone (no RealUI) keeps the static
@@ -505,17 +506,17 @@ end
 
 function private.ApplyRealUILayout()
     local RealUI = _G.RealUI
-    if not (RealUI and RealUI.db and RealUI.db.profile) then return false, "RealUI db not ready" end
+    if not (RealUI and RealUI.db and RealUI.db.profile) then return false, L["Reason_NoRealUI"] end
     local abModule = RealUI.GetModule and RealUI:GetModule("ActionBars", true)
-    if not (abModule and abModule.db and abModule.db.profile) then return false, "RealUI ActionBars module db not ready" end
+    if not (abModule and abModule.db and abModule.db.profile) then return false, L["Reason_NoModule"] end
 
     local cLayout = RealUI.cLayout or 1
     local barSettings = abModule.db.profile[cLayout]
-    if not barSettings then return false, "no barSettings for layout " .. _G.tostring(cLayout) end
+    if not barSettings then return false, L["Reason_NoBarSettings"]:format(_G.tostring(cLayout)) end
 
     local ndb = RealUI.db.profile
     local layoutPositions = ndb.positions and ndb.positions[cLayout]
-    if not layoutPositions then return false, "no positions for layout " .. _G.tostring(cLayout) end
+    if not layoutPositions then return false, L["Reason_NoPositions"]:format(_G.tostring(cLayout)) end
 
     local numTopBars = (barSettings.centerPositions or 2) - 1
     local sidePositions

@@ -12,6 +12,7 @@
 
 Libs\Libs.xml
 
+Locale.lua
 RealUI_Nameplates.lua
 Defaults.lua
 Elements\Health.lua

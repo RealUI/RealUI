@@ -1,5 +1,6 @@
 local _, private = ...
 local AB = private.AB
+local L = private.L
 
 --[[ Keybinds (spec req 7; LibKeyBound failed its license gate — no license
      grant in the upstream header — so this is the minimal own capture mode
@@ -51,9 +52,6 @@ function private.ApplyBindings()
 end
 
 --[[ Capture mode ]]--
-
--- RealUI is an optional dependency; without it a string reads as its key.
-local L = _G.RealUI and _G.RealUI.L or _G.setmetatable({}, { __index = function(_, key) return key end })
 
 local catcher, warningBox, pendingAction
 local BOX_WIDTH, BOX_PADDING, EXIT_HEIGHT = 380, 14, 22
@@ -110,7 +108,7 @@ end
 local function ShowPrompt(text, confirmLabel, action)
     pendingAction = action
     local box = warningBox
-    box.body:SetText(text or L["ActionBars_KeybindModeDesc"])
+    box.body:SetText(text or L["Keybind_Help"])
     box.exit:ClearAllPoints()
     if action then
         box.confirm:SetText(confirmLabel)
@@ -169,7 +167,7 @@ local function ClearKeys(buttonName, target)
     if button and button.HotKey then
         button.HotKey:SetText("")
     end
-    Say("cleared %s on %s.", _G.table.concat(cleared, ", "), buttonName)
+    Say(L["Keybind_Cleared"], _G.table.concat(cleared, ", "), buttonName)
     private.QueueSecure(private.ApplyBindings)
 end
 
@@ -193,7 +191,7 @@ local function BindKey(buttonName, target, composed)
     else
         bindings[buttonName] = composed
     end
-    Say("%s bound to %s.", _G.GetBindingText(composed, 1), buttonName)
+    Say(L["Keybind_Bound"], _G.GetBindingText(composed, 1), buttonName)
     private.QueueSecure(private.ApplyBindings)
 end
 
@@ -214,18 +212,18 @@ local function HandleBind(key)
     -- and combat ends it (ToggleBindMode), so this only covers a key that
     -- lands before PLAYER_REGEN_DISABLED has been delivered.
     if target and _G.InCombatLockdown() then
-        Say("cannot change bindings in combat.")
+        Say(L["Keybind_NoChangeInCombat"])
         return true
     end
 
     if key == "ESCAPE" then
         local names = GetButtonKeys(buttonName, target)
         if #names > 0 then
-            ShowPrompt(L["ActionBars_KeybindModeClearDesc"]:format(_G.table.concat(names, ", ")),
-                L["ActionBars_KeybindModeClear"],
+            ShowPrompt(L["Keybind_ClearDesc"]:format(_G.table.concat(names, ", ")),
+                L["Keybind_Clear"],
                 function() ClearKeys(buttonName, target) end)
         else
-            Say("nothing was bound on %s.", buttonName)
+            Say(L["Keybind_Nothing"], buttonName)
         end
         return true
     end
@@ -234,8 +232,8 @@ local function HandleBind(key)
     local composed = ComposeKey(key)
     local holder = GetKeyHolder(composed, buttonName, target)
     if holder then
-        ShowPrompt(L["ActionBars_KeybindModeReplaceDesc"]:format(_G.GetBindingText(composed, 1), holder),
-            L["ActionBars_KeybindModeReplace"],
+        ShowPrompt(L["Keybind_ReplaceDesc"]:format(_G.GetBindingText(composed, 1), holder),
+            L["Keybind_Replace"],
             function() BindKey(buttonName, target, composed) end)
         return false
     end
@@ -276,7 +274,7 @@ local function CreateWarningBox(parent)
     local title = box:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Large")
     title:SetPoint("TOP", 0, -BOX_PADDING)
     title:SetTextColor(1, 0.82, 0)
-    title:SetText(L["ActionBars_KeybindMode"])
+    title:SetText(L["Keybind_Active"])
     box.title = title
 
     local body = box:CreateFontString(nil, "OVERLAY", "SystemFont_Shadow_Med1")
@@ -286,7 +284,7 @@ local function CreateWarningBox(parent)
 
     local exit = _G.CreateFrame("Button", nil, box, "UIPanelButtonTemplate")
     exit:SetSize(170, EXIT_HEIGHT)
-    exit:SetText(L["ActionBars_KeybindModeExit"])
+    exit:SetText(L["Keybind_Exit"])
     exit:SetScript("OnClick", function() private.ToggleBindMode() end)
     box.exit = exit
 
@@ -314,12 +312,12 @@ function private.ToggleBindMode()
     -- not restricted, and an exit that can be refused is no exit.
     if catcher and catcher:IsShown() then
         catcher:Hide()
-        _G.print("|cff30d0ffRealUI ActionBars|r: keybind mode OFF.")
+        _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Keybind_Off"])
         return
     end
 
     if _G.InCombatLockdown() then
-        _G.print("|cff30d0ffRealUI ActionBars|r: cannot bind in combat.")
+        _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Keybind_NotInCombat"])
         return
     end
 
@@ -344,12 +342,12 @@ function private.ToggleBindMode()
         catcher:SetScript("OnEvent", function(self)
             if self:IsShown() then
                 self:Hide()
-                Say(L["ActionBars_KeybindModeCombat"])
+                Say(L["Keybind_OffCombat"])
             end
         end)
         CreateWarningBox(catcher)
         catcher:SetScript("OnHide", function() ShowPrompt() end)
     end
     catcher:Show()
-    _G.print("|cff30d0ffRealUI ActionBars|r: keybind mode ON — hover a button and press a key (ESC clears). /rab bind to exit.")
+    _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Keybind_On"])
 end

@@ -78,7 +78,7 @@ local function nextOrder()
 end
 
 local unifiedProfilePage = {
-    name = "Profiles",
+    name = L["Pages_Profiles"],
     type = "group",
     childGroups = "tab",
     order = 90,
@@ -96,22 +96,20 @@ do
 
     local generalArgs = {
         coordinatedSwitch = {
-            name = "Coordinated Profile Switch",
+            name = L["Profiles_Coordinated"],
             type = "group",
             inline = true,
             order = 1,
             args = {
                 desc = {
-                    name = "|cffffcc00Switch All Linked Scopes|r\n"
-                        .. "Select a profile and click Switch All to change Core, Skins, and Action Bars "
-                        .. "profiles in one action. Only scopes with their link toggle enabled will participate.",
+                    name = L["Profiles_CoordinatedDesc"],
                     type = "description",
                     fontSize = "medium",
                     order = 1,
                 },
                 profileSelect = {
-                    name = "Profile",
-                    desc = "Select the target profile for all linked scopes.",
+                    name = L["Profiles_Profile"],
+                    desc = L["Profiles_ProfileDesc"],
                     type = "select",
                     values = GetCoreProfileValues,
                     get = function()
@@ -126,8 +124,8 @@ do
                     order = 2,
                 },
                 switchAll = {
-                    name = "Switch All",
-                    desc = "Switch all linked scopes to the selected profile.",
+                    name = L["Profiles_SwitchAll"],
+                    desc = L["Profiles_SwitchAllDesc"],
                     type = "execute",
                     func = function()
                         if selectedProfile then
@@ -143,8 +141,8 @@ do
                     order = 4,
                 },
                 newProfileName = {
-                    name = "Create New Profile",
-                    desc = "Type a name and press Enter to create a new profile across all linked scopes.",
+                    name = L["Profiles_Create"],
+                    desc = L["Profiles_CreateDesc"],
                     type = "input",
                     width = 1.2,
                     get = function() return "" end,
@@ -161,9 +159,8 @@ do
                     order = 5,
                 },
                 deleteProfile = {
-                    name = "Delete Profile",
-                    desc = "Select a profile to delete. It is deleted in every scope that holds it (Core, Action Bars and Skins). "
-                        .. "Built-in RealUI and RealUI-Healing profiles cannot be deleted, nor can a profile that is active in any scope.",
+                    name = L["Profiles_Delete"],
+                    desc = L["Profiles_DeleteDesc"],
                     type = "select",
                     width = 1.2,
                     get = false,
@@ -180,11 +177,11 @@ do
                             selectedProfile = nil
                         end
                         local scopes = #result > 0 and (" (" .. _G.table.concat(result, ", ") .. ")") or ""
-                        _G.print("|cff00ff00RealUI Profiles:|r Deleted profile '" .. value .. "'" .. scopes .. ".")
+                        _G.print(L["Profiles_Deleted"]:format(value, scopes))
                     end,
                     values = GetDeletableProfileValues,
                     confirm = true,
-                    confirmText = "Are you sure you want to delete this profile in every scope?",
+                    confirmText = L["Profiles_DeleteConfirm"],
                     order = 6,
                 },
                 deleteProfileLocked = private.LockNote(7, L["Profiles_NothingToDelete"], function()
@@ -193,20 +190,20 @@ do
             },
         },
         scopeLinks = {
-            name = "Scope Link Toggles",
+            name = L["Profiles_ScopeLinks"],
             type = "group",
             inline = true,
             order = 2,
             args = {
                 desc = {
-                    name = "Control which profile scopes participate in Coordinated Switch and DualSpec-triggered switches.",
+                    name = L["Profiles_ScopeLinksDesc"],
                     type = "description",
                     fontSize = "medium",
                     order = 0,
                 },
                 skinsLink = {
-                    name = "Link Skins Scope",
-                    desc = "When enabled, Skins profiles will switch alongside Core profiles during coordinated switches.\n\nDefault: disabled (appearance is typically shared across specs).",
+                    name = L["Profiles_LinkSkins"],
+                    desc = L["Profiles_LinkSkinsDesc"],
                     type = "toggle",
                     get = function()
                         return ProfileCoordinator:IsScopeLinked(ProfileCoordinator.SCOPE_SKINS)
@@ -217,8 +214,8 @@ do
                     order = 1,
                 },
                 actionBarsLink = {
-                    name = "Link Action Bars Scope",
-                    desc = "When enabled, action bar profiles (RealUI_ActionBars) switch alongside Core profiles during coordinated switches.\n\nDefault: enabled (action bars typically change with spec).",
+                    name = L["Profiles_LinkActionBars"],
+                    desc = L["Profiles_LinkActionBarsDesc"],
                     type = "toggle",
                     get = function()
                         return ProfileCoordinator:IsScopeLinked(ProfileCoordinator.SCOPE_ACTIONBARS)
@@ -231,15 +228,13 @@ do
             },
         },
         dualSpecMapping = {
-            name = "DualSpec Mapping",
+            name = L["Profiles_SpecMapping"],
             type = "group",
             inline = true,
             order = 3,
             args = {
                 desc = {
-                    name = "|cffffcc00Specialization \226\134\146 Profile Mapping|r\n\n"
-                        .. "Assign a Core profile to each of your specializations. When you change specs, "
-                        .. "RealUI switches to the assigned profile.",
+                    name = L["Profiles_SpecMappingDesc"],
                     type = "description",
                     fontSize = "medium",
                     order = 0,
@@ -258,7 +253,7 @@ do
             name = function()
                 return FormatSpecName(sIdx, specData)
             end,
-            desc = "Assign a Core profile to " .. specData.name .. " (" .. specData.role .. ").",
+            desc = L["Profiles_SpecMappingAssign"]:format(specData.name, specData.role),
             type = "select",
             values = GetCoreProfileValues,
             get = function()
@@ -279,7 +274,7 @@ do
     end
 
     args.general = {
-        name = "General",
+        name = _G.GENERAL,
         type = "group",
         order = nextOrder(),
         args = generalArgs,
@@ -338,15 +333,12 @@ do
 end
 
 args.coreScope = {
-    name = "Core Profile Scope",
+    name = L["Profiles_CoreScope"],
     type = "group",
     order = nextOrder(),
     args = {
         desc = {
-            name = "|cff88ccffCore Profile Scope|r\n\n"
-                .. "Controls the main RealUI AceDB profile (RealUI_ConfigDB). This includes Infobar settings, "
-                .. "FrameMover positions, module toggles, HuD configuration, and all other core settings.\n\n"
-                .. "LibDualSpec integration allows automatic profile switching when you change specializations.",
+            name = L["Profiles_CoreScopeDesc"],
             type = "description",
             fontSize = "medium",
             order = 0,
@@ -388,16 +380,12 @@ do
         end
 
         args.skinsScope = {
-            name = "Skins Profile Scope",
+            name = L["Profiles_SkinsScope"],
             type = "group",
             order = nextOrder(),
             args = {
                 desc = {
-                    name = "|cff88ccffSkins Profile Scope|r\n\n"
-                        .. "Controls appearance settings stored in RealUI_SkinsDB: frame color, button color, "
-                        .. "fonts, UI scale, and addon skin toggles.\n\n"
-                        .. "Skins profiles are typically shared across specializations since appearance "
-                        .. "preferences rarely change between specs.",
+                    name = L["Profiles_SkinsScopeDesc"],
                     type = "description",
                     fontSize = "medium",
                     order = 0,
@@ -408,13 +396,12 @@ do
         args.skinsScope.args.skinsProfiles.order = 1
     else
         args.skinsScope = {
-            name = "Skins Profile Scope",
+            name = L["Profiles_SkinsScope"],
             type = "group",
             order = nextOrder(),
             args = {
                 desc = {
-                    name = "|cff88ccffSkins Profile Scope|r\n\n"
-                        .. "RealUI_Skins is not currently loaded. Skins profile management is unavailable.",
+                    name = L["Profiles_SkinsScopeMissing"],
                     type = "description",
                     fontSize = "medium",
                     order = 0,
@@ -429,32 +416,25 @@ end
 -- ========================================================================
 
 args.actionBarsScope = {
-    name = "Action Bars Profile Scope",
+    name = L["Profiles_BarsScope"],
     type = "group",
     order = nextOrder(),
     args = {
         profileWarning = {
-            name = "|cffff8800Profile management is handled by RealUI's Unified Profile Page. "
-                .. "Do not create or switch profiles from here \226\128\148 use the Unified Profile Page "
-                .. "(Profiles in the list on the left) instead.|r",
+            name = L["Profiles_BarsScopeWarning"],
             type = "description",
             fontSize = "medium",
             order = 0,
         },
         desc = {
-            name = "|cff88ccffAction Bars Profile Scope|r\n\n"
-                .. "RealUI_ActionBars keeps its own profiles in RealUI_ActionBarsDB. "
-                .. "When this scope is linked, the bars profile switches alongside the "
-                .. "Core and Skins scopes on every coordinated switch.\n\n"
-                .. "Click the button below to open the action bar configuration for "
-                .. "per-bar settings.",
+            name = L["Profiles_BarsScopeDesc"],
             type = "description",
             fontSize = "medium",
             order = 1,
         },
         openBars = {
-            name = "Open Action Bar Config",
-            desc = "Opens the RealUI ActionBars configuration.",
+            name = L["Profiles_OpenBars"],
+            desc = L["Profiles_OpenBarsDesc"],
             type = "execute",
             func = function()
                 local AceAddon = _G.LibStub("AceAddon-3.0", true)
@@ -473,77 +453,75 @@ args.actionBarsScope = {
 -- ========================================================================
 
 args.exportImport = {
-    name = "Export / Import",
+    name = L["Profiles_ExportImport"],
     type = "group",
     order = nextOrder(),
     args = {
         desc = {
-            name = "|cffffcc00Profile Export & Import|r\n\n"
-                .. "Export your profile data as a shareable text string, or import a profile from another user. "
-                .. "Export strings use AceSerializer-3.0 with base64 encoding and are safe to paste in chat, forums, or Discord.",
+            name = L["Profiles_ExportImportDesc"],
             type = "description",
             fontSize = "medium",
             order = 0,
         },
         exportCore = {
-            name = "Export Core",
-            desc = "Export the active Core profile to a copyable text string.",
+            name = L["Profiles_ExportCore"],
+            desc = L["Profiles_ExportCoreDesc"],
             type = "execute",
             func = function()
                 local str, err = ProfileExporter:ExportScope(ProfileCoordinator.SCOPE_CORE)
                 if str then
                     lastExportString = str
                 else
-                    lastExportString = "Export failed: " .. tostring(err)
+                    lastExportString = L["Profiles_ExportFailed"]:format(tostring(err))
                 end
             end,
             order = 1,
         },
         exportSkins = {
-            name = "Export Skins",
-            desc = "Export the active Skins profile to a copyable text string.",
+            name = L["Profiles_ExportSkins"],
+            desc = L["Profiles_ExportSkinsDesc"],
             type = "execute",
             func = function()
                 local str, err = ProfileExporter:ExportScope(ProfileCoordinator.SCOPE_SKINS)
                 if str then
                     lastExportString = str
                 else
-                    lastExportString = "Export failed: " .. tostring(err)
+                    lastExportString = L["Profiles_ExportFailed"]:format(tostring(err))
                 end
             end,
             order = 2,
         },
         exportActionBars = {
-            name = "Export Action Bars",
-            desc = "Export the active action bars profile to a copyable text string.",
+            name = L["Profiles_ExportBars"],
+            desc = L["Profiles_ExportBarsDesc"],
             type = "execute",
             func = function()
                 local str, err = ProfileExporter:ExportScope(ProfileCoordinator.SCOPE_ACTIONBARS)
                 if str then
                     lastExportString = str
                 else
-                    lastExportString = "Export failed: " .. tostring(err)
+                    lastExportString = L["Profiles_ExportFailed"]:format(tostring(err))
                 end
             end,
             order = 3,
         },
         exportAll = {
-            name = "Export All Linked",
-            desc = "Export all linked scope profiles into a single combined text string.",
+            name = L["Profiles_ExportAll"],
+            desc = L["Profiles_ExportAllDesc"],
             type = "execute",
             func = function()
                 local str, err = ProfileExporter:ExportAllLinked()
                 if str then
                     lastExportString = str
                 else
-                    lastExportString = "Export failed: " .. tostring(err)
+                    lastExportString = L["Profiles_ExportFailed"]:format(tostring(err))
                 end
             end,
             order = 4,
         },
         exportOutput = {
-            name = "Export String",
-            desc = "Copy this string to share your profile. Click an Export button above to generate.",
+            name = L["Profiles_ExportString"],
+            desc = L["Profiles_ExportStringDesc"],
             type = "input",
             multiline = 8,
             width = "full",
@@ -557,8 +535,8 @@ args.exportImport = {
             order = 6,
         },
         importInput = {
-            name = "Import String",
-            desc = "Paste a RealUI export string here, then click Import to apply it.",
+            name = L["Profiles_ImportString"],
+            desc = L["Profiles_ImportStringDesc"],
             type = "input",
             multiline = 8,
             width = "full",
@@ -569,27 +547,27 @@ args.exportImport = {
             order = 7,
         },
         importButton = {
-            name = "Import",
-            desc = "Validate and import the pasted export string into the current profile.\nPaste the string and click away from the text box first, then click Import.",
+            name = L["Profiles_Import"],
+            desc = L["Profiles_ImportDesc"],
             type = "execute",
             func = function()
                 if not importString or importString == "" then
-                    _G.print("|cffff4444RealUI Profiles:|r No import string provided. Paste a string, click away from the text box, then click Import.")
+                    _G.print(L["Profiles_ImportEmpty"])
                     return
                 end
                 local ok, err = _G.pcall(function()
                     local success, result = ProfileExporter:Import(importString)
                     if success then
                         local scopes = type(result) == "table" and _G.table.concat(result, ", ") or tostring(result)
-                        _G.print("|cff00ff00RealUI Profiles:|r Import successful. Scopes imported: " .. scopes)
+                        _G.print(L["Profiles_ImportDone"]:format(scopes))
                         importString = ""
                         RealUI:ReloadUIDialog()
                     else
-                        _G.print("|cffff4444RealUI Profiles:|r Import failed: " .. tostring(result))
+                        _G.print(L["Profiles_ImportFailed"]:format(tostring(result)))
                     end
                 end)
                 if not ok then
-                    _G.print("|cffff4444RealUI Profiles:|r Import error: " .. tostring(err))
+                    _G.print(L["Profiles_ImportError"]:format(tostring(err)))
                 end
             end,
             order = 8,

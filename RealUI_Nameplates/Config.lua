@@ -1,5 +1,6 @@
 local _, private = ...
 local NP = private.NP
+local L = private.L
 
 --[[ AceConfig panel. AceConfig is not bundled (kept out of the minimal lib set);
      the options register lazily when a config-capable environment is present —
@@ -64,7 +65,7 @@ end
 -- For an option the plates read once, when a plate is made. RealUI asks for the
 -- reload when its settings window closes; without RealUI the text has to do.
 local function NeedsReload(setter, option)
-    option.desc = "|cffffcc00Requires UI reload to take effect.|r"
+    option.desc = "|cffffcc00" .. L["General_NeedsReload"] .. "|r"
     option.set = function(...)
         setter(...)
         local RealUI = _G.RealUI
@@ -81,7 +82,7 @@ local function FontOption(order)
     local gui = _G.LibStub("AceGUI-3.0", true)
     local hasWidget = gui and gui:GetWidgetVersion("LSM30_Font") ~= nil
     return NeedsReload(Set, {
-        type = "select", name = "Font", order = order,
+        type = "select", name = L["Font_Name"], order = order,
         hidden = not lsm,
         dialogControl = hasWidget and "LSM30_Font" or nil,
         values = function()
@@ -98,14 +99,14 @@ local function AuraGroupOptions(displayName, order, maxCap)
     return {
         type = "group", name = displayName, inline = true, order = order,
         args = {
-            enabled = { type = "toggle", name = "Enabled", order = 1 },
-            max = { type = "range", name = "Max shown", min = 1, max = maxCap, step = 1, order = 2 },
+            enabled = { type = "toggle", name = L["General_Enabled"], order = 1 },
+            max = { type = "range", name = L["Auras_MaxShown"], min = 1, max = maxCap, step = 1, order = 2 },
             position = {
-                type = "select", name = "Anchor", order = 3,
+                type = "select", name = L["Auras_Anchor"], order = 3,
                 values = private.auraPositionNames,
             },
             offset = {
-                type = "group", name = "Offset", inline = true, order = 4,
+                type = "group", name = L["Auras_Offset"], inline = true, order = 4,
                 args = {
                     x = { type = "range", name = "X", min = -80, max = 80, step = 1, order = 1 },
                     y = { type = "range", name = "Y", min = -80, max = 80, step = 1, order = 2 },
@@ -131,8 +132,6 @@ local function ResolveSpellInput(text)
     return info and info.spellID
 end
 
-local NOTHING_PICKED = "Remove is greyed out until you pick a spell in the list next to it."
-
 local function SpellListOptions(listKey, displayName, desc, order)
     local selected
     local function List()
@@ -143,8 +142,8 @@ local function SpellListOptions(listKey, displayName, desc, order)
         args = {
             desc = { type = "description", name = desc, order = 0 },
             add = {
-                type = "input", name = "Add spell", order = 1,
-                desc = "Spell ID, or the name of a spell in your spellbook.",
+                type = "input", name = L["SpellList_Add"], order = 1,
+                desc = L["SpellList_AddDesc"],
                 get = function() return "" end,
                 set = function(_, text)
                     local spellID = ResolveSpellInput(text)
@@ -152,12 +151,12 @@ local function SpellListOptions(listKey, displayName, desc, order)
                         List()[spellID] = true
                         RefreshAll()
                     else
-                        _G.print("|cff30d0ffRealUI Nameplates|r: no spell found for \"" .. _G.tostring(text) .. "\".")
+                        _G.print("|cff30d0ffRealUI Nameplates|r: " .. L["Chat_SpellNotFound"]:format(_G.tostring(text)))
                     end
                 end,
             },
             spells = {
-                type = "select", name = "Spells", order = 2,
+                type = "select", name = L["SpellList_Spells"], order = 2,
                 values = function()
                     local values = {}
                     for spellID, enabled in _G.next, List() do
@@ -169,8 +168,8 @@ local function SpellListOptions(listKey, displayName, desc, order)
                 set = function(_, spellID) selected = spellID end,
             },
             remove = {
-                type = "execute", name = "Remove", order = 3,
-                desc = "Take the picked spell off this list. " .. NOTHING_PICKED,
+                type = "execute", name = L["SpellList_Remove"], order = 3,
+                desc = L["SpellList_RemoveDesc"] .. " " .. L["SpellList_NothingPicked"],
                 disabled = function() return not (selected and List()[selected]) end,
                 func = function()
                     List()[selected] = nil
@@ -180,7 +179,7 @@ local function SpellListOptions(listKey, displayName, desc, order)
             },
             -- Text, as a greyed button has no tooltip.
             removeLocked = {
-                type = "description", name = NOTHING_PICKED, order = 4, arg = "lock",
+                type = "description", name = L["SpellList_NothingPicked"], order = 4, arg = "lock",
                 hidden = function() return (selected and List()[selected]) and true or false end,
             },
         },
@@ -188,25 +187,23 @@ local function SpellListOptions(listKey, displayName, desc, order)
 end
 
 local function MyDebuffOptions(order)
-    local options = AuraGroupOptions("My debuffs", order, 12)
+    local options = AuraGroupOptions(L["Auras_MyDebuffs"], order, 12)
     local args = options.args
     args.show = {
-        type = "select", name = "Show", order = 1.5,
-        desc = "Important: the debuffs Blizzard marks as worth tracking for your class, the same list"
-            .. " Blizzard's own nameplates use. Minor procs and secondary effects stay off the plate."
-            .. "\n\nAll mine: every debuff you or your pet cast.",
-        values = { important = "Important to my class", all = "All mine" },
+        type = "select", name = L["Auras_Show"], order = 1.5,
+        desc = L["Auras_ShowDesc"],
+        values = { important = L["Auras_ShowImportant"], all = L["Auras_ShowAll"] },
         sorting = { "important", "all" },
     }
     args.sort = {
-        type = "select", name = "Sort by", order = 1.6,
-        desc = "Time remaining puts the debuff closest to running out first.",
+        type = "select", name = L["Auras_SortBy"], order = 1.6,
+        desc = L["Auras_SortByDesc"],
         values = private.auraSortNames,
     }
-    args.alwaysShow = SpellListOptions("alwaysShow", "Always show",
-        "Shown even when Blizzard does not mark them as important. Only used with Show: Important.", 5)
-    args.neverShow = SpellListOptions("neverShow", "Never show",
-        "Hidden from this row whatever the Show setting. Wins over Always show.", 6)
+    args.alwaysShow = SpellListOptions("alwaysShow", L["SpellList_Always"],
+        L["SpellList_AlwaysDesc"], 5)
+    args.neverShow = SpellListOptions("neverShow", L["SpellList_Never"],
+        L["SpellList_NeverDesc"], 6)
     return options
 end
 
@@ -219,164 +216,164 @@ local function BuildOptions()
         args = {
             scopeNote = {
                 type = "description", order = 0, fontSize = "medium",
-                name = "|cffffcc00Saved for:|r all characters on this account, on both layouts.",
+                name = L["General_SavedFor"],
             },
             enemy = {
-                type = "group", name = "Enemy", order = 10,
+                type = "group", name = L["Pages_Enemy"], order = 10,
                 args = {
                     health = {
-                        type = "group", name = "Health bar", inline = true, order = 10,
+                        type = "group", name = L["Health_Bar"], inline = true, order = 10,
                         args = {
-                            width  = { type = "range", name = "Width",  min = 60, max = 220, step = 1, order = 1 },
-                            height = { type = "range", name = "Height", min = 4,  max = 30,  step = 1, order = 2 },
-                            absorb = { type = "toggle", name = "Absorb overlay", order = 3 },
+                            width  = { type = "range", name = L["General_Width"],  min = 60, max = 220, step = 1, order = 1 },
+                            height = { type = "range", name = L["General_Height"], min = 4,  max = 30,  step = 1, order = 2 },
+                            absorb = { type = "toggle", name = L["Health_Absorb"], order = 3 },
                         },
                     },
                     execute = {
-                        type = "group", name = "Execute range", inline = true, order = 20,
+                        type = "group", name = L["Execute_Range"], inline = true, order = 20,
                         args = {
-                            enabled   = { type = "toggle", name = "Enabled", order = 1 },
-                            threshold = { type = "range", name = "Threshold", min = 0.1, max = 0.5, step = 0.05, isPercent = true, order = 2 },
+                            enabled   = { type = "toggle", name = L["General_Enabled"], order = 1 },
+                            threshold = { type = "range", name = L["Execute_Threshold"], min = 0.1, max = 0.5, step = 0.05, isPercent = true, order = 2 },
                         },
                     },
                     classPower = {
-                        type = "group", name = "Combo points / class power", inline = true, order = 25,
+                        type = "group", name = L["ClassPower_Title"], inline = true, order = 25,
                         args = {
                             enabled = {
-                                type = "toggle", name = "Enabled", order = 1,
-                                desc = "Your combo points or class resource (holy power, chi, arcane charges, soul shards, essence) as pips along the bottom of your target's health bar.",
+                                type = "toggle", name = L["General_Enabled"], order = 1,
+                                desc = L["ClassPower_EnabledDesc"],
                             },
-                            height = { type = "range", name = "Height", min = 2, max = 8, step = 1, order = 2 },
+                            height = { type = "range", name = L["General_Height"], min = 2, max = 8, step = 1, order = 2 },
                             position = {
-                                type = "select", name = "Position", order = 3,
-                                desc = "Inside the bottom edge of the health bar, or below it. Below moves the castbar and power bar down on every enemy plate to make room.",
-                                values = { inside = "Inside health bar", below = "Below health bar" },
+                                type = "select", name = L["ClassPower_Position"], order = 3,
+                                desc = L["ClassPower_PositionDesc"],
+                                values = { inside = L["ClassPower_Inside"], below = L["ClassPower_Below"] },
                                 sorting = { "inside", "below" },
                             },
                         },
                     },
                     castbar = {
-                        type = "group", name = "Castbar", inline = true, order = 30,
+                        type = "group", name = L["Castbar_Title"], inline = true, order = 30,
                         args = {
-                            enabled = { type = "toggle", name = "Enabled", order = 1 },
-                            icon    = { type = "toggle", name = "Cast icon", order = 2 },
-                            height  = { type = "range", name = "Height", min = 3, max = 20, step = 1, order = 3 },
+                            enabled = { type = "toggle", name = L["General_Enabled"], order = 1 },
+                            icon    = { type = "toggle", name = L["Castbar_Icon"], order = 2 },
+                            height  = { type = "range", name = L["General_Height"], min = 3, max = 20, step = 1, order = 3 },
                             colors = {
-                                type = "group", name = "Cast bar colors", inline = true, order = 4,
+                                type = "group", name = L["Castbar_Colors"], inline = true, order = 4,
                                 get = GetColor, set = SetColor,
                                 args = {
                                     interruptReady    = {
-                                        type = "color", name = "Interrupt ready", order = 1,
-                                        desc = "A cast you can interrupt now.",
+                                        type = "color", name = L["Castbar_InterruptReady"], order = 1,
+                                        desc = L["Castbar_InterruptReadyDesc"],
                                     },
                                     interruptNotReady = {
-                                        type = "color", name = "Interrupt not ready", order = 2,
-                                        desc = "A cast that can be interrupted while your interrupt is on cooldown, or you have none.",
+                                        type = "color", name = L["Castbar_InterruptNotReady"], order = 2,
+                                        desc = L["Castbar_InterruptNotReadyDesc"],
                                     },
-                                    empowered         = { type = "color", name = "Empowered", order = 3 },
+                                    empowered         = { type = "color", name = L["Castbar_Empowered"], order = 3 },
                                     uninterruptible   = NeedsReload(SetColor, {
-                                        type = "color", name = "Uninterruptible", order = 4,
+                                        type = "color", name = L["Castbar_Uninterruptible"], order = 4,
                                     }),
                                     interrupted       = NeedsReload(SetColor, {
-                                        type = "color", name = "Interrupted", order = 5,
+                                        type = "color", name = L["Castbar_Interrupted"], order = 5,
                                     }),
                                 },
                             },
                         },
                     },
                     power = {
-                        type = "group", name = "Power bar", inline = true, order = 35,
+                        type = "group", name = L["PowerBar_Title"], inline = true, order = 35,
                         args = {
                             enabled = {
-                                type = "toggle", name = "Enabled", order = 1,
-                                desc = "A small bar under the health bar of enemies that use mana.",
+                                type = "toggle", name = L["General_Enabled"], order = 1,
+                                desc = L["PowerBar_EnabledDesc"],
                             },
                         },
                     },
                     auras = {
-                        type = "group", name = "Auras", inline = true, order = 40,
+                        type = "group", name = L["Auras_Title"], inline = true, order = 40,
                         args = {
                             size = NeedsReload(Set, {
-                                type = "range", name = "Icon size", min = 12, max = 32, step = 1,
+                                type = "range", name = L["Auras_IconSize"], min = 12, max = 32, step = 1,
                                 order = 1,
                             }),
                             myDebuffs    = MyDebuffOptions(2),
-                            crowdControl = AuraGroupOptions("Crowd control", 3, 8),
-                            buffs        = AuraGroupOptions("Dispellable/enrage buffs", 4, 8),
+                            crowdControl = AuraGroupOptions(L["Auras_CrowdControl"], 3, 8),
+                            buffs        = AuraGroupOptions(L["Auras_Buffs"], 4, 8),
                         },
                     },
                     texts = {
-                        type = "group", name = "Texts", inline = true, order = 50,
+                        type = "group", name = L["Texts_Title"], inline = true, order = 50,
                         args = {
                             healthPercent = {
-                                type = "toggle", name = "Health percent", order = 1,
-                                desc = "Health percent right of the bar. Works in dungeons and raids too: it is read through the game's secret-safe percent API.",
+                                type = "toggle", name = L["Texts_HealthPercent"], order = 1,
+                                desc = L["Texts_HealthPercentDesc"],
                             },
                             healthValues  = {
-                                type = "toggle", name = "Health values", order = 1.5,
-                                desc = "Current and maximum health plus the percent (\"15.2K - 45.5K - 33%\"), inside the health bar.",
+                                type = "toggle", name = L["Texts_HealthValues"], order = 1.5,
+                                desc = L["Texts_HealthValuesDesc"],
                             },
                             level         = {
-                                type = "toggle", name = "Mob level", order = 1.7,
-                                desc = "The mob's level in front of its name, colored by difficulty: gray gives no XP, green is easy, yellow is even, orange and red are higher. \"??\" is a boss or a mob far above you.",
+                                type = "toggle", name = L["Texts_Level"], order = 1.7,
+                                desc = L["Texts_LevelDesc"],
                             },
-                            spellName     = { type = "toggle", name = "Cast spell name", order = 2 },
+                            spellName     = { type = "toggle", name = L["Texts_SpellName"], order = 2 },
                             castTarget    = {
-                                type = "toggle", name = "Cast target name", order = 3,
-                                desc = "Shows who the cast is aimed at, in their class color, on the right under the cast bar.",
+                                type = "toggle", name = L["Texts_CastTarget"], order = 3,
+                                desc = L["Texts_CastTargetDesc"],
                             },
                         },
                     },
                     markers = {
-                        type = "group", name = "Markers", inline = true, order = 60,
+                        type = "group", name = L["Markers_Title"], inline = true, order = 60,
                         args = {
-                            quest    = { type = "toggle", name = "Quest objective", order = 1 },
-                            raidIcon = { type = "toggle", name = "Raid target icon", order = 2 },
-                            rare     = { type = "toggle", name = "Rare/elite", order = 3 },
+                            quest    = { type = "toggle", name = L["Markers_Quest"], order = 1 },
+                            raidIcon = { type = "toggle", name = L["Markers_RaidIcon"], order = 2 },
+                            rare     = { type = "toggle", name = L["Markers_Rare"], order = 3 },
                             stealthDetection = {
-                                type = "toggle", name = "Stealth detection", order = 4,
-                                desc = "An eye after the name of a unit that sees through stealth (guards with Heightened stealth detection). Most mobs detect stealth by level and show no eye.",
+                                type = "toggle", name = L["Markers_Stealth"], order = 4,
+                                desc = L["Markers_StealthDesc"],
                             },
                         },
                     },
                     colors = {
-                        type = "group", name = "Colors", inline = true, order = 70,
+                        type = "group", name = L["Colors_Title"], inline = true, order = 70,
                         get = GetColor, set = SetColor,
                         args = {
                             execute = {
-                                type = "color", name = "Execute (out of combat)", order = 1,
-                                desc = "The health bar of a unit in execute range that is not in combat.",
+                                type = "color", name = L["Colors_Execute"], order = 1,
+                                desc = L["Colors_ExecuteDesc"],
                             },
                             executeCombat = {
-                                type = "color", name = "Execute (in combat)", order = 1.5,
-                                desc = "The health bar of a unit in execute range that is in combat.",
+                                type = "color", name = L["Colors_ExecuteCombat"], order = 1.5,
+                                desc = L["Colors_ExecuteCombatDesc"],
                             },
                             cast    = {
-                                type = "color", name = "Health bar while casting", order = 2,
-                                desc = "The health bar of a unit that is casting. The cast bar has its own colors, under Castbar.",
+                                type = "color", name = L["Colors_Cast"], order = 2,
+                                desc = L["Colors_CastDesc"],
                             },
-                            tapped  = { type = "color", name = "Tapped", order = 3 },
+                            tapped  = { type = "color", name = L["Colors_Tapped"], order = 3 },
                             threat = {
-                                type = "group", name = "Threat", inline = true, order = 4,
+                                type = "group", name = L["Threat_Title"], inline = true, order = 4,
                                 args = {
-                                    enabled    = { type = "toggle", name = "Threat coloring", get = Get, set = Set, order = 1 },
-                                    warning    = { type = "color", name = "Warning", order = 2 },
-                                    transition = { type = "color", name = "Transition", order = 3 },
-                                    safe       = { type = "color", name = "Safe (tank)", order = 4 },
-                                    offtank    = { type = "color", name = "Off-tank", order = 5 },
+                                    enabled    = { type = "toggle", name = L["Threat_Enabled"], get = Get, set = Set, order = 1 },
+                                    warning    = { type = "color", name = L["Threat_Warning"], order = 2 },
+                                    transition = { type = "color", name = L["Threat_Transition"], order = 3 },
+                                    safe       = { type = "color", name = L["Threat_Safe"], order = 4 },
+                                    offtank    = { type = "color", name = L["Threat_OffTank"], order = 5 },
                                 },
                             },
                             reaction = {
-                                type = "group", name = "Reaction", inline = true, order = 5,
+                                type = "group", name = L["Reaction_Title"], inline = true, order = 5,
                                 args = {
                                     desc = {
                                         type = "description", order = 0,
-                                        name = "For units that no class, tapped or threat color applies to. Friendly also colors friendly names without a class.",
+                                        name = L["Reaction_Desc"],
                                     },
-                                    hostile    = { type = "color", name = "Hostile", order = 1 },
-                                    unfriendly = { type = "color", name = "Unfriendly", order = 2 },
-                                    neutral    = { type = "color", name = "Neutral", order = 3 },
-                                    friendly   = { type = "color", name = "Friendly", order = 4 },
+                                    hostile    = { type = "color", name = L["Reaction_Hostile"], order = 1 },
+                                    unfriendly = { type = "color", name = L["Reaction_Unfriendly"], order = 2 },
+                                    neutral    = { type = "color", name = L["Reaction_Neutral"], order = 3 },
+                                    friendly   = { type = "color", name = L["Reaction_Friendly"], order = 4 },
                                 },
                             },
                         },
@@ -384,43 +381,43 @@ local function BuildOptions()
                 },
             },
             friendly = {
-                type = "group", name = "Friendly", order = 20,
+                type = "group", name = L["Pages_Friendly"], order = 20,
                 args = {
-                    desc = { type = "description", name = "Friendly plates are name-only by design.", order = 0 },
+                    desc = { type = "description", name = L["Friendly_Desc"], order = 0 },
                     showInInstances = {
-                        type = "toggle", name = "Show in instances", order = 1,
-                        desc = "Takes effect for newly shown plates.",
+                        type = "toggle", name = L["Friendly_Instances"], order = 1,
+                        desc = L["Friendly_InstancesDesc"],
                     },
-                    targetGlow = { type = "toggle", name = "Target glow", order = 2 },
+                    targetGlow = { type = "toggle", name = L["Friendly_TargetGlow"], order = 2 },
                 },
             },
             alpha = {
-                type = "group", name = "Alpha", order = 30,
+                type = "group", name = L["Pages_Alpha"], order = 30,
                 args = {
-                    outOfRange = { type = "range", name = "Out of range", min = 0.1, max = 1, step = 0.05, order = 1 },
-                    noCombat   = { type = "range", name = "Not in combat", min = 0.1, max = 1, step = 0.05, order = 2 },
-                    notTarget  = { type = "range", name = "Not target", min = 0.1, max = 1, step = 0.05, order = 3 },
-                    casting    = { type = "range", name = "While casting, at least", min = 0.1, max = 1, step = 0.05, order = 4,
-                        desc = "A unit that is casting is never fainter than this, whatever the three above say." },
+                    outOfRange = { type = "range", name = L["Alpha_OutOfRange"], min = 0.1, max = 1, step = 0.05, order = 1 },
+                    noCombat   = { type = "range", name = L["Alpha_NoCombat"], min = 0.1, max = 1, step = 0.05, order = 2 },
+                    notTarget  = { type = "range", name = L["Alpha_NotTarget"], min = 0.1, max = 1, step = 0.05, order = 3 },
+                    casting    = { type = "range", name = L["Alpha_Casting"], min = 0.1, max = 1, step = 0.05, order = 4,
+                        desc = L["Alpha_CastingDesc"] },
                 },
             },
             target = {
-                type = "group", name = "Target", order = 40,
+                type = "group", name = L["Pages_Target"], order = 40,
                 get = GetColor, set = SetColor,
                 args = {
-                    highlight = { type = "color", name = "Highlight color", order = 1 },
+                    highlight = { type = "color", name = L["Target_Highlight"], order = 1 },
                 },
             },
             font = {
-                type = "group", name = "Font", order = 50,
+                type = "group", name = L["Pages_Font"], order = 50,
                 args = {
                     name = FontOption(1),
                     outline = NeedsReload(Set, {
-                        type = "select", name = "Outline", order = 2,
-                        values = { [""] = "None", OUTLINE = "Outline", THICKOUTLINE = "Thick outline" },
+                        type = "select", name = L["Font_Outline"], order = 2,
+                        values = { [""] = L["Font_OutlineNone"], OUTLINE = L["Font_OutlineThin"], THICKOUTLINE = L["Font_OutlineThick"] },
                         sorting = { "", "OUTLINE", "THICKOUTLINE" },
                     }),
-                    shadow = NeedsReload(Set, { type = "toggle", name = "Shadow", order = 3 }),
+                    shadow = NeedsReload(Set, { type = "toggle", name = L["Font_Shadow"], order = 3 }),
                 },
             },
         },
@@ -447,14 +444,14 @@ end
 function private.OpenConfig()
     local prefix = "|cff30d0ffRealUI Nameplates|r: "
     if not NP:IsEnabled() then
-        _G.print(prefix .. "standing down because another nameplate addon is on. Turn that addon off and reload to use these settings.")
+        _G.print(prefix .. L["Chat_StandingDown"])
         return
     end
     -- AceConfig ships in RealUI_Config, which loads on demand and, as from
     -- /realui, not in combat.
     if not EnsureRegistered() then
         if _G.InCombatLockdown() then
-            _G.print(prefix .. "the settings cannot be opened for the first time in combat.")
+            _G.print(prefix .. L["Chat_NotFirstInCombat"])
             return
         end
         _G.C_AddOns.LoadAddOn("RealUI_Config")
@@ -467,7 +464,7 @@ function private.OpenConfig()
             RealUI:HookReloadPrompt(window.frame)
         end
     else
-        _G.print(prefix .. "config requires AceConfig (load RealUI_Config or any Ace3 config addon).")
+        _G.print(prefix .. L["Chat_NoAceConfig"])
     end
 end
 
@@ -482,15 +479,15 @@ do
     title:SetText("RealUI Nameplates")
     local text = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    text:SetText("These settings have a window of their own. /rnp opens it too.")
+    text:SetText(L["Window_OwnWindow"])
 
     local button = _G.CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
     button:SetSize(180, 24)
     button:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -12)
-    button:SetText("Open the settings")
+    button:SetText(L["Window_Open"])
     button:SetScript("OnClick", function()
         if _G.InCombatLockdown() then
-            _G.print("|cff30d0ffRealUI Nameplates|r: the settings cannot be opened in combat.")
+            _G.print("|cff30d0ffRealUI Nameplates|r: " .. L["Chat_NotInCombat"])
             return
         end
         private.OpenConfig()

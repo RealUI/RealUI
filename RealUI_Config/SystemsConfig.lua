@@ -23,17 +23,17 @@ local function CreateSystemsConfig()
     end
 
     local systemsConfig = {
-        name = "Systems",
+        name = L["Pages_Systems"],
         type = "group",
         order = 100,
         args = {
             header = {
-                name = "Advanced System Configuration",
+                name = L["Systems_Header"],
                 type = "header",
                 order = 1,
             },
             desc = {
-                name = "Configure advanced RealUI systems including modules, performance monitoring, profiles, and layouts.",
+                name = L["Systems_Desc"],
                 type = "description",
                 fontSize = "medium",
                 order = 2,
@@ -44,17 +44,17 @@ local function CreateSystemsConfig()
     -- Module Framework Configuration
     if RealUI.ModuleFramework then
         systemsConfig.args.moduleFramework = {
-            name = "Module Framework",
+            name = L["Systems_ModuleFramework"],
             type = "group",
             order = 10,
             args = {
                 header = {
-                    name = "Module Framework",
+                    name = L["Systems_ModuleFramework"],
                     type = "header",
                     order = 1,
                 },
                 status = {
-                    name = "Status",
+                    name = _G.STATUS,
                     type = "group",
                     inline = true,
                     order = 10,
@@ -62,8 +62,8 @@ local function CreateSystemsConfig()
                         info = {
                             name = function()
                                 local status = RealUI.ModuleFramework:GetFrameworkStatus()
-                                return ("Initialized: %s\nTotal Modules: %d\nEnabled: %d\nDisabled: %d"):format(
-                                    status.initialized and "Yes" or "No",
+                                return L["Systems_ModuleCounts"]:format(
+                                    status.initialized and _G.YES or _G.NO,
                                     status.totalModules,
                                     status.enabledModules,
                                     status.disabledModules
@@ -76,13 +76,13 @@ local function CreateSystemsConfig()
                     },
                 },
                 modules = {
-                    name = "Registered Modules",
+                    name = L["Systems_ModuleList"],
                     type = "group",
                     inline = true,
                     order = 20,
                     args = {
                         refresh = {
-                            name = "Refresh",
+                            name = _G.REFRESH,
                             type = "execute",
                             func = function()
                                 -- Force options refresh
@@ -98,10 +98,10 @@ local function CreateSystemsConfig()
         -- A module with a page is switched there and only shows its state here
         -- (SP-D10). The others have no page, so this is their switch.
         local modulePages = {
-            CooldownCount = { target = "cooldown", place = "Extras > Cooldown Count" },
-            EventNotifier = { target = "eventNotify", place = "Extras > Event Notifier" },
-            FrameMover = { target = "frameMover", place = "Frames and positions > Frame Mover" },
-            SpellAlerts = { target = "spellAlerts", place = "HuD > Spell Alerts" },
+            CooldownCount = { target = "cooldown", place = L["Pages_Extras"] .. " > " .. L["Tweaks_CooldownCount"] },
+            EventNotifier = { target = "eventNotify", place = L["Pages_Extras"] .. " > " .. L["Systems_ModuleEventNotifier"] },
+            FrameMover = { target = "frameMover", place = L["Pages_Frames"] .. " > " .. L["Systems_ModuleFrameMover"] },
+            SpellAlerts = { target = "spellAlerts", place = L["Pages_HuD"] .. " > " .. _G.COMBAT_TEXT_SHOW_REACTIVES_TEXT },
         }
         local moduleNames = {
             ActionBars = L["Systems_ModuleActionBars"],
@@ -125,7 +125,7 @@ local function CreateSystemsConfig()
                 moduleArgs[name] = {
                     name = function()
                         local isEnabled = RealUI.ModuleFramework:GetModuleState(name) == "enabled"
-                        return ("%s: %s. Change it on %s."):format(label, isEnabled and "on" or "off", page.place)
+                        return (isEnabled and L["Systems_ModuleOn"] or L["Systems_ModuleOff"]):format(label, page.place)
                     end,
                     type = "description",
                     width = "double",
@@ -133,7 +133,7 @@ local function CreateSystemsConfig()
                     order = order,
                 }
                 moduleArgs[name.."Page"] = {
-                    name = "Open its page",
+                    name = L["Systems_OpenPage"],
                     type = "execute",
                     func = function() private.OpenPage(page.target) end,
                     order = order + 1,
@@ -141,7 +141,7 @@ local function CreateSystemsConfig()
             else
                 moduleArgs[name] = RealUI.NeedsReload({
                     name = label,
-                    desc = ("Type: %s\nState: %s"):format(info.type, state),
+                    desc = L["Systems_ModuleState"]:format(info.type, state),
                     type = "toggle",
                     width = "full",
                     get = function()
@@ -168,12 +168,12 @@ local function CreateSystemsConfig()
     -- Performance Monitor Configuration
     if RealUI.PerformanceMonitor then
         systemsConfig.args.performance = {
-            name = "Performance Monitor",
+            name = L["Systems_PerformanceMonitor"],
             type = "group",
             order = 20,
             args = {
                 header = {
-                    name = "Performance Monitor",
+                    name = L["Systems_PerformanceMonitor"],
                     type = "header",
                     order = 1,
                 },
@@ -201,7 +201,7 @@ local function CreateSystemsConfig()
                     end,
                 },
                 stats = {
-                    name = "Current Statistics",
+                    name = L["Systems_Statistics"],
                     type = "group",
                     inline = true,
                     order = 10,
@@ -210,7 +210,7 @@ local function CreateSystemsConfig()
                             name = function()
                                 local perfData = RealUI.PerformanceMonitor:GetPerformanceData()
                                 if perfData then
-                                    return ("Memory: %.2f MB (Peak: %.2f MB)\nCPU: %.2f ms (Peak: %.2f ms)\nFramerate: %.1f FPS (Min: %.1f FPS)"):format(
+                                    return L["Systems_StatisticsText"]:format(
                                         (perfData.memory.current or 0) / 1024,
                                         (perfData.memory.peak or 0) / 1024,
                                         perfData.cpu.current or 0,
@@ -219,7 +219,7 @@ local function CreateSystemsConfig()
                                         perfData.framerate.min or 0
                                     )
                                 else
-                                    return "Performance data not available"
+                                    return L["Systems_StatisticsNone"]
                                 end
                             end,
                             type = "description",
@@ -227,7 +227,7 @@ local function CreateSystemsConfig()
                             order = 1,
                         },
                         refresh = {
-                            name = "Refresh",
+                            name = _G.REFRESH,
                             type = "execute",
                             func = function()
                                 _G.LibStub("AceConfigRegistry-3.0"):NotifyChange("RealUI")
@@ -248,35 +248,35 @@ local function CreateSystemsConfig()
     -- See design: Duplication Resolution Matrix — GC Mode.
     do
         local gcModeValues = {
-            smooth  = "Smooth (recommended) — frequent small GC passes, reduces large stutter spikes",
-            default = "Default — standard Lua GC behavior, may cause occasional large pauses",
-            combat  = "Combat Pause — disables GC during combat, runs cleanup after. Risky at high memory",
+            smooth  = L["Systems_GCSmooth"],
+            default = L["Systems_GCDefault"],
+            combat  = L["Systems_GCCombat"],
         }
 
         systemsConfig.args.gcTuning = {
-            name = "GC Tuning",
+            name = L["Systems_GCTuning"],
             type = "group",
             order = 25,
             args = {
                 header = {
-                    name = "Garbage Collection Tuning",
+                    name = L["Systems_GCHeader"],
                     type = "header",
                     order = 1,
                 },
                 desc = {
-                    name = "Controls how Lua's garbage collector runs. This affects microstutter caused by memory cleanup. Changes take effect immediately and are saved across sessions.",
+                    name = L["Systems_GCDesc"],
                     type = "description",
                     fontSize = "medium",
                     order = 2,
                 },
                 sharedNote = {
-                    name = "|cffffcc00Shared setting:|r This GC mode is stored in the shared configuration (AuroraConfig.gcMode). If you later switch to running Aurora standalone, this setting carries over automatically.",
+                    name = L["Systems_GCShared"],
                     type = "description",
                     order = 3,
                 },
                 mode = {
-                    name = "GC Mode",
-                    desc = "Smooth: smaller, more frequent GC passes (best for most users).\nDefault: standard Lua behavior, can cause 30-80ms stalls at high memory.\nCombat Pause: stops GC during combat entirely — zero GC stutter in combat but memory grows unchecked. Use with caution above 500MB addon memory.",
+                    name = L["Systems_GCMode"],
+                    desc = L["Systems_GCModeDesc"],
                     type = "select",
                     width = "full",
                     values = gcModeValues,
@@ -294,14 +294,14 @@ local function CreateSystemsConfig()
                 currentInfo = {
                     name = function()
                         local mem = _G.collectgarbage("count")
-                        return ("Current addon memory: %.1f MB"):format(mem / 1024)
+                        return L["Systems_GCMemory"]:format(mem / 1024)
                     end,
                     type = "description",
                     fontSize = "medium",
                     order = 20,
                 },
                 note = {
-                    name = "\n|cffffcc00Note:|r If you use many addons (500MB+), 'Smooth' is recommended. 'Combat Pause' can cause a large stutter when combat ends as all deferred garbage is collected at once.",
+                    name = "\n" .. L["Systems_GCNote"],
                     type = "description",
                     order = 30,
                 },
@@ -311,15 +311,12 @@ local function CreateSystemsConfig()
 
     -- Profile System Configuration — redirected to Unified Profile Page
     systemsConfig.args.profiles = {
-        name = "Profile System",
+        name = L["Systems_Profiles"],
         type = "group",
         order = 30,
         args = {
             redirect = {
-                name = "|cffffcc00Profile management has moved|r\n\n"
-                    .. "All profile management is now handled by the Unified Profile Page.\n\n"
-                    .. "Open the |cff88ccffProfiles|r page to manage Core, Skins, and Action Bars profiles, "
-                    .. "DualSpec mappings, scope link toggles, and export/import.",
+                name = L["Systems_ProfilesMoved"],
                 type = "description",
                 fontSize = "medium",
                 order = 1,
@@ -330,17 +327,17 @@ local function CreateSystemsConfig()
     -- Layout Manager Configuration
     if RealUI.LayoutManager then
         systemsConfig.args.layout = {
-            name = "Layout Manager",
+            name = L["Systems_LayoutManager"],
             type = "group",
             order = 40,
             args = {
                 header = {
-                    name = "Layout Manager",
+                    name = L["Systems_LayoutManager"],
                     type = "header",
                     order = 1,
                 },
                 current = {
-                    name = "Current Layout",
+                    name = L["Systems_LayoutCurrent"],
                     type = "group",
                     inline = true,
                     order = 10,
@@ -349,7 +346,7 @@ local function CreateSystemsConfig()
                             name = function()
                                 local current = RealUI.LayoutManager:GetCurrentLayout()
                                 local name = RealUI.LayoutManager:GetCurrentLayoutName()
-                                return ("Layout: %d - %s"):format(current, name)
+                                return L["Systems_LayoutText"]:format(current, name)
                             end,
                             type = "description",
                             fontSize = "medium",
@@ -358,13 +355,13 @@ local function CreateSystemsConfig()
                     },
                 },
                 switch = {
-                    name = "Switch Layout",
+                    name = L["Systems_LayoutSwitch"],
                     type = "group",
                     inline = true,
                     order = 20,
                     args = {
                         dps = {
-                            name = "DPS/Tank Layout",
+                            name = L["Systems_LayoutDPSTank"],
                             type = "execute",
                             func = function()
                                 RealUI.LayoutManager:SwitchToDPSTankLayout()
@@ -372,7 +369,7 @@ local function CreateSystemsConfig()
                             order = 1,
                         },
                         healing = {
-                            name = "Healing Layout",
+                            name = L["Systems_LayoutHealing"],
                             type = "execute",
                             func = function()
                                 RealUI.LayoutManager:SwitchToHealingLayout()
@@ -380,7 +377,7 @@ local function CreateSystemsConfig()
                             order = 2,
                         },
                         toggle = {
-                            name = "Toggle Layout",
+                            name = L["Systems_LayoutToggle"],
                             type = "execute",
                             func = function()
                                 RealUI.LayoutManager:ToggleLayout()
@@ -395,17 +392,17 @@ local function CreateSystemsConfig()
 
     -- Display Wizard Configuration (replaces Resolution Optimizer)
     systemsConfig.args.displayWizard = {
-        name = "Display Setup",
+        name = L["DisplaySetup"],
         type = "group",
         order = 50,
         args = {
             header = {
-                name = "Display Setup",
+                name = L["DisplaySetup"],
                 type = "header",
                 order = 1,
             },
             current = {
-                name = "Current Display",
+                name = L["Systems_DisplayCurrent"],
                 type = "group",
                 inline = true,
                 order = 10,
@@ -418,12 +415,12 @@ local function CreateSystemsConfig()
                                 local preset = RealUI.DisplayPresets and RealUI.DisplayPresets.GetById(display.presetId)
                                 local presetName = preset and preset.name or display.presetId
                                 local colorMode = RealUI.DisplayPresets.GetColorMode()
-                                return ("Screen: %dx%d\nPreset: %s\nColor mode: %s\nScale: %.2g  |  Font: %.2g"):format(
+                                return L["Systems_DisplayText"]:format(
                                     width, height, presetName, colorMode,
                                     display.customScale or 1.0, display.fontScale or 1.0
                                 )
                             else
-                                return ("Screen: %dx%d\nNo display preset configured"):format(width, height)
+                                return L["Systems_DisplayNone"]:format(width, height)
                             end
                         end,
                         type = "description",
@@ -433,14 +430,14 @@ local function CreateSystemsConfig()
                 },
             },
             actions = {
-                name = "Actions",
+                name = L["Systems_Actions"],
                 type = "group",
                 inline = true,
                 order = 20,
                 args = {
                     openWizard = {
-                        name = "Open Display Setup",
-                        desc = "Open the display preset selector to change resolution, scale, and HDR settings",
+                        name = L["Systems_DisplayOpen"],
+                        desc = L["Systems_DisplayOpenDesc"],
                         type = "execute",
                         func = function()
                             if RealUI.DisplayStage then
@@ -457,23 +454,23 @@ local function CreateSystemsConfig()
     -- Compatibility Manager Configuration
     if RealUI.CompatibilityManager then
         systemsConfig.args.compatibility = {
-            name = "Compatibility",
+            name = L["Systems_Compatibility"],
             type = "group",
             order = 60,
             args = {
                 header = {
-                    name = "Compatibility Manager",
+                    name = L["Systems_CompatibilityManager"],
                     type = "header",
                     order = 1,
                 },
                 check = {
-                    name = "Compatibility Check",
+                    name = L["Systems_CompatibilityCheck"],
                     type = "group",
                     inline = true,
                     order = 10,
                     args = {
                         run = {
-                            name = "Check Compatibility",
+                            name = L["Systems_CompatibilityRun"],
                             type = "execute",
                             func = function()
                                 local issues = RealUI.CompatibilityManager:CheckCompatibility()
@@ -482,7 +479,7 @@ local function CreateSystemsConfig()
                                         _G.print(("[%s] %s: %s"):format(issue.severity, issue.addon, issue.message))
                                     end
                                 else
-                                    _G.print("No compatibility issues detected")
+                                    _G.print(L["Systems_CompatibilityNone"])
                                 end
                             end,
                             order = 1,
@@ -496,17 +493,17 @@ local function CreateSystemsConfig()
     -- Deployment Validator Configuration
     if RealUI.DeploymentValidator then
         systemsConfig.args.deployment = {
-            name = "Deployment",
+            name = L["Systems_Deployment"],
             type = "group",
             order = 70,
             args = {
                 header = {
-                    name = "Deployment Validator",
+                    name = L["Systems_DeploymentValidator"],
                     type = "header",
                     order = 1,
                 },
                 validation = {
-                    name = "Validation Status",
+                    name = L["Systems_Validation"],
                     type = "group",
                     inline = true,
                     order = 10,
@@ -514,9 +511,9 @@ local function CreateSystemsConfig()
                         status = {
                             name = function()
                                 local state = RealUI.DeploymentValidator:GetValidationState()
-                                return ("Validated: %s\nPassed: %s\nErrors: %d\nWarnings: %d"):format(
-                                    state.validated and "Yes" or "No",
-                                    state.passed and "Yes" or "No",
+                                return L["Systems_ValidationText"]:format(
+                                    state.validated and _G.YES or _G.NO,
+                                    state.passed and _G.YES or _G.NO,
                                     #state.errors,
                                     #state.warnings
                                 )
@@ -526,14 +523,14 @@ local function CreateSystemsConfig()
                             order = 1,
                         },
                         validate = {
-                            name = "Run Validation",
+                            name = L["Systems_ValidationRun"],
                             type = "execute",
                             func = function()
                                 local passed, errors = RealUI.DeploymentValidator:RunValidation()
                                 if passed then
-                                    _G.print("Validation passed!")
+                                    _G.print(L["Systems_ValidationPassed"])
                                 else
-                                    _G.print("Validation failed:")
+                                    _G.print(L["Systems_ValidationFailed"])
                                     for _, error in ipairs(errors) do
                                         _G.print(("  %s: %s"):format(error.check, error.message))
                                     end

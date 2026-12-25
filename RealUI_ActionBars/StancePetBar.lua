@@ -1,5 +1,6 @@
 local _, private = ...
 local AB = private.AB
+local L = private.L
 
 --[[ Stance + pet bars: rather than reimplementing the (fiddly, secure) stance
      and pet button behavior, adopt Blizzard's own StanceButton1..N and
@@ -97,7 +98,7 @@ function private.SetStanceDock(dock)
     db.dock = dock
     db.position.point, db.position.x, db.position.y = dockInfo.point, dockInfo.x, dockInfo.y
     if AB:IsEnabled() then
-        private.NoteDeferredInCombat("Stance Bar", "Stance Bar changes when combat ends.")
+        private.NoteDeferredInCombat("stance", L["Combat_Bar"]:format(L["Bars_Stance"]))
         private.QueueSecure(private.BuildStancePetBars)
     end
     return true

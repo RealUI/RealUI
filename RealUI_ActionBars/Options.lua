@@ -5,16 +5,14 @@ local L = private.L
 --[[ AceConfig panel, lazily registered (same model as RealUI_Nameplates:
      AceConfig is provided by RealUI_Config or any Ace3 config addon). ]]--
 
-local GROW_H = { RIGHT = "Right", LEFT = "Left" }
-local GROW_V = { DOWN = "Down", UP = "Up" }
-local FLYOUT = { UP = "Up", DOWN = "Down", LEFT = "Left", RIGHT = "Right" }
+local GROW_H = { RIGHT = L["Grow_Right"], LEFT = L["Grow_Left"] }
+local GROW_V = { DOWN = L["Grow_Down"], UP = L["Grow_Up"] }
+local FLYOUT = { UP = L["Grow_Up"], DOWN = L["Grow_Down"], LEFT = L["Grow_Left"], RIGHT = L["Grow_Right"] }
 local POINTS = {
-    BOTTOM = "Bottom", BOTTOMLEFT = "Bottom Left", BOTTOMRIGHT = "Bottom Right",
-    TOP = "Top", TOPLEFT = "Top Left", TOPRIGHT = "Top Right",
-    LEFT = "Left", RIGHT = "Right", CENTER = "Center",
+    BOTTOM = L["Points_Bottom"], BOTTOMLEFT = L["Points_BottomLeft"], BOTTOMRIGHT = L["Points_BottomRight"],
+    TOP = L["Points_Top"], TOPLEFT = L["Points_TopLeft"], TOPRIGHT = L["Points_TopRight"],
+    LEFT = L["Points_Left"], RIGHT = L["Points_Right"], CENTER = L["Points_Center"],
 }
-
-local FADE_HELP = "Used while the visibility conditional above gives \"fade\". A bar whose conditional never says fade does not fade."
 
 -- B239 phase 5 (review finding 5): the X/Y sliders of the bars and the
 -- stance/pet bars reach every point a mover drop can write. Offsets are in
@@ -43,7 +41,7 @@ local function BarOptions(id)
     local function refresh()
         -- B239 phase 6: a change made in combat is saved now and applied when
         -- combat ends; one line per bar per combat (requirement 5.5).
-        private.NoteDeferredInCombat("bar" .. id, ("Bar %d changes when combat ends."):format(id))
+        private.NoteDeferredInCombat("bar" .. id, L["Combat_Bar"]:format(L["Bars_Bar"]:format(id)))
         private.RefreshBar(id)
     end
 
@@ -111,9 +109,9 @@ local function BarOptions(id)
     -- (page 13), so it gets the plain name (B151).
     local function barName()
         if id == 6 and private.GetPageLayout() == "bartender" then
-            return "Bar 6 (Razer Naga)"
+            return L["Bars_Naga"]
         end
-        return "Bar " .. id
+        return L["Bars_Bar"]:format(id)
     end
 
     -- B316: one tick box per button the bar shows. Per character; written at
@@ -142,8 +140,8 @@ local function BarOptions(id)
         type = "group", name = barName, order = (id <= 6) and id or (6 + (id - 6) / 10),
         args = {
             enabled = {
-                type = "toggle", name = "Enabled", order = 1,
-                desc = id == 6 and "Saved for both layouts." or nil,
+                type = "toggle", name = L["General_Enabled"], order = 1,
+                desc = id == 6 and L["Bar_BothLayouts"] or nil,
                 get = function() return db().enabled end,
                 set = function(_, v)
                     if id == 6 then
@@ -158,7 +156,7 @@ local function BarOptions(id)
                         -- from, so the engine pass runs (it re-applies every
                         -- bar), not only this bar's apply. Not while the
                         -- addon stands down: no band, no message then.
-                        private.NoteDeferredInCombat("bar" .. id, ("Bar %d changes when combat ends."):format(id))
+                        private.NoteDeferredInCombat("bar" .. id, L["Combat_Bar"]:format(L["Bars_Bar"]:format(id)))
                         private.QueueLayoutPass()
                     else
                         refresh()
@@ -166,34 +164,34 @@ local function BarOptions(id)
                 end,
             },
             buttons = {
-                type = "range", name = "Buttons", min = 1, max = 12, step = 1, order = 2,
+                type = "range", name = L["Bar_Buttons"], min = 1, max = 12, step = 1, order = 2,
                 get = function() return db().buttons end,
                 set = function(_, v) db().buttons = v; refresh() end,
             },
             layoutNote = {
                 type = "description", order = 3,
                 hidden = function() return not layoutOwned() end,
-                name = "|cffffcc00Rows, grow direction and position|r on this bar are set by the HuD layout — they follow layout swaps, spec changes and HuD size. Button size, padding, scale and everything below are yours. To place bars 1-5 yourself, set Bar Placement to Free on RealUI's Action Bars page, Layout tab.",
+                name = L["Bar_HuDLayoutNote"],
             },
             rows = {
-                type = "range", name = "Rows", min = 1, max = 12, step = 1, order = 3,
+                type = "range", name = L["Bar_Rows"], min = 1, max = 12, step = 1, order = 3,
                 hidden = layoutOwned,
                 get = function() return geometry().rows end,
                 set = function(_, v) setGeometry("rows", v, true) end,
             },
             buttonSize = {
-                type = "range", name = "Button size", min = 16, max = 48, step = 1, order = 4,
+                type = "range", name = L["General_ButtonSize"], min = 16, max = 48, step = 1, order = 4,
                 get = function() return db().buttonSize end,
                 set = function(_, v) db().buttonSize = v; refresh() end,
             },
             padding = {
-                type = "range", name = "Padding", min = -9, max = 12, step = 1, order = 5,
-                desc = "Visible gap between buttons, borders included: 0 = borders touching, 2 = a true 2px gap (default).",
+                type = "range", name = L["General_Padding"], min = -9, max = 12, step = 1, order = 5,
+                desc = L["Bar_PaddingDesc"],
                 get = function() return db().padding end,
                 set = function(_, v) db().padding = v; refresh() end,
             },
             scale = {
-                type = "range", name = "Scale", min = 0.5, max = 2, step = 0.05, order = 6,
+                type = "range", name = L["General_Scale"], min = 0.5, max = 2, step = 0.05, order = 6,
                 get = function() return db().scale end,
                 set = function(_, v)
                     local old = db().scale or 1
@@ -207,18 +205,18 @@ local function BarOptions(id)
                 end,
             },
             alpha = {
-                type = "range", name = "Alpha", min = 0.1, max = 1, step = 0.05, order = 7,
+                type = "range", name = L["General_Alpha"], min = 0.1, max = 1, step = 0.05, order = 7,
                 get = function() return db().alpha end,
                 set = function(_, v) db().alpha = v; refresh() end,
             },
             growHorizontal = {
-                type = "select", name = "Grow (horizontal)", values = GROW_H, order = 8,
+                type = "select", name = L["Grow_Horizontal"], values = GROW_H, order = 8,
                 hidden = layoutOwned,
                 get = function() return geometry().growHorizontal end,
                 set = function(_, v) setGeometry("growHorizontal", v) end,
             },
             growVertical = {
-                type = "select", name = "Grow (vertical)", values = GROW_V, order = 9,
+                type = "select", name = L["Grow_Vertical"], values = GROW_V, order = 9,
                 hidden = layoutOwned,
                 get = function() return geometry().growVertical end,
                 set = function(_, v) setGeometry("growVertical", v) end,
@@ -227,7 +225,7 @@ local function BarOptions(id)
             -- bars. Bar 6 never had the control; the engine does not write
             -- its flyout, so it gets it too.
             flyoutDirection = {
-                type = "select", name = "Flyout direction", values = FLYOUT, order = 9.5,
+                type = "select", name = L["Grow_Flyout"], values = FLYOUT, order = 9.5,
                 hidden = layoutOwned,
                 get = function() return geometry().flyoutDirection end,
                 set = function(_, v) setGeometry("flyoutDirection", v, true) end,
@@ -237,11 +235,11 @@ local function BarOptions(id)
                 args = flyoutOptions(),
             },
             position = {
-                type = "group", name = "Position", inline = true, order = 10,
+                type = "group", name = L["General_Position"], inline = true, order = 10,
                 hidden = layoutOwned,
                 args = {
                     point = {
-                        type = "select", name = "Anchor", values = POINTS, order = 1,
+                        type = "select", name = L["General_Anchor"], values = POINTS, order = 1,
                         get = function() return geometry().position.point end,
                         set = function(_, v) setPosition("point", v) end,
                     },
@@ -262,25 +260,25 @@ local function BarOptions(id)
             -- back to its automatic spot. B369: bars 7 and 8 in both modes,
             -- back to their shipped spot above the screen centre.
             resetPosition = {
-                type = "execute", name = "Reset position", order = 10.5,
+                type = "execute", name = L["General_ResetPosition"], order = 10.5,
                 desc = function()
                     if id == 6 then
-                        return "Put this bar back on its automatic spot: just above the Infobar, to the right of where the HuD layout stacks the main bars."
+                        return L["Reset_NagaDesc"]
                     end
                     if id > 6 then
-                        return "Put this bar back on its default spot, above the center of the screen."
+                        return L["Reset_DefaultDesc"]
                     end
-                    return "Put this bar back where the HuD layout would place it. It stays Free."
+                    return L["Reset_FreeDesc"]
                 end,
                 hidden = function() return not (id >= 6 or private.IsFree()) end,
                 confirm = function()
                     if id == 6 then
-                        return ("Put %s back on its automatic spot?"):format(barName())
+                        return L["Reset_NagaConfirm"]:format(barName())
                     end
                     if id > 6 then
-                        return ("Put %s back on its default spot?"):format(barName())
+                        return L["Reset_DefaultConfirm"]:format(barName())
                     end
-                    return ("Put %s back where the HuD layout would place it?"):format(barName())
+                    return L["Reset_FreeConfirm"]:format(barName())
                 end,
                 func = function()
                     if id >= 6 then
@@ -291,24 +289,24 @@ local function BarOptions(id)
                 end,
             },
             visibility = {
-                type = "input", name = "Visibility conditional", width = "full", order = 11,
-                desc = "Macro conditional ending in show, hide, or fade — e.g. [petbattle]hide;[mod:ctrl]show;fade",
+                type = "input", name = L["Fade_Visibility"], width = "full", order = 11,
+                desc = L["Fade_VisibilityExample"],
                 get = function() return db().visibility end,
                 set = function(_, v) db().visibility = v; refresh() end,
             },
             fadeoutalpha = {
-                type = "range", name = "Opacity when faded", min = 0, max = 1, step = 0.05, order = 12,
-                desc = FADE_HELP,
+                type = "range", name = L["Fade_Opacity"], min = 0, max = 1, step = 0.05, order = 12,
+                desc = L["Fade_OpacityDesc"],
                 get = function() return db().fadeoutalpha end,
                 set = function(_, v) db().fadeoutalpha = v; refresh() end,
             },
             showgrid = {
-                type = "toggle", name = "Show empty slots", order = 13,
+                type = "toggle", name = L["Bar_ShowEmpty"], order = 13,
                 get = function() return db().showgrid end,
                 set = function(_, v) db().showgrid = v; refresh() end,
             },
             hidemacrotext = {
-                type = "toggle", name = "Hide macro text", order = 14,
+                type = "toggle", name = L["Bar_HideMacroText"], order = 14,
                 get = function() return db().hidemacrotext end,
                 set = function(_, v) db().hidemacrotext = v; refresh() end,
             },
@@ -319,32 +317,32 @@ end
 local function AuxBarOptions(displayName, order, getDB, key)
     local limit = OffsetLimit()
     local function refresh()
-        private.NoteDeferredInCombat(displayName, displayName .. " changes when combat ends.")
+        private.NoteDeferredInCombat(key, L["Combat_Bar"]:format(displayName))
         private.QueueSecure(private.BuildStancePetBars)
     end
     return {
         type = "group", name = displayName, order = order,
         args = {
             enabled = {
-                type = "toggle", name = "Enabled", order = 1,
+                type = "toggle", name = L["General_Enabled"], order = 1,
                 get = function() return getDB().enabled end,
                 set = function(_, v) getDB().enabled = v; refresh() end,
             },
             buttonSize = {
-                type = "range", name = "Button size", min = 16, max = 48, step = 1, order = 2,
+                type = "range", name = L["General_ButtonSize"], min = 16, max = 48, step = 1, order = 2,
                 get = function() return getDB().buttonSize end,
                 set = function(_, v) getDB().buttonSize = v; refresh() end,
             },
             padding = {
-                type = "range", name = "Padding", min = -9, max = 12, step = 1, order = 3,
+                type = "range", name = L["General_Padding"], min = -9, max = 12, step = 1, order = 3,
                 get = function() return getDB().padding end,
                 set = function(_, v) getDB().padding = v; refresh() end,
             },
             position = {
-                type = "group", name = "Position", inline = true, order = 4,
+                type = "group", name = L["General_Position"], inline = true, order = 4,
                 args = {
                     point = {
-                        type = "select", name = "Anchor", values = POINTS, order = 1,
+                        type = "select", name = L["General_Anchor"], values = POINTS, order = 1,
                         get = function() return getDB().position.point end,
                         set = function(_, v) getDB().position.point = v; refresh() end,
                     },
@@ -362,22 +360,22 @@ local function AuxBarOptions(displayName, order, getDB, key)
             },
             -- B285: back to the shipped point, in both bar placement modes.
             resetPosition = {
-                type = "execute", name = "Reset position", order = 4.5,
-                desc = ("Put the %s back on its default spot."):format(displayName),
+                type = "execute", name = L["General_ResetPosition"], order = 4.5,
+                desc = L["Reset_AuxDesc"]:format(displayName),
                 confirm = function()
-                    return ("Put the %s back on its default spot?"):format(displayName)
+                    return L["Reset_AuxConfirm"]:format(displayName)
                 end,
                 func = function() private.ResetBarPosition(key) end,
             },
             visibility = {
-                type = "input", name = "Visibility conditional", width = "full", order = 5,
-                desc = "Macro conditional ending in show, hide, or fade.",
+                type = "input", name = L["Fade_Visibility"], width = "full", order = 5,
+                desc = L["Fade_VisibilityDesc"],
                 get = function() return getDB().visibility end,
                 set = function(_, v) getDB().visibility = v; refresh() end,
             },
             fadeoutalpha = {
-                type = "range", name = "Opacity when faded", min = 0, max = 1, step = 0.05, order = 6,
-                desc = FADE_HELP,
+                type = "range", name = L["Fade_Opacity"], min = 0, max = 1, step = 0.05, order = 6,
+                desc = L["Fade_OpacityDesc"],
                 get = function() return getDB().fadeoutalpha end,
                 set = function(_, v) getDB().fadeoutalpha = v; refresh() end,
             },
@@ -388,18 +386,16 @@ end
 -- B313: the stance bar's dock, a choice the pet bar does not have. The words
 -- are the setup wizard's (Core/FramesStage.lua, STANCE_OPTIONS).
 local STANCE_DOCK_NAMES = {
-    row = "Old position",
-    left = "Left column",
-    right = "Right column",
+    row = L["Stance_DockRow"],
+    left = L["Stance_DockLeft"],
+    right = L["Stance_DockRight"],
 }
 local function StanceBarOptions()
-    local group = AuxBarOptions("Stance Bar", 7, function() return AB.dbStanceBar.profile end, "stance")
+    local group = AuxBarOptions(L["Bars_Stance"], 7, function() return AB.dbStanceBar.profile end, "stance")
     group.args.dock = {
-        type = "select", name = "Stance Bar Position", order = 1.5, width = "double",
+        type = "select", name = L["Stance_Dock"], order = 1.5, width = "double",
         values = STANCE_DOCK_NAMES, sorting = { "row", "left", "right" },
-        desc = "Old position: a row left of the center bars. Left column, Right column: a column of buttons beside them. "
-            .. "Choosing one puts the bar on that spot; you can still drag it in Edit Mode. "
-            .. "This layout only; the setup wizard sets both.",
+        desc = L["Stance_DockDesc"],
         get = function() return private.GetStanceDock() end,
         set = function(_, value) private.SetStanceDock(value) end,
     }
@@ -411,44 +407,34 @@ end
 local MODIFIER_TEXT = { SHIFT = _G.SHIFT_KEY_TEXT, CTRL = _G.CTRL_KEY_TEXT, ALT = _G.ALT_KEY_TEXT }
 local function ButtonLockText()
     local label = _G.LOCK_ACTIONBAR_TEXT or "Lock Action Bars"
-    local where = "Game Options → Gameplay → Action Bars → \"" .. label .. "\""
+    local where = L["Lock_Where"]:format(label)
     if private.IsActionBarLocked() then
         local modifier = _G.GetModifiedClick("PICKUPACTION")
-        local how
         if modifier == "NONE" then
-            how = "no key is set to pick actions up, so they cannot be moved at all"
-        else
-            how = ("hold %s to move an action"):format(MODIFIER_TEXT[modifier] or modifier)
+            return L["Lock_LockedNoKey"]:format(where)
         end
-        return ("|cff00ff00Action bars are locked|r — %s. This follows the game setting (%s)."):format(how, where)
+        return L["Lock_Locked"]:format(MODIFIER_TEXT[modifier] or modifier, where)
     end
-    return ("|cffff4040Action bars are unlocked|r — actions can be dragged off the bars, in combat too. This follows the game setting (%s)."):format(where)
+    return L["Lock_Unlocked"]:format(where)
 end
-
-local VEHICLE_LOCKED = "Scale and Position are greyed out while \"Position the vehicle exit button\" is off."
 
 -- B151: page numbering choice (Bar.lua PAGE_LAYOUTS).
 local PAGE_LAYOUT_NAMES = {
-    bartender = "Bartender4 (RealUI default)",
+    bartender = L["Paging_Bartender"],
     blizzard = "Blizzard",
 }
-local PAGE_LAYOUT_HELP = "Which action slots each bar shows. |cffffcc00Bartender4|r: bar N shows page N — the numbering every RealUI profile and Bartender4 import uses. |cffffcc00Blizzard|r: bars 1-6 show the same slots as Blizzard's Action Bars 1-6, and use their keybinds — for players arriving from the default UI.\n\nSwitching does not move any spells; it changes which slots each bar shows, so on an existing profile your bars will look shuffled. Switching back restores them. /rab import switches to Bartender4."
 
 -- Who the page is saved for: the bars profile, which goes with the layout
 -- unless its scope is unlinked on RealUI's Profiles page.
 local function ScopeText()
-    local text
     local other, reason = private.GetOtherLayoutProfile()
     if other or reason ~= "shared" and not private.IsStandalone() then
-        local layout = _G.RealUI.cLayout == 2 and "Healing" or "DPS/Tank"
-        text = ("the %s layout, for every character that uses it. The other layout keeps its own."):format(layout)
+        local layout = _G.RealUI.cLayout == 2 and L["Scope_Healing"] or L["Scope_DPSTank"]
+        return L["Scope_Layout"]:format(layout)
     elseif reason == "shared" then
-        text = "the action bars profile in use, on both layouts, for every character that uses it."
-            .. " The bar stacking on the Layout tab is kept per layout."
-    else
-        text = "the action bars profile in use, for every character that uses it."
+        return L["Scope_Shared"]
     end
-    return "|cffffcc00Saved for:|r " .. text
+    return L["Scope_Profile"]
 end
 
 local function BuildOptions()
@@ -460,8 +446,8 @@ local function BuildOptions()
                 name = ScopeText,
             },
             bindMode = {
-                type = "execute", name = "Keybind mode", order = 0.05,
-                desc = "Hover a button and press a key to bind it (ESC clears). Also /rab bind.",
+                type = "execute", name = L["Keybind_Mode"], order = 0.05,
+                desc = L["Keybind_ModeDesc"],
                 func = function() private.ToggleBindMode() end,
             },
             buttonLock = {
@@ -469,13 +455,12 @@ local function BuildOptions()
                 name = ButtonLockText,
             },
             pageLayout = {
-                type = "select", name = "Page numbering", order = 0.2,
+                type = "select", name = L["Paging_Title"], order = 0.2,
                 values = PAGE_LAYOUT_NAMES, sorting = { "bartender", "blizzard" },
-                desc = PAGE_LAYOUT_HELP,
+                desc = L["Paging_Desc"],
                 confirm = function(_, value)
                     if value == private.GetPageLayout() then return false end
-                    return "Switch bar page numbering to " .. PAGE_LAYOUT_NAMES[value]
-                        .. "?\n\nNo spells move, but each bar will show different slots, so your bars will look shuffled until you switch back."
+                    return L["Paging_Confirm"]:format(PAGE_LAYOUT_NAMES[value])
                 end,
                 get = function() return private.GetPageLayout() end,
                 set = function(_, value)
@@ -488,11 +473,11 @@ local function BuildOptions()
             },
             pageLayoutNote = {
                 type = "description", order = 0.3, width = "full",
-                name = "Page numbering decides which action slots each bar shows. Switching does not move spells — on an existing profile the bars will look shuffled.",
+                name = L["Paging_Note"],
             },
             moveExtraButton = {
-                type = "toggle", name = "Anchor Extra/Zone ability to bar 1", order = 0.5, width = "full",
-                desc = "Places the Extra Action Button and Zone Ability left of bar 1. Off = where Edit Mode puts them, after a UI reload.",
+                type = "toggle", name = L["Extra_Anchor"], order = 0.5, width = "full",
+                desc = L["Extra_AnchorDesc"],
                 get = function() return AB.db.profile.moveExtraButton end,
                 set = function(_, v)
                     AB.db.profile.moveExtraButton = v
@@ -500,17 +485,17 @@ local function BuildOptions()
                 end,
             },
             stance = StanceBarOptions(),
-            pet = AuxBarOptions("Pet Bar", 8, function() return AB.dbPetBar.profile end, "pet"),
+            pet = AuxBarOptions(L["Bars_Pet"], 8, function() return AB.dbPetBar.profile end, "pet"),
             -- Task 4.2: the vehicle-exit button gets position + scale only.
             -- Its visibility is Blizzard's (CanExitVehicle), so no visibility
             -- conditional or fade here — AuxBarOptions would offer both.
             vehicle = {
-                type = "group", name = "Vehicle Exit Button", order = 9,
+                type = "group", name = L["Bars_Vehicle"], order = 9,
                 args = {
                     enabled = {
-                        type = "toggle", name = "Position the vehicle exit button", order = 1,
+                        type = "toggle", name = L["Vehicle_Enable"], order = 1,
                         width = "full",
-                        desc = "Off = where Edit Mode puts it, after a UI reload.",
+                        desc = L["Vehicle_EnableDesc"],
                         get = function() return AB.dbVehicle.profile.enabled end,
                         set = function(_, v)
                             AB.dbVehicle.profile.enabled = v
@@ -520,12 +505,12 @@ local function BuildOptions()
                     -- Text, as no greyed control has a tooltip.
                     locked = {
                         type = "description", order = 1.5, width = "full", fontSize = "medium", arg = "lock",
-                        name = VEHICLE_LOCKED,
+                        name = L["Vehicle_Locked"],
                         hidden = function() return AB.dbVehicle.profile.enabled end,
                     },
                     scale = {
-                        type = "range", name = "Scale", min = 0.5, max = 2, step = 0.01, order = 2,
-                        desc = VEHICLE_LOCKED,
+                        type = "range", name = L["General_Scale"], min = 0.5, max = 2, step = 0.01, order = 2,
+                        desc = L["Vehicle_Locked"],
                         disabled = function() return not AB.dbVehicle.profile.enabled end,
                         get = function() return AB.dbVehicle.profile.scale end,
                         set = function(_, v)
@@ -534,12 +519,12 @@ local function BuildOptions()
                         end,
                     },
                     position = {
-                        type = "group", name = "Position", inline = true, order = 3,
-                        desc = VEHICLE_LOCKED,
+                        type = "group", name = L["General_Position"], inline = true, order = 3,
+                        desc = L["Vehicle_Locked"],
                         disabled = function() return not AB.dbVehicle.profile.enabled end,
                         args = {
                             point = {
-                                type = "select", name = "Anchor", values = POINTS, order = 1,
+                                type = "select", name = L["General_Anchor"], values = POINTS, order = 1,
                                 get = function() return AB.dbVehicle.profile.position.point end,
                                 set = function(_, v)
                                     AB.dbVehicle.profile.position.point = v
@@ -581,7 +566,7 @@ local function BuildWindowOptions()
     if _G.RealUI then
         options.args.layoutPage = {
             type = "description", order = 0.4, width = "full", fontSize = "medium",
-            name = "How the HuD layout stacks the bars, and Bar Placement: RealUI's Action Bars page, Layout tab.",
+            name = L["Window_LayoutPage"],
         }
     end
     return options
@@ -612,14 +597,14 @@ end
 function private.OpenConfig()
     local prefix = "|cff30d0ffRealUI ActionBars|r: "
     if not AB:IsEnabled() then
-        _G.print(prefix .. "standing down because Bartender4 is on. Turn it off and reload to use these settings.")
+        _G.print(prefix .. L["Chat_StandingDown"])
         return
     end
     -- AceConfig ships in RealUI_Config, which loads on demand and, as from
     -- /realui, not in combat.
     if not EnsureRegistered() then
         if _G.InCombatLockdown() then
-            _G.print(prefix .. "the settings cannot be opened for the first time in combat.")
+            _G.print(prefix .. L["Chat_NotFirstInCombat"])
             return
         end
         _G.C_AddOns.LoadAddOn("RealUI_Config")
@@ -632,7 +617,7 @@ function private.OpenConfig()
             RealUI:HookReloadPrompt(window.frame)
         end
     else
-        _G.print(prefix .. "config requires AceConfig (load RealUI_Config or any Ace3 config addon).")
+        _G.print(prefix .. L["Chat_NoAceConfig"])
     end
 end
 
@@ -647,15 +632,15 @@ do
     title:SetText("RealUI ActionBars")
     local text = page:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
-    text:SetText("These settings have a window of their own. /rab opens it too.")
+    text:SetText(L["Window_OwnWindow"])
 
     local button = _G.CreateFrame("Button", nil, page, "UIPanelButtonTemplate")
     button:SetSize(180, 24)
     button:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -12)
-    button:SetText("Open the settings")
+    button:SetText(L["Window_Open"])
     button:SetScript("OnClick", function()
         if _G.InCombatLockdown() then
-            _G.print("|cff30d0ffRealUI ActionBars|r: the settings cannot be opened in combat.")
+            _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Chat_NotInCombat"])
             return
         end
         private.OpenConfig()

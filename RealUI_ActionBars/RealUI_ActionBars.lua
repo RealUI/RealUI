@@ -1,4 +1,5 @@
 local _, private = ...
+local L = private.L
 
 --[[ RealUI_ActionBars (spec: realui-actionbars, de-bundling 3/3)
 
@@ -106,7 +107,7 @@ function AB:OnEnable()
     if _G.C_AddOns.IsAddOnLoaded("Bartender4") then
         -- /rab import remains available for users who want their custom BT4
         -- tweaks (keybinds, visibility strings, Naga toggle) carried over.
-        _G.print("|cff30d0ffRealUI ActionBars|r: disabled — Bartender4 is loaded. RealUI no longer integrates with Bartender4; disable it to use RealUI's bars. (/rab import copies your old BT4 keybinds and tweaks.)")
+        _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Chat_Bartender"])
         self:Disable()
         return
     end
@@ -159,11 +160,11 @@ function AB:OnEnable()
     -- not take the bindings/stance/pet setup below down with them.
     local ok, applied, reason = _G.pcall(private.ApplyRealUILayout)
     if not ok then
-        _G.print("|cff30d0ffRealUI ActionBars|r: layout error — " .. _G.tostring(applied))
+        _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Chat_LayoutError"]:format(_G.tostring(applied)))
         _G.pcall(private.ApplyAllBars)
     elseif not applied then
         if reason then
-            _G.print("|cff30d0ffRealUI ActionBars|r: using standalone layout (" .. reason .. ")")
+            _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Chat_Standalone"]:format(reason))
         end
         private.ApplyAllBars()
     end
@@ -455,7 +456,7 @@ function AB:OnDisable()
     -- the registration list, and Blizzard rebuilds it only at load. A session
     -- that has silenced the bars needs a reload to get them back.
     if _G.next(silenced) then
-        _G.print("|cff30d0ffRealUI ActionBars|r: reload to restore Blizzard's action bars.")
+        _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Chat_Reload"])
     end
 end
 
@@ -474,18 +475,19 @@ local function ResetPosCommand(input)
         or ((arg == "stance" or arg == "pet") and arg) or nil
     if other then
         if private.ResetBarPosition(other) and not _G.InCombatLockdown() then
-            _G.print(("|cff30d0ffRealUI ActionBars|r: %s back on its default spot."):format(
-                _G.type(other) == "number" and ("bar " .. other) or (other .. " bar")))
+            local text = other == "stance" and L["Chat_ResetStance"] or other == "pet" and L["Chat_ResetPet"]
+                or L["Chat_ResetBar"]:format(other)
+            _G.print("|cff30d0ffRealUI ActionBars|r: " .. text)
         end
     -- ResetFreePositions refuses an id outside 1-5 and resets nothing.
     elseif (arg and not id) or not private.ResetFreePositions(id) then
-        _G.print("|cff30d0ffRealUI ActionBars|r: /rab resetpos [1-5|6-8|stance|pet] — reset the Free position of bars 1-5, or of one bar; 6 to 8, stance and pet go back to their default spots.")
+        _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Chat_ResetUsage"])
     elseif not _G.InCombatLockdown() then
         -- In combat ResetFreePositions has said it in one line already
         -- ("bar positions are reset when combat ends.").
-        _G.print(("|cff30d0ffRealUI ActionBars|r: Free position of %s reset to the HuD layout spot%s."):format(
-            id and ("bar " .. id) or "bars 1-5",
-            private.IsFree() and "" or " (Bar Placement is HuD Layout: it applies when set to Free)"))
+        local note = private.IsFree() and "" or " " .. L["Chat_ResetFreeNote"]
+        _G.print("|cff30d0ffRealUI ActionBars|r: " .. (id and L["Chat_ResetFree"]:format(id, note)
+            or L["Chat_ResetFreeAll"]:format(note)))
     end
 end
 
@@ -595,6 +597,6 @@ _G.SlashCmdList.REALUIACTIONBARS = function(input)
     elseif private.OpenConfig then
         private.OpenConfig()
     else
-        _G.print("|cff30d0ffRealUI ActionBars|r: /rab bind — keybind mode; config requires AceConfig.")
+        _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Chat_Usage"])
     end
 end

@@ -1,5 +1,6 @@
 local _, private = ...
 local AB = private.AB
+local L = private.L
 
 --[[ B239 (spec: actionbars-free-placement), phase 1: the bar placement mode
      and the geometry accessor.
@@ -214,7 +215,7 @@ function private.SetPlacement(mode)
         return true
     end
     if _G.InCombatLockdown() then
-        Print("bar placement changes when combat ends.")
+        Print(L["Combat_Placement"])
     end
     QueueLayoutPass()
     NotifyOptions()
@@ -237,7 +238,7 @@ function private.ResetFreePositions(id)
         end
     end
     if _G.InCombatLockdown() then
-        Print("bar positions are reset when combat ends.")
+        Print(L["Combat_Reset"])
     end
     NotifyOptions()
     return true
@@ -291,7 +292,7 @@ function private.ResetBarPosition(key)
             private.RefreshBar(key)
         end
         if _G.InCombatLockdown() then
-            Print("bar positions are reset when combat ends.")
+            Print(L["Combat_Reset"])
         end
     end
     NotifyOptions()
@@ -413,16 +414,16 @@ end
 function private.CopyFreePositionsTo(profileName)
     -- Every refusal prints one line: the options button ignores the result.
     if _G.type(profileName) ~= "string" or profileName == "" then
-        Print("nothing copied: there is no other layout profile to copy to.")
+        Print(L["Copy_NoTarget"])
         return false, "no profile name"
     end
     if profileName == AB.db:GetCurrentProfile() then
-        Print(("nothing copied: %s is the bar profile in use now."):format(profileName))
+        Print(L["Copy_SameProfile"]:format(profileName))
         return false, "that is the active profile"
     end
     local targetBars = RawActionBars(profileName)
     if not targetBars then
-        Print(("%s has no bar profile yet; it will start as a copy of this one."):format(profileName))
+        Print(L["Copy_NoProfile"]:format(profileName))
         return false, "profile does not exist"
     end
 
@@ -440,7 +441,7 @@ function private.CopyFreePositionsTo(profileName)
         copy.position.y = copy.position.y * sourceScale / targetScale
         targetBars[id].free = copy
     end
-    Print(("bar placement and Free positions copied to %s."):format(profileName))
+    Print(L["Copy_Done"]:format(profileName))
     return true
 end
 
@@ -486,7 +487,7 @@ function private.SetBarEnabledAllLayouts(id, enabled)
     -- SetPlacement; RefreshBar finds no bar then.
     if id <= 3 and AB:IsEnabled() then
         if _G.InCombatLockdown() then
-            Print("bar changes apply when combat ends.")
+            Print(L["Combat_Bars"])
         end
         QueueLayoutPass()
     else

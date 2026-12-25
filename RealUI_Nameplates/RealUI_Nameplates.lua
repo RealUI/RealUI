@@ -1,4 +1,5 @@
 local _, private = ...
+local L = private.L
 
 -- Clean-room nameplate addon. Safety rules (Aurora Blizzard_NamePlates + oUF-14 findings):
 -- hooksecurefunc only, IsForbidden before touching Blizzard frames, no SetAttribute,
@@ -513,7 +514,7 @@ local OTHER_NAMEPLATE_ADDONS = {
 function NP:OnEnable()
     for _, other in _G.ipairs(OTHER_NAMEPLATE_ADDONS) do
         if _G.C_AddOns.IsAddOnLoaded(other.addon) then
-            _G.print(("|cff30d0ffRealUI Nameplates|r: disabled — %s is handling nameplates."):format(other.title))
+            _G.print("|cff30d0ffRealUI Nameplates|r: " .. L["Chat_OtherAddon"]:format(other.title))
             self:Disable()
             return
         end
@@ -555,6 +556,6 @@ _G.SlashCmdList.REALUINAMEPLATES = function()
     if private.OpenConfig then
         private.OpenConfig()
     else
-        _G.print("|cff30d0ffRealUI Nameplates|r: config requires AceConfig (load RealUI_Config or any Ace3 config addon).")
+        _G.print("|cff30d0ffRealUI Nameplates|r: " .. L["Chat_NoAceConfig"])
     end
 end

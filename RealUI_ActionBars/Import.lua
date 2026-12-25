@@ -1,5 +1,6 @@
 local _, private = ...
 local AB = private.AB
+local L = private.L
 
 --[[ One-time Bartender4 layout import (spec req 10.2). Pure data copy from the
      user's own SavedVariables — no BT4 code involved. RealUI historically wrote
@@ -97,7 +98,7 @@ end
 local function UseBartenderNumbering(deferApply)
     if private.GetPageLayout() == "bartender" then return end
     private.SetPageLayout("bartender", deferApply)
-    _G.print("|cff30d0ffRealUI ActionBars|r: page numbering switched to Bartender4 — imported Bartender4 bars and keybinds use its numbering.")
+    _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Import_Numbering"])
 end
 
 --- @param manual boolean     user typed /rab import (chattier on no-ops)
@@ -111,14 +112,14 @@ function private.ImportFromBartender4(manual, deferApply)
         if not deferApply then
             private.QueueSecure(private.ApplyBindings)
         end
-        _G.print(("|cff30d0ffRealUI ActionBars|r: converted %d Bartender4 keybinds."):format(importedKeys))
+        _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Import_Keybinds"]:format(importedKeys))
     end
 
     local bt4db = _G.Bartender4DB
     if not (bt4db and bt4db.namespaces and bt4db.namespaces.ActionBars) then
         if manual then
-            _G.print("|cff30d0ffRealUI ActionBars|r: no Bartender4 profile data in memory (layout import needs BT4 installed once)."
-                .. (importedKeys > 0 and "" or " No BT4 keybinds found either."))
+            _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Import_NoData"]
+                .. (importedKeys > 0 and "" or " " .. L["Import_NoKeybinds"]))
         end
         return
     end
@@ -133,7 +134,7 @@ function private.ImportFromBartender4(manual, deferApply)
     local source = profiles and (profiles[profileName] or profiles["RealUI"])
     if not (source and source.actionbars) then
         if manual then
-            _G.print(("|cff30d0ffRealUI ActionBars|r: Bartender4 profile %q has no action bar data."):format(profileName))
+            _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Import_NoBars"]:format(profileName))
         end
         return
     end
@@ -155,7 +156,7 @@ function private.ImportFromBartender4(manual, deferApply)
     if not deferApply then
         private.QueueSecure(private.ApplyAllBars)
     end
-    _G.print(("|cff30d0ffRealUI ActionBars|r: imported %d bars from Bartender4 profile %q."):format(imported, profileName))
+    _G.print("|cff30d0ffRealUI ActionBars|r: " .. L["Import_Bars"]:format(imported, profileName))
 end
 
 --[[ One-shot automatic conversion, run from OnInitialize.

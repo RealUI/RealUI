@@ -1,5 +1,6 @@
 local ADDON_NAME = ...
 local RealUI_Tracker = LibStub("AceAddon-3.0"):GetAddon(ADDON_NAME)
+local L = _G.RealUI.L
 
 --[[ Wowhead link in the quest right-click menus (2026-10-10).
 
@@ -75,13 +76,13 @@ local function CreateDialog()
 
     local hint = dialog:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     hint:SetPoint("TOPLEFT", editBox, "BOTTOMLEFT", -4, -6)
-    hint:SetText("Ctrl+C to copy, Esc to close")
+    hint:SetText(L["Tracker_WowheadHint"])
 end
 
 local function ShowURL(questID)
     if not dialog then CreateDialog() end
     dialog.url = URL_FORMAT:format(questID)
-    dialog.title:SetText(_G.C_QuestLog.GetTitleForQuestID(questID) or ("Quest " .. questID))
+    dialog.title:SetText(_G.C_QuestLog.GetTitleForQuestID(questID) or L["Tracker_QuestNumber"]:format(questID))
     dialog:Show()
     dialog.editBox:SetText(dialog.url)
     dialog.editBox:SetFocus()
@@ -117,7 +118,7 @@ end
 local function AddEntry(rootDescription, questID)
     if not (questID and RealUI_Tracker.db.profile.display.wowheadLink) then return end
     rootDescription:CreateDivider()
-    rootDescription:CreateButton("Wowhead link", function()
+    rootDescription:CreateButton(L["Tracker_WowheadMenu"], function()
         ShowURL(questID)
     end)
 end

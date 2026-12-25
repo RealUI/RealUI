@@ -14,6 +14,7 @@
 -- empty row.
 
 local AurasAddon = _G.LibStub("AceAddon-3.0"):GetAddon("RealUI_Auras")
+local L = _G.RealUI.L
 local Filters = {}
 AurasAddon.Filters = Filters
 
@@ -33,14 +34,14 @@ local BASE_FILTER = {
 -- cast by me" splits a row into mine and the others, which only means
 -- something when the preset has not picked a side.
 Filters.presets = {
-    all            = { order = 1, name = "Everything" },
-    classImportant = { order = 2, name = "Mine, important to my class", token = "PLAYER", owner = "mine",
+    all            = { order = 1, name = L["Auras_FilterAll"] },
+    classImportant = { order = 2, name = L["Auras_FilterClassImportant"], token = "PLAYER", owner = "mine",
                        candidates = { nameplateShowPersonal = true } },
-    mine           = { order = 3, name = "Cast by me",     token = "PLAYER",  owner = "mine" },
-    notmine        = { order = 4, name = "Not cast by me", token = "!PLAYER", owner = "others" },
-    dispellable    = { order = 5, name = "Dispellable",    token = "DISPELLABLE" },
-    important      = { order = 6, name = "Important",      token = "IMPORTANT" },
-    crowd          = { order = 7, name = "Crowd control",  token = "CROWD_CONTROL" },
+    mine           = { order = 3, name = L["Auras_FilterMine"],     token = "PLAYER",  owner = "mine" },
+    notmine        = { order = 4, name = L["Auras_FilterNotMine"], token = "!PLAYER", owner = "others" },
+    dispellable    = { order = 5, name = L["Auras_FilterDispellable"],    token = "DISPELLABLE" },
+    important      = { order = 6, name = L["Auras_FilterImportant"],      token = "IMPORTANT" },
+    crowd          = { order = 7, name = L["Auras_FilterCrowdControl"],  token = "CROWD_CONTROL" },
 }
 
 -- `method` is a key of the engine's AuraContainerSortMethod. "Default" maps
@@ -51,9 +52,9 @@ Filters.presets = {
 -- priority ones, then ones you can apply), so only ExpirationOnly is a plain
 -- time sort. The keys are the saved values; only the names changed.
 Filters.sortMethods = {
-    default    = { order = 1, name = "Time remaining",                  method = "ExpirationOnly" },
-    expiration = { order = 2, name = "Mine first, then time remaining", method = "Expiration" },
-    name       = { order = 3, name = "Mine first, then name",           method = "Name" },
+    default    = { order = 1, name = L["Auras_SortTime"],                  method = "ExpirationOnly" },
+    expiration = { order = 2, name = L["Auras_SortMineTime"], method = "Expiration" },
+    name       = { order = 3, name = L["Auras_SortMineName"],           method = "Name" },
 }
 
 --- A row's "Hide these spells" list as the engine wants it: a new map of
@@ -77,11 +78,11 @@ end
 --- number above 0. A spell link or "spell:123" is read for its number.
 --- @return the spell ID, or nil and a reason for the chat line
 function Filters.ParseSpellID(text)
-    if _G.type(text) ~= "string" then return nil, "type a spell ID, a number" end
+    if _G.type(text) ~= "string" then return nil, L["Auras_HideNoText"] end
     local digits = text:match("spell:(%d+)") or text:match("^%s*(%d+)%s*$")
     local spellID = digits and _G.tonumber(digits)
     if not spellID or spellID <= 0 then
-        return nil, ("\"%s\" is not a spell ID: type the number, for example 57723"):format(text)
+        return nil, L["Auras_HideNotSpellID"]:format(text)
     end
     return spellID
 end
