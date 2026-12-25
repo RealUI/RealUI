@@ -36,6 +36,7 @@ local TOGGLE = [[
     if not column then return end
     local open = column:IsVisible() and column:GetParent() == self
     column:Hide()
+    column:ClearBindings()
     if open or not self:IsVisible() then return end
 
     local count = column:GetAttribute("numSets") or 0
@@ -80,8 +81,22 @@ local ON_SPECIAL = [[
 ]]
 local ON_HIDE = [[
     self:Hide()
+    self:ClearBindings()
 ]]
 local SPECIAL_DRIVER = "[overridebar][possessbar][vehicleui][shapeshift][bonusbar:5]1;0"
+
+-- Escape closes the column while it is open, in combat too. CLOSE gives the key
+-- back itself, before anything else: should the column ever go without its
+-- `_onhide`, the next press of Escape frees the key again.
+local CLOSE_BUTTON = "RealUI_AB_FlyoutClose"  -- ON_SHOW names it too
+local ON_SHOW = [[
+    self:SetBindingClick(true, "ESCAPE", "RealUI_AB_FlyoutClose")
+]]
+local CLOSE = [[
+    local column = self:GetFrameRef("column")
+    column:ClearBindings()
+    column:Hide()
+]]
 
 -- Around a set button's click: close after the pick, on the release only. A
 -- column hidden on the press would swallow a release that does the action.
@@ -97,6 +112,8 @@ local SNIPPETS = {
     [TOGGLE] = "self,button,down",
     [ON_SPECIAL] = "self,stateid,newstate",
     [ON_HIDE] = "self",
+    [ON_SHOW] = "self",
+    [CLOSE] = "self,button,down",
     [BEFORE_PICK] = "self,button,down",
     [AFTER_PICK] = "self,message,button,down",
 }
@@ -133,8 +150,18 @@ end
 -- insecurely, which the game refuses with an error. Out of combat only.
 local function CloseColumn()
     if column:IsShown() then
-        _G.SecureHandlerExecute(column, "self:Hide()")
+        _G.SecureHandlerExecute(column, "self:Hide() self:ClearBindings()")
     end
+end
+
+-- A click that is not on the column or its button closes it, as with Blizzard's
+-- menus. Not in combat: only secure code may hide it then, and it sees no
+-- clicks but those on its own buttons.
+local function CloseOnClickElsewhere(mouseButton)
+    if mouseButton ~= "LeftButton" and mouseButton ~= "RightButton" then return end
+    if _G.InCombatLockdown() or not column:IsShown() then return end
+    if column:IsMouseOver() or column:GetParent():IsMouseOver() then return end
+    CloseColumn()
 end
 
 --[[ The sets ]]--
@@ -261,6 +288,12 @@ local function CreateColumn()
     for i = 1, NUM_SETS do
         CreateSetButton(i)
     end
+    local close = _G.CreateFrame("Button", CLOSE_BUTTON, nil, "SecureHandlerClickTemplate")
+    close:RegisterForClicks("AnyDown")
+    _G.SecureHandlerSetFrameRef(close, "column", column)
+    close:SetAttribute("_onclick", CLOSE)
+
+    column:SetAttribute("_onshow", ON_SHOW)
     column:SetAttribute("_onhide", ON_HIDE)
     column:SetAttribute("_onstate-special", ON_SPECIAL)
     _G.RegisterStateDriver(column, "special", SPECIAL_DRIVER)
@@ -303,8 +336,11 @@ function private.SetupFlyouts()
     events:RegisterEvent("EQUIPMENT_SETS_CHANGED")
     events:RegisterEvent("EQUIPMENT_SWAP_FINISHED")
     events:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-    events:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_ENTERING_WORLD" or event == "EQUIPMENT_SETS_CHANGED" then
+    events:RegisterEvent("GLOBAL_MOUSE_DOWN")
+    events:SetScript("OnEvent", function(_, event, ...)
+        if event == "GLOBAL_MOUSE_DOWN" then
+            CloseOnClickElsewhere(...)
+        elseif event == "PLAYER_ENTERING_WORLD" or event == "EQUIPMENT_SETS_CHANGED" then
             RefreshSets()
         else
             UpdateWorn()
