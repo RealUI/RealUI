@@ -725,7 +725,7 @@ do -- Overview, Infobar, Components
             {addon = "RealUI_Auras", label = "Auras",
                 blurb = "Draws the buffs and debuffs on the unit frames (player, target, focus, target of target, boss, arena) and applies the Cooldown Manager presets. Disabling it leaves the unit frames without auras; Blizzard's frames at the top right still show your own."},
             {addon = "RealUI_Chat", label = "Chat",
-                blurb = "Holds nothing at present, so switching it changes nothing. The chat copy button is part of RealUI itself."},
+                blurb = L["Components_ChatDesc"]},
             {addon = "RealUI_CombatText", label = "Combat Text",
                 blurb = "RealUI's scrolling combat text. Disabling it does not bring Blizzard's floating combat text back: that stays as it was set on the Combat Text page, off by default."},
             {addon = "RealUI_Inventory", label = "Inventory",
@@ -799,6 +799,7 @@ do -- Overview, Infobar, Components
         { "tooltips", "what tooltips show and where they open" },
         { "combatText", "scrolling damage and healing numbers" },
         { "tracker", "quest tracker fading, quest counts and the quest item button" },
+        { "chat", L["Overview_PageChat"] },
         { "skins", "colors, fonts, UI scale and the skins of windows" },
         { "frames", "Edit Mode layout, dragging windows, zone text and error messages" },
         { "extras", "cooldown numbers, event notices, breath and special power bars, screen saver, instant loot" },
@@ -1940,11 +1941,9 @@ do -- Tooltips
     end
 
     if Tooltips then
-        -- B417: the lines these three switch have not run since 2026-01-28 (B416).
-        -- Hidden, with their saved values kept, until the rebuild brings them back.
+        -- The four switches are read for each tooltip, so none needs a reload.
         args = {
             showTitles = {
-                hidden = true,
                 name = L.Tooltips_ShowTitles,
                 type = "toggle",
                 get = appGet,
@@ -1952,23 +1951,21 @@ do -- Tooltips
                 order = 1,
             },
             showRealm = {
-                hidden = true,
                 name = L.Tooltips_ShowRealm,
                 type = "toggle",
                 get = appGet,
                 set = appSet,
                 order = 2,
             },
-            showIDs = RealUI.NeedsReload({ -- read once, when its hooks are set
+            showIDs = {
                 name = L.Tooltips_ShowIDs,
-                desc = "Quest IDs only for now, on world quests, the quest log and the objective tracker.",
+                desc = L["Tooltips_ShowIDsDesc"],
                 type = "toggle",
                 get = appGet,
                 set = appSet,
                 order = 3,
-            }),
+            },
             showTransmog = {
-                hidden = true,
                 name = L.Tooltips_ShowTransmog,
                 type = "toggle",
                 get = appGet,
@@ -3118,6 +3115,14 @@ do -- Minimap, Frames and positions, Extras
                                         MinimapAdv:UpdateFarmModeShowTracking()
                                     end,
                                     order = 30,
+                                },
+                                farmlist = {
+                                    name = L["FarmList"],
+                                    desc = L["FarmList_Desc"],
+                                    type = "toggle",
+                                    get = function(info) return RealUI:GetModule("FarmList"):IsOn() end,
+                                    set = function(info, value) RealUI:GetModule("FarmList"):SetOn(value) end,
+                                    order = 40,
                                 },
                             },
                         },
