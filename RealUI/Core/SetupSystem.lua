@@ -577,32 +577,8 @@ function SetupSystem:ShowUpgradeNotification()
 
     debug("Showing upgrade notification")
 
-    -- Use RealUI notification system if available
-    if RealUI.Notifications then
-        RealUI.Notifications:Show({
-            title = "RealUI Upgrade Detected",
-            message = message,
-            icon = [[Interface\AddOns\nibRealUI\Media\Logo]],
-            buttons = {
-                {
-                    text = "Run Setup",
-                    callback = function()
-                        SetupSystem:StartSetup(true)
-                    end
-                },
-                {
-                    text = "Later",
-                    callback = function()
-                        debug("User postponed setup")
-                    end
-                }
-            }
-        })
-    else
-        -- Fallback to simple print
-        print("|cff00ff00RealUI:|r " .. message)
-        print("|cff00ff00Type /realui setup to run the setup wizard.|r")
-    end
+    print("|cff00ff00RealUI:|r " .. message)
+    print("|cff00ff00Type /realui setup to run the setup wizard.|r")
 end
 
 
