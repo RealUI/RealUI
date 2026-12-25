@@ -11,6 +11,7 @@ ignore:
     - package.bat
     - RealUI_Dev
     - RealUI_Chat
+    - RealUI_Flyouts
 
 externals:
     RealUI/Libs/AceAddon-3.0:
