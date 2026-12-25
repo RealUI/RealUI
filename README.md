@@ -315,6 +315,7 @@ After first login, these are the most useful commands:
 * `/realadv` → Objective Tracker - objective tracker fades, quest item button and display options.
 * `/rab` - action bar settings; `/rab bind` - hover keybind mode; `/naga` - toggle the Naga bar.
 * `/rnp` - nameplate settings (also in `/realui` → Nameplates).
+* `/farmlist <item link, ID or name> <amount>` - count an item in your bags beside the minimap in Farm Mode.
 * `/realui setupauras` - apply RealUI_Auras cooldown presets for your current spec.
 * `/resetframes` - reset DragEmAll-managed frame positions.
 * `/realui resetinventory` - reset inventory and bank positions.
