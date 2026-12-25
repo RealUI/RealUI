@@ -1866,6 +1866,11 @@ local function Farm_OnMouseDown()
     MinimapAdv:UpdateButtonCollection()
 end
 
+-- For the farm list beside the map (FarmList.lua).
+function MinimapAdv:IsInFarmMode()
+    return isInFarmMode
+end
+
 function MinimapAdv:FarmBind()
     if _G.IsInInstance() then return end
     Farm_OnMouseDown()
