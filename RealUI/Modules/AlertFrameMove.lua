@@ -7,7 +7,7 @@ local ipairs = _G.ipairs
 local RealUI = private.RealUI
 
 local MODNAME = "AlertFrameMove"
-local AlertFrameMove = RealUI:NewModule(MODNAME, "AceEvent-3.0", "AceHook-3.0")
+local AlertFrameMove = RealUI:NewModule(MODNAME, "AceEvent-3.0")
 
 local AlertFrameHolder = _G.CreateFrame("Frame", "AlertFrameHolder", _G.UIParent)
 AlertFrameHolder:SetWidth(180)
