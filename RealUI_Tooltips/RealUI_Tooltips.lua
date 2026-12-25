@@ -183,9 +183,16 @@ local function GetLevelText(unit, hasType, hasDead)
     local classification = ReadableString(_G.UnitClassification(unit))
     local text = ("|c%s%s%s|r"):format(RealUI.GetColorString(color), level, classification and classificationTypes[classification] or "")
 
+    local unitType
     if not hasType then
-        local unitType = GetUnitType(unit, isBattlePet)
+        unitType = GetUnitType(unit, isBattlePet)
         if not unitType then return end
+    elseif IsNonSecretTrue(_G.UnitIsPlayer(unit)) then
+        -- A player's own line has the specialization and class, not the race.
+        unitType = ReadableString((_G.UnitRace(unit)))
+        if not unitType then return end
+    end
+    if unitType then
         text = text.." "..unitType
     end
     if not hasDead and IsNonSecretTrue(_G.UnitIsDeadOrGhost(unit)) then
