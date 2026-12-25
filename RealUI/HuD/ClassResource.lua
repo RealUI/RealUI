@@ -11,7 +11,7 @@ local CombatFader = RealUI:GetModule("CombatFader")
 local FramePoint = RealUI:GetModule("FramePoint")
 
 local MODNAME = "ClassResource"
-local ClassResource = RealUI:NewModule(MODNAME, "AceEvent-3.0", "AceBucket-3.0")
+local ClassResource = RealUI:NewModule(MODNAME, "AceEvent-3.0")
 
 local playerClass = RealUI.charInfo.class.token
 local power
