@@ -146,6 +146,11 @@ function AB:OnEnable()
         private.QueueSecure(private.ApplyVehicleButton)
     end)
     private.BuildBars()
+    -- B316: the gear set column, before the first ApplyConfig needs it. Without
+    -- it every button stays an ordinary one.
+    if private.SetupFlyouts then
+        _G.xpcall(private.SetupFlyouts, _G.geterrorhandler())
+    end
     -- Skins before ApplyAllBars: the button-inset pass needs the skin's
     -- visual-cell frames to exist.
     if private.SetupSkins then private.SetupSkins() end

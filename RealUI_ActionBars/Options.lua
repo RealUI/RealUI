@@ -1,5 +1,6 @@
 local _, private = ...
 local AB = private.AB
+local L = private.L
 
 --[[ AceConfig panel, lazily registered (same model as RealUI_Nameplates:
      AceConfig is provided by RealUI_Config or any Ace3 config addon). ]]--
@@ -115,6 +116,27 @@ local function BarOptions(id)
         return "Bar " .. id
     end
 
+    -- B316: one tick box per button the bar shows. Per character; written at
+    -- once; Flyouts.lua brings the buttons in line in ApplyConfig.
+    local function flyoutOptions()
+        local args = {
+            note = { type = "description", name = L["Flyout_OptionsDesc"], order = 0 },
+        }
+        for i = 1, 12 do
+            local buttonName = ("RealUI_AB_Bar%dB%d"):format(id, i)
+            args["button" .. i] = {
+                type = "toggle", name = _G.tostring(i), width = 0.4, order = i,
+                hidden = function() return i > (db().buttons or 12) end,
+                get = function() return AB.db.char.flyouts[buttonName] ~= nil end,
+                set = function(_, v)
+                    AB.db.char.flyouts[buttonName] = v and { type = "equipmentset" } or nil
+                    refresh()
+                end,
+            }
+        end
+        return args
+    end
+
     return {
         -- B369: bars 7 and 8 at 6.1 and 6.2, ahead of the stance (7) and pet (8) tabs.
         type = "group", name = barName, order = (id <= 6) and id or (6 + (id - 6) / 10),
@@ -209,6 +231,10 @@ local function BarOptions(id)
                 hidden = layoutOwned,
                 get = function() return geometry().flyoutDirection end,
                 set = function(_, v) setGeometry("flyoutDirection", v, true) end,
+            },
+            flyouts = {
+                type = "group", name = L["Flyout_Options"], inline = true, order = 9.7,
+                args = flyoutOptions(),
             },
             position = {
                 type = "group", name = "Position", inline = true, order = 10,

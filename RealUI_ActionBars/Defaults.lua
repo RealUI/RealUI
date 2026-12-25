@@ -152,6 +152,12 @@ private.defaults = {
         -- to fall back to the engine's fields.
         placement = "layout",
     },
+    char = {
+        -- B316: [buttonName] = { type = "equipmentset" }, a button that opens the
+        -- gear sets (Flyouts.lua). Per character, as the sets and the actions on
+        -- the bars are; not in the bars profile, which other characters share.
+        flyouts = {},
+    },
     global = {
         importedBT4 = false,
     },
