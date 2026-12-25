@@ -2110,6 +2110,18 @@ do -- CastBars
                     end,
                     order = 1.6,
                 }),
+                showSwingGCD = {
+                    name = L["CastBars_ShowSwingGCD"],
+                    desc = L["CastBars_ShowSwingGCDDesc"],
+                    type = "toggle",
+                    hidden = unit ~= "player" or not RealUI.isForever,
+                    disabled = function() return not CastBars.db.profile[unit].showSwing end,
+                    get = function() return CastBars.db.profile[unit].showSwingGCD end,
+                    set = function(info, value)
+                        CastBars.db.profile[unit].showSwingGCD = value
+                    end,
+                    order = 1.7,
+                },
                 text = {
                     name = _G.LOCALE_TEXT_LABEL,
                     type = "select",
@@ -2626,6 +2638,9 @@ do -- The suite addons' pages
         { "nameplates", L["Pages_Nameplates"], "RealUI_Nameplates", "RealUI_Nameplates" },
         { "tracker", L["Pages_Tracker"], "RealUI_Tracker", "RealUI_Tracker" },
     }
+    if _G.C_AddOns.DoesAddOnExist("RealUI_Chat") then -- not in the package yet
+        suitePages[#suitePages + 1] = { "chat", _G.CHAT, "RealUI_Chat", "RealUI_Chat" }
+    end
     for i = 1, #suitePages do
         local page = MountPage(_G.unpack(suitePages[i]))
         if page and page == optArgs.actionbars then
