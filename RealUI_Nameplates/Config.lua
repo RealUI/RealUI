@@ -399,6 +399,18 @@ local function BuildOptions()
                 args = {
                     desc = { type = "description", name = L["Friendly_Desc"], order = 0 },
                     name = NameSizeOption(0.3),
+                    -- The game's own option, off by default: nothing saved here. The
+                    -- game does not take a change to it from an addon in combat.
+                    showNPCs = {
+                        type = "toggle", name = L["Friendly_NPCs"], order = 0.5,
+                        desc = L["Friendly_NPCsDesc"],
+                        disabled = function() return _G.InCombatLockdown() end,
+                        get = function() return _G.C_CVar.GetCVarBool("nameplateShowFriendlyNpcs") end,
+                        set = function(_, value)
+                            if _G.InCombatLockdown() then return end
+                            _G.C_CVar.SetCVar("nameplateShowFriendlyNpcs", value and "1" or "0")
+                        end,
+                    },
                     showTitles = {
                         type = "toggle", name = L["Friendly_Titles"], order = 0.6,
                         desc = L["Friendly_TitlesDesc"],
