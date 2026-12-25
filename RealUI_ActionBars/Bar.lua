@@ -236,13 +236,15 @@ end
 -- recompute, option sliders) cost nothing, and Bartender mode never touches
 -- a button after CreateBar. Secure attributes: out of combat only (callers
 -- of ApplyConfig already queue). Bar 1 is paged and the same in both layouts.
+-- B316: a gear set flyout button holds no action; Flyouts.lua fills it.
 function barMixin:ApplySlots()
     if self.id == 1 then return end
     local base = (private.GetBarPage(self.id) - 1) * 12
     for i = 1, 12 do
         local button = self.buttons[i]
         local kind, action = button:GetAction(0)
-        if kind ~= "action" or action ~= base + i then
+        if (kind ~= "action" or action ~= base + i)
+            and not (private.IsFlyoutButton and private.IsFlyoutButton(button)) then
             button:SetState(0, "action", base + i)
         end
     end
@@ -257,6 +259,10 @@ function barMixin:ApplyConfig()
     -- Slots before the config pass: UpdateConfig refreshes the button from
     -- whatever action it holds.
     self:ApplySlots()
+    -- B316: an error here must not keep the bar from its config.
+    if private.ApplyFlyouts then
+        _G.xpcall(function() private.ApplyFlyouts(self) end, _G.geterrorhandler())
+    end
 
     self._ruiConfig = db
     self._ruiAlpha = db.alpha or 1
