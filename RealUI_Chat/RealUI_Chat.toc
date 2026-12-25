@@ -10,6 +10,7 @@
 ## RequiredDeps: RealUI
 ## SavedVariables: RealUI_ChatDB
 
-Libs\Libs.xml
-
+Locale.lua
+Text.lua
 RealUI_Chat.lua
+Options.lua
