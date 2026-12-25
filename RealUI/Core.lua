@@ -1785,7 +1785,7 @@ function RealUI:OnInitialize()
         "diagnostic",
         function(input)
             if self.DiagnosticTools then
-                self.DiagnosticTools:RunDiagnostic(input or "all")
+                self.DiagnosticTools:RunDiagnostic(input ~= "" and input or "all")
             else
                 print("DiagnosticTools not available")
             end
