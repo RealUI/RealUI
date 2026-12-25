@@ -32,9 +32,10 @@ Provide more context by answering these questions:
 
 If you would like to contribute code, a [pull request](https://help.github.com/articles/about-pull-requests/) is the best way to do so. Check out [the wiki](https://github.com/RealUI/RealUI/wiki/Dev-Environment-Setup) on how to set up a development environment.
 
-Before making any code changes, create a new topic branch (based on the `main` branch) to contain your feature, change, or fix.
+Before making any code changes, create a new topic branch (based on the `develop` branch; `main` only receives releases) to contain your feature, change, or fix.
 
 ``` bash
+git checkout develop
 git checkout -b my-topic-branch
 ```
 
@@ -47,6 +48,7 @@ git push
 
 When [submitting a pull request](https://github.com/RealUI/RealUI/pulls), please adhere to the following guidelines.
 
+  * Open it against the `develop` branch.
   * Make a short but descriptive name.
   * Have a detailed description of what your PR provides and/or what it's trying to solve.
   * Include screenshots and/or animated GIFs in your pull request whenever applicable.
@@ -64,24 +66,22 @@ Then you can sync your fork with the upstream repository with the following comm
 
 ``` bash
 git fetch upstream
-git checkout main
-git rebase upstream/main
+git checkout develop
+git merge --ff-only upstream/develop
+git push
 ```
 
 ### Keeping your pull request updated
 
-If you have a topic branch that already has code changes, you can updated it with a `rebase`. This will sync your pull request with the upstream RealUI repository in case there have been changes to the same files.
+If `develop` has changed since you opened your pull request, merge it into your topic branch:
 
-```bash
+``` bash
 git fetch upstream
 git checkout my-topic-branch
-git rebase upstream/main
+git merge upstream/develop
+git push
 ```
 
-If there are any conflicts, you will now have to [fix them manually](https://help.github.com/articles/resolving-merge-conflicts-after-a-git-rebase/). When you're done with that, you can force-push your changes back to your fork.
+If there are any conflicts, git lists the files. [Fix them](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/addressing-merge-conflicts/resolving-a-merge-conflict-using-the-command-line), commit, and push.
 
-```bash
-git push --force
-```
-
-**Note**: Force-pushing is a destructive operation, so make sure you don't lose something in the progress. If you want to know more about force-pushing and why it's done, there are a two good posts about it: one by [Atlassian](https://www.atlassian.com/git/tutorials/merging-vs-rebasing#the-golden-rule-of-rebasing) and one on [Reddit](https://www.reddit.com/r/git/comments/6jzogp/why_am_i_force_pushing_after_a_rebase/).
+**Please don't rebase or force-push** a branch after you have opened a pull request for it. We check out pull requests to test them in the game, and rewritten history breaks those copies. Extra commits and merge commits are fine.
