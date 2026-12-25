@@ -445,8 +445,13 @@ function LayoutManager:SwitchToLayout(layoutId, force)
     layoutState.switchInProgress = true
     layoutState.previousLayout = layoutState.currentLayout
 
-    -- Perform the layout switch
-    local success = self:PerformLayoutSwitch(layoutId)
+    -- Perform the layout switch. An error must not leave switchInProgress on,
+    -- or every later switch is refused until a reload (B433).
+    local ok, success = pcall(self.PerformLayoutSwitch, self, layoutId)
+    if not ok then
+        _G.geterrorhandler()(success)
+        success = false
+    end
 
     if success then
         layoutState.currentLayout = layoutId
@@ -515,9 +520,11 @@ function LayoutManager:PerformLayoutSwitch(layoutId)
         ActionBars:ApplyABSettings()
     end
 
-    -- Refresh UnitFrames to ensure they reposition correctly for the new layout
+    -- Refresh UnitFrames to ensure they reposition correctly for the new layout.
+    -- A switch at login runs before they have their database; they read the
+    -- layout themselves when they start (B433).
     local UnitFrames = RealUI:GetModule("UnitFrames", true)
-    if UnitFrames and UnitFrames:IsEnabled() then
+    if UnitFrames and UnitFrames.db and UnitFrames:IsEnabled() then
         debug("Refreshing UnitFrames for layout", layoutId)
         UnitFrames:RefreshMod()
     end
