@@ -1,101 +1,78 @@
 local _, private = ...
 
 -- Lua Globals --
--- luacheck: globals _G select tonumber ipairs tinsert type
-
-local Inventory = private.Inventory
-
--- RealUI --
-local RealUI = _G.RealUI
+-- luacheck: globals _G
 
 -- Libs --
 local Aurora = _G.Aurora
 local Color = Aurora.Color
 
--- Shamelessly copied from PTRFeedback_Tooltips
-local LineTypeEnums = _G.Enum.TooltipDataLineType
+local Tooltips = private.Tooltips
+local CanUseTooltip = private.CanUseTooltip
+local ReadableString, ReadableNumber = private.ReadableString, private.ReadableNumber
+
 local TooltipTypeEnums = _G.Enum.TooltipDataType
 local TooltipTypes = {
     spell = "Spell",
     item = "Item",
     unit = "Creature",
     quest = "Quest",
-    achievement = "Achievement",
-    currency = "Currency",
-    petBattleAbility = "Pet Battle Ability",
-    petBattleCreature = "Pet Battle Creature",
-    azerite = "Azerite Essence",
 }
 
 local formatString = "%s ID: %d"
--- Per-tooltip state from RealUI_Tooltips.lua (weak tables, not tooltip fields)
-local tipUnit, tipQuest, tipID = private.tipUnit, private.tipQuest, private.tipID
---local formatStringGray = Color.gray:WrapTextInColorCode(formatString)
+-- Per-tooltip state from RealUI_Tooltips.lua (weak table, not a tooltip field)
+local tipID = private.tipID
 local function AddToTooltip(tooltip, tooltipType, tooltipID)
-    if RealUI.isSecret(tooltip) or RealUI.isSecret(tooltipType) or RealUI.isSecret(tooltipID) then
-        return
-    end
-    if not tipID[tooltip] then
-        local tooltipText = formatString:format(tooltipType, tooltipID)
-        _G.GameTooltip_AddColoredLine(tooltip, tooltipText , Color.gray)
+    if not Tooltips.db.global.showIDs or tipID[tooltip] then return end
+
+    tooltipID = ReadableNumber(tooltipID)
+    if tooltipID then
+        _G.GameTooltip_AddColoredLine(tooltip, formatString:format(tooltipType, tooltipID), Color.gray)
         tipID[tooltip] = tooltipID
+        return true
     end
 end
 
-local function IsSafeTooltipData(tooltip, lineData)
-    if RealUI.isSecret(tooltip) or RealUI.isSecret(lineData) then
-        return false
-    end
-    if type(lineData) ~= "table" then
-        return false
-    end
-    return true
+local function SetupDataTooltips(dataType, tooltipType)
+    _G.TooltipDataProcessor.AddTooltipPostCall(dataType, function(tooltip, tooltipData)
+        if CanUseTooltip(tooltip, tooltipData) then
+            AddToTooltip(tooltip, tooltipType, tooltipData.id)
+        end
+    end)
 end
 
-local function SetupItemTooltips()
-    if _G.issecure and _G.issecure() then
-        _G.TooltipDataProcessor.AddTooltipPostCall(TooltipTypeEnums.Item, function(tooltip, tooltipData)
-            if RealUI.isSecret(tooltip) or RealUI.isSecret(tooltipData) then
-                return
-            end
-            local _, link = _G.TooltipUtil.GetDisplayedItem(tooltip)
-            if link then
-                local id = link:match("item:(%d*)")
-                if id then
-                    AddToTooltip(tooltip, TooltipTypes.item, id)
-                end
-            end
-        end)
-    end
+local function SetupUnitTooltips()
+    _G.TooltipDataProcessor.AddTooltipPostCall(TooltipTypeEnums.Unit, function(tooltip, tooltipData)
+        if not CanUseTooltip(tooltip, tooltipData) then return end
+
+        local guid = ReadableString(tooltipData.guid)
+        if not guid then return end
+        -- "Creature-0-server-instance-zone-ID-spawn"
+        local guidType, _, _, _, _, creatureID = _G.strsplit("-", guid)
+        if guidType == "Creature" or guidType == "Vehicle" then
+            AddToTooltip(tooltip, TooltipTypes.unit, _G.tonumber(creatureID))
+        end
+    end)
 end
 
 local function SetupQuestTooltips()
-    if _G.issecure and _G.issecure() then
-        _G.TooltipDataProcessor.AddLinePreCall(LineTypeEnums.QuestTitle, function(tooltip, lineData)
-            if not IsSafeTooltipData(tooltip, lineData) then
-                return
-            end
-            if tipUnit[tooltip] then
-                tipQuest[tooltip] = lineData.id
-            end
-
-            if tipQuest[tooltip] then
-                lineData.rightText = formatString:format(TooltipTypes.quest, tipQuest[tooltip])
-                lineData.rightColor = Color.gray
-            end
-        end)
-    end
-    local function QuestTooltipHook(sender, self, questID, isGroup)
-        AddToTooltip(_G.GameTooltip, TooltipTypes.quest, questID)
-        _G.GameTooltip:Show()
+    -- Blizzard has already shown this tooltip, so it needs a Show() to fit the line.
+    local function QuestTooltipHook(sender, dialog, questID, isGroup)
+        if AddToTooltip(_G.GameTooltip, TooltipTypes.quest, questID) then
+            _G.GameTooltip:Show()
+        end
     end
 
-    _G.EventRegistry:RegisterCallback("TaskPOI.TooltipShown", QuestTooltipHook, Inventory)
-    _G.EventRegistry:RegisterCallback("QuestMapLogTitleButton.OnEnter", QuestTooltipHook, Inventory)
-    _G.EventRegistry:RegisterCallback("OnQuestBlockHeader.OnEnter", QuestTooltipHook, Inventory)
+    _G.EventRegistry:RegisterCallback("TaskPOI.TooltipShown", QuestTooltipHook, Tooltips)
+    _G.EventRegistry:RegisterCallback("QuestMapLogTitleButton.OnEnter", QuestTooltipHook, Tooltips)
+    _G.EventRegistry:RegisterCallback("OnQuestBlockHeader.OnEnter", QuestTooltipHook, Tooltips)
 end
 
+-- Always set up; the option is read for each tooltip.
 function private.SetupIDTips()
-    SetupItemTooltips()
+    SetupDataTooltips(TooltipTypeEnums.Item, TooltipTypes.item)
+    SetupDataTooltips(TooltipTypeEnums.Spell, TooltipTypes.spell)
+    SetupDataTooltips(TooltipTypeEnums.UnitAura, TooltipTypes.spell)
+    SetupUnitTooltips()
     SetupQuestTooltips()
 end
