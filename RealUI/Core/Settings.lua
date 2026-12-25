@@ -151,11 +151,6 @@ function RealUI:InstallProcedure()
         self.CharacterInit:Initialize()
     end
 
-    -- Initialize tutorial system if available
-    if self.TutorialSystem then
-        self.TutorialSystem:Initialize()
-    end
-
     -- Primary Stages
     -- Bug 5 fix (7.3): Profile forcing (via the wizard) only runs when
     -- installStage != -1. After setup is complete (installStage == -1),

@@ -1724,7 +1724,7 @@ function RealUI:OnInitialize()
     self:RegisterChatCommand(
         "tutorial",
         function(input)
-            self.TutorialSystem:Open(input:trim():lower() == "help")
+            self.TutorialSystem:Open(_G.strtrim(input):lower() == "help")
         end
     )
 
