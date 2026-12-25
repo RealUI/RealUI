@@ -194,6 +194,9 @@ local function GetLevelText(unit, hasType, hasDead)
     end
     if unitType then
         text = text.." "..unitType
+    else
+        -- The creature type is on the next line: no number on its own.
+        text = _G.LEVEL.." "..text
     end
     if not hasDead and IsNonSecretTrue(_G.UnitIsDeadOrGhost(unit)) then
         text = ("%s |cffCCCCCC%s|r"):format(text, _G.DEAD)
