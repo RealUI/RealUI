@@ -9,11 +9,11 @@ https://raw.githubusercontent.com/Meorawr/wow-ui-schema/main/UI.xsd">
     <Script file="Modules\AddonListAdv.lua"/>
     <Script file="Modules\AlertFrameMove.lua"/>
     <Script file="Modules\AltPowerBar.lua"/>
-    <Script file="Modules\Bindings.lua"/>
     <Script file="Modules\CooldownCount.lua"/>
     <Script file="Modules\CopyChat.lua"/>
     <Script file="Modules\DragEmAll.lua"/>
     <Script file="Modules\EventNotifier.lua"/>
+    <Script file="Modules\FarmList.lua"/>
     <Script file="Modules\FrameMover.lua"/>
     <Script file="Modules\GridLayout.lua"/>
     <Script file="Modules\Loot.lua"/>
