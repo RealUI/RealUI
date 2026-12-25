@@ -309,6 +309,7 @@ After first login, these are the most useful commands:
 
 * `/realui` - open the settings bar; each icon opens its page.
 * `/realadv` - open the window with every setting; Overview says what is on which page.
+* `/tutorial` - a short tour of RealUI in five steps; `/tutorial help` lists more commands.
 * `/realui setup` - rerun setup flow.
 * `/realui display` - open display preset setup.
 * `/realui newdefaults` - review defaults that changed since 3.4.0 (upgrades only); run it after updating to 4.3.0.
@@ -439,10 +440,10 @@ Things that are easy to miss:
 * **A filter bag for one item:** shift-click the item into "Create a new filter bag" in the
   Inventory config. The bag is named after the item and the item goes in it.
 * **Raid and party frames follow the action bars.** To place them by hand, tick
-  **Show UI Elements** on the `/realui` bar and drag them;
+  **Preview frames** on the `/realui` bar and drag them;
   **Reset position** on the Party / Raid tab puts them back on the bars.
 * **Action bars move in Edit Mode** once Bar Placement is "Free"; `/rab resetpos` puts them back.
-* **Show UI Elements** on the `/realui` bar shows drag handles for HuD elements, and puts a 20-man
+* **Preview frames** on the `/realui` bar shows drag handles for HuD elements, and puts a 20-man
   placeholder grid on the party/raid frames so you can position them solo.
 * **Layouts are per spec.** RealUI keeps separate DPS/Tank and Healing layouts and switches
   between them with your specialization; most position and size settings are stored per
