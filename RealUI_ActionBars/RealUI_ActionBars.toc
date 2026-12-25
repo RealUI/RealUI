@@ -12,12 +12,14 @@
 
 Libs\Libs.xml
 
+Locale.lua
 RealUI_ActionBars.lua
 Defaults.lua
 Visibility.lua
 Placement.lua
 Bar.lua
 ActionBars.lua
+Flyouts.lua
 StancePetBar.lua
 Bindings.lua
 Import.lua
