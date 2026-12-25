@@ -95,8 +95,10 @@ function ns.commands:abpagelayout()
             for i = 1, 12 do
                 local button = bar.buttons[i]
                 local kind, action = button:GetAction(0)
-                -- Bar 1's state 0 is page 1 in both layouts.
-                if kind ~= "action" or action ~= base + i then
+                -- Bar 1's state 0 is page 1 in both layouts. B316: a gear set
+                -- flyout button is "custom" and has no slot.
+                local isFlyout = kind == "custom" and AB.IsFlyoutButton and AB:IsFlyoutButton(button)
+                if not isFlyout and (kind ~= "action" or action ~= base + i) then
                     fail("%s bar %d button %d: slot %s, expected %d", layout, id, i,
                         _G.tostring(action), base + i)
                 end
