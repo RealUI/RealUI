@@ -73,6 +73,7 @@ tests\CopyChatDiag.lua
 tests\LayoutDump.lua
 tests\ProtectedBy.lua
 tests\TooltipSkinDump.lua
+tests\TooltipCheck.lua
 tests\DeprecatedAPIAbsenceTest.lua
 tests\AdvancedFeaturesTest.lua
 tests\ModuleFrameworkTest.lua
