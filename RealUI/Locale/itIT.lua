@@ -312,7 +312,7 @@ L["Components_TrackerDesc"] = "Le aggiunte di RealUI al tracciamento obiettivi."
 --[[Translation missing --]]
 --[[ L["Control_PositionDesc"] = "Allow RealUI to control %s's position."--]] 
 L["CooldownCount_Expiring"] = "Durata in scadenza"
-L["CooldownCount_ExpiringDesc"] = "Il numero minimo di secondi di un recupero perché venga mostrato nel formato in scadenza."
+L["CooldownCount_ExpiringDesc"] = "Il numero massimo di secondi rimanenti di un recupero perché venga mostrato nel formato in scadenza."
 L["CooldownCount_MinDuration"] = "Durata minima"
 L["CooldownCount_MinDurationDesc"] = "Il numero minimo di secondi che un recupero deve durare perché compaia il testo."
 --[[Translation missing --]]

@@ -352,7 +352,7 @@ L["Components_TrackerDesc"] = "RealUI 對目標追蹤器的強化。"
 --[[Translation missing --]]
 --[[ L["Control_PositionDesc"] = "Allow RealUI to control %s's position."--]] 
 L["CooldownCount_Expiring"] = "即將結束時間"
-L["CooldownCount_ExpiringDesc"] = "冷卻剩餘時間低於此秒數時，以即將結束的格式顯示。"
+L["CooldownCount_ExpiringDesc"] = "冷卻剩餘時間不超過此秒數時，以即將結束的格式顯示。"
 L["CooldownCount_MinDuration"] = "最短持續時間"
 L["CooldownCount_MinDurationDesc"] = "冷卻時間至少達到此秒數時才顯示文字。"
 --[[Translation missing --]]

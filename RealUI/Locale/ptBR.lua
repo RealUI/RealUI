@@ -352,7 +352,7 @@ L["Components_TrackerDesc"] = "Os recursos extras do RealUI para o rastreador de
 --[[Translation missing --]]
 --[[ L["Control_PositionDesc"] = "Allow RealUI to control %s's position."--]] 
 L["CooldownCount_Expiring"] = "Duração perto do fim"
-L["CooldownCount_ExpiringDesc"] = "O número mínimo de segundos que uma recarga precisa ter para aparecer no formato de fim de duração."
+L["CooldownCount_ExpiringDesc"] = "O número máximo de segundos restantes para que uma recarga apareça no formato de fim de duração."
 L["CooldownCount_MinDuration"] = "Duração mínima"
 L["CooldownCount_MinDurationDesc"] = "O número mínimo de segundos que uma recarga precisa durar para mostrar o texto."
 --[[Translation missing --]]

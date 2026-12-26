@@ -352,7 +352,7 @@ L["Components_TrackerDesc"] = "RealUI의 목표 추적기 추가 기능입니다
 --[[Translation missing --]]
 --[[ L["Control_PositionDesc"] = "Allow RealUI to control %s's position."--]] 
 L["CooldownCount_Expiring"] = "곧 끝남 기준"
-L["CooldownCount_ExpiringDesc"] = "재사용 대기시간을 곧 끝나는 형식으로 표시하기 시작하는 최소 시간(초)입니다."
+L["CooldownCount_ExpiringDesc"] = "남은 재사용 대기시간이 이 시간(초) 이하이면 곧 끝나는 형식으로 표시합니다."
 L["CooldownCount_MinDuration"] = "최소 지속시간"
 L["CooldownCount_MinDurationDesc"] = "숫자를 표시할 재사용 대기시간의 최소 길이(초)입니다."
 --[[Translation missing --]]

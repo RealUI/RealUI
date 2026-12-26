@@ -335,7 +335,7 @@ L["Control_LayoutDesc"] = "允许RealUI控制%s的布局设置。"
 --[[Translation missing --]]
 --[[ L["Control_PositionDesc"] = "Allow RealUI to control %s's position."--]] 
 L["CooldownCount_Expiring"] = "即将结束时间"
-L["CooldownCount_ExpiringDesc"] = "冷却剩余时间低于此秒数时，以即将结束的格式显示。"
+L["CooldownCount_ExpiringDesc"] = "冷却剩余时间不超过此秒数时，以即将结束的格式显示。"
 L["CooldownCount_MinDuration"] = "最短持续时间"
 L["CooldownCount_MinDurationDesc"] = "冷却时间至少达到此秒数时才显示文字。"
 --[[Translation missing --]]
@@ -381,7 +381,7 @@ L["FarmList_Removed"] = "%s 已从采集清单中移除。"
 L["FarmList_RowHint"] = "左键点击更改数量，右键点击移除。将其他物品拖放到此处即可添加。"
 L["FarmList_Unknown"] = "找不到与“%s”对应的物品。请使用它的链接或 ID。"
 L["FarmList_Usage"] = "/farmlist <物品链接、ID 或名称> <数量>。数量为 0 时将物品从清单中移除。"
-L["Fonts"] = "配置"
+L["Fonts"] = "字体"
 L["Fonts_Chat"] = "聊天字体"
 --[[Translation missing --]]
 --[[ L["Fonts_ChatDesc"] = "This font is used for the chat box and occasionally numbers."--]] 
