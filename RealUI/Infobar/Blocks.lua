@@ -3679,4 +3679,406 @@ function Infobar:CreateBlocks()
             },
         })
     end
+
+    do -- Queue (B344)
+        --[[ Status only: what the player is queued or listed for, shown only
+            while there is something to show. The calls and their order are
+            those of Blizzard's QueueStatusFrame (one file for retail and WoW
+            Forever); the frame itself, its button and its menu are never
+            touched. Left out: what is no longer a queue (inside the instance or
+            battleground, a world PvP area). While the block is shown a one
+            second timer keeps it current, otherwise only events run, and
+            nothing runs while the block is off. ]]
+        local entries, queuedIDs = {}, {}
+        local updateTimer, isToggling
+
+        -- Bar text: the most pressing kind wins
+        local READY, CHECK, QUEUED, OTHER = 1, 2, 3, 4
+
+        -- nil for a missing value and for a secret one (premade group data is
+        -- secret in a chat messaging lockdown)
+        local function Safe(value)
+            if type(value) == "nil" then return nil end
+            if _G.canaccessvalue and not _G.canaccessvalue(value) then return nil end
+            return value
+        end
+        local function SafeTable(value)
+            value = Safe(value)
+            if type(value) ~= "table" then return nil end
+            if _G.canaccesstable and not _G.canaccesstable(value) then return nil end
+            return value
+        end
+
+        -- startTime is on GetTime()'s clock, averageWait in seconds
+        local function AddEntry(name, kind, status, startTime, averageWait, detail)
+            tinsert(entries, {
+                name = Safe(name) or _G.UNKNOWN,
+                kind = kind,
+                status = status,
+                startTime = Safe(startTime),
+                averageWait = Safe(averageWait),
+                detail = detail,
+            })
+        end
+
+        -- GetLFGMode's modes that are a queue; the others are the group inside
+        local lfgModes = {
+            proposal = {READY, _G.QUEUED_STATUS_PROPOSAL},
+            rolecheck = {CHECK, _G.QUEUED_STATUS_ROLE_CHECK_IN_PROGRESS},
+            queued = {QUEUED},
+            listed = {OTHER, _G.QUEUED_STATUS_LISTED},
+            suspended = {OTHER, _G.QUEUED_STATUS_SUSPENDED},
+        }
+        local function GetQueuedIDs(category)
+            wipe(queuedIDs)
+            _G.GetLFGQueuedList(category, queuedIDs)
+
+            local _, proposalID, proposalCategory, roleCategory, roleID
+            _, proposalID, _, _, _, _, _, _, _, _, _, _, _, proposalCategory = _G.GetLFGProposal()
+            if proposalID and proposalCategory == category then
+                queuedIDs[proposalID] = true
+            end
+            _, _, _, roleCategory, roleID = _G.GetLFGRoleUpdate()
+            if roleID and roleCategory == category then
+                queuedIDs[roleID] = true
+            end
+            return queuedIDs
+        end
+        local function AddLFGEntry(category, lfgID)
+            local mode = lfgModes[_G.GetLFGMode(category, lfgID) or ""]
+            if not mode then return end
+
+            -- The Dungeon Finder can hold several dungeons in one queue
+            local name
+            if lfgID and category ~= _G.LE_LFG_CATEGORY_LFD then
+                local hideName = _G.C_LFGInfo and _G.C_LFGInfo.HideNameFromUI
+                if not (hideName and hideName(lfgID)) then
+                    name = _G.GetLFGDungeonInfo(lfgID)
+                end
+            end
+
+            local startTime, averageWait, _
+            if mode[1] == QUEUED and category ~= _G.LE_LFG_CATEGORY_WORLDPVP then
+                _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, averageWait, startTime = _G.GetLFGQueueStats(category, lfgID)
+            end
+            AddEntry(name or _G.LFG_CATEGORY_NAMES[category], mode[1], mode[2], startTime, averageWait)
+        end
+        local function AddLFG()
+            if not (_G.GetLFGMode and _G.GetLFGQueuedList and _G.GetLFGQueueStats) then return end
+
+            for category = 1, _G.NUM_LE_LFG_CATEGORYS or 0 do
+                if _G.GetLFGMode(category) then
+                    local ids = GetQueuedIDs(category)
+                    if category == _G.LE_LFG_CATEGORY_RF then
+                        -- One queue per raid wing
+                        for lfgID in next, ids do
+                            AddLFGEntry(category, lfgID)
+                        end
+                    else
+                        local _, activeID
+                        _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, activeID = _G.GetLFGQueueStats(category)
+                        AddLFGEntry(category, activeID or next(ids))
+                    end
+                end
+            end
+        end
+
+        -- The activity ("Mythic Keystone", a dungeon), not the group's own title
+        local function GetActivityName(info)
+            info = SafeTable(info)
+            local activityIDs = info and SafeTable(info.activityIDs)
+            local activityID = activityIDs and Safe(activityIDs[1])
+            local name = activityID and Safe(_G.C_LFGList.GetActivityFullName(activityID, nil, Safe(info.isWarMode)))
+            if not name or name == "" then
+                return _G.LFGLIST_NAME
+            end
+            -- WoW Forever's group finder lists for several activities at once
+            if #activityIDs > 1 then
+                name = ("%s (+%d)"):format(name, #activityIDs - 1)
+            end
+            return name
+        end
+        local function GetApplicationStatus(resultID)
+            local _, status = _G.C_LFGList.GetApplicationInfo(resultID)
+            status = Safe(status)
+            return (status == "applied" or status == "invited") and status or nil
+        end
+        local function AddPremade()
+            local C_LFGList = _G.C_LFGList
+            if not C_LFGList then return end
+
+            if C_LFGList.HasActiveEntryInfo and Safe(C_LFGList.HasActiveEntryInfo()) then
+                local _, numApplicants = C_LFGList.GetNumApplicants()
+                numApplicants = Safe(numApplicants) or 0
+                AddEntry(GetActivityName(C_LFGList.GetActiveEntryInfo()), OTHER, _G.QUEUED_STATUS_LISTED, nil, nil,
+                    numApplicants > 0 and _G.LFG_LIST_PENDING_APPLICANTS:format(numApplicants) or nil)
+            end
+
+            if C_LFGList.GetApplications then
+                for _, resultID in next, C_LFGList.GetApplications() do
+                    local status = GetApplicationStatus(resultID)
+                    if status then
+                        local name = GetActivityName(C_LFGList.GetSearchResultInfo(resultID))
+                        if status == "invited" then
+                            AddEntry(name, READY, _G.LFG_LIST_APP_INVITED)
+                        else
+                            AddEntry(name, OTHER, _G.QUEUED_STATUS_SIGNED_UP)
+                        end
+                    end
+                end
+            end
+        end
+
+        local function AddPvP()
+            -- The checks before a battleground queue; LFG's own are GetLFGMode's
+            if _G.GetLFGRoleUpdate and _G.GetLFGRoleUpdateBattlegroundInfo then
+                local inProgress, _, _, _, _, isBattleground = _G.GetLFGRoleUpdate()
+                if inProgress and isBattleground then
+                    AddEntry(_G.GetLFGRoleUpdateBattlegroundInfo(), CHECK, _G.QUEUED_STATUS_ROLE_CHECK_IN_PROGRESS)
+                end
+            end
+            if _G.GetLFGReadyCheckUpdate and _G.GetLFGReadyCheckUpdateBattlegroundInfo then
+                local inProgress, isBattleground = _G.GetLFGReadyCheckUpdate()
+                if inProgress and isBattleground then
+                    AddEntry(_G.GetLFGReadyCheckUpdateBattlegroundInfo(), CHECK, _G.QUEUED_STATUS_READY_CHECK_IN_PROGRESS)
+                end
+            end
+
+            if _G.GetMaxBattlefieldID and _G.GetBattlefieldStatus then
+                for index = 1, _G.GetMaxBattlefieldID() do
+                    local status, mapName, _, _, isSuspended = _G.GetBattlefieldStatus(index)
+                    status = Safe(status)
+                    if status == "queued" and Safe(isSuspended) then
+                        AddEntry(mapName, OTHER, _G.QUEUED_STATUS_SUSPENDED)
+                    elseif status == "queued" then
+                        -- Both in milliseconds
+                        local waited = Safe(_G.GetBattlefieldTimeWaited(index))
+                        local average = Safe(_G.GetBattlefieldEstimatedWaitTime(index))
+                        AddEntry(mapName, QUEUED, nil, waited and _G.GetTime() - waited / 1000, average and average / 1000)
+                    elseif status == "confirm" then
+                        AddEntry(mapName, READY, _G.QUEUED_STATUS_PROPOSAL)
+                    elseif status == "locked" then
+                        AddEntry(mapName, OTHER, _G.QUEUED_STATUS_LOCKED)
+                    end
+                end
+            end
+
+            if _G.GetWorldPVPQueueStatus then
+                for index = 1, _G.MAX_WORLD_PVP_QUEUES or 0 do
+                    local status, mapName, _, _, average, startTime, isSuspended = _G.GetWorldPVPQueueStatus(index)
+                    status = Safe(status)
+                    if status == "queued" and Safe(isSuspended) then
+                        AddEntry(mapName, OTHER, _G.QUEUED_STATUS_SUSPENDED)
+                    elseif status == "queued" then
+                        average, startTime = Safe(average), Safe(startTime)
+                        AddEntry(mapName, QUEUED, nil, startTime and startTime / 1000, average and average / 1000)
+                    elseif status == "confirm" then
+                        AddEntry(mapName, READY, _G.QUEUED_STATUS_PROPOSAL)
+                    end
+                end
+            end
+        end
+
+        local function AddPetBattle()
+            if not (_G.C_PetBattles and _G.C_PetBattles.GetPVPMatchmakingInfo) then return end
+
+            local status, averageWait, startTime = _G.C_PetBattles.GetPVPMatchmakingInfo()
+            status = Safe(status)
+            if status == "queued" then
+                AddEntry(_G.PET_BATTLE_PVP_QUEUE, QUEUED, nil, startTime, averageWait)
+            elseif status == "proposal" then
+                AddEntry(_G.PET_BATTLE_PVP_QUEUE, READY, _G.QUEUED_STATUS_PROPOSAL)
+            elseif status == "suspended" then
+                AddEntry(_G.PET_BATTLE_PVP_QUEUE, OTHER, _G.QUEUED_STATUS_SUSPENDED)
+            elseif status == "entry" then
+                AddEntry(_G.PET_BATTLE_PVP_QUEUE, OTHER, _G.QUEUED_STATUS_WAITING)
+            end
+        end
+
+        local function AddPlunderstorm()
+            local C_LobbyMatchmakerInfo = _G.C_LobbyMatchmakerInfo
+            if not (C_LobbyMatchmakerInfo and Safe(C_LobbyMatchmakerInfo.IsInQueue())) then return end
+
+            local name, state = _G.WOW_LABS_PLUNDERSTORM_CATEGORY, Safe(C_LobbyMatchmakerInfo.GetCurrQueueState())
+            if state == _G.Enum.PlunderstormQueueState.Proposed then
+                AddEntry(name, READY, _G.QUEUED_STATUS_PROPOSAL)
+            elseif state == _G.Enum.PlunderstormQueueState.Suspended then
+                AddEntry(name, OTHER, _G.QUEUED_STATUS_SUSPENDED)
+            else
+                AddEntry(name, QUEUED, nil, C_LobbyMatchmakerInfo.GetQueueStartTime())
+            end
+        end
+
+        local function UpdateEntries()
+            wipe(entries)
+            AddPlunderstorm()
+            AddLFG()
+            AddPremade()
+            AddPvP()
+            AddPetBattle()
+        end
+
+        local function GetTimeInQueue(entry)
+            if entry.startTime then
+                return _G.SecondsToClock(max(0, floor(_G.GetTime() - entry.startTime)))
+            end
+        end
+        local function UpdateText(block)
+            local top = entries[1]
+            for _, entry in next, entries do
+                if entry.kind < top.kind then
+                    top = entry
+                elseif entry.kind == QUEUED and top.kind == QUEUED and entry.startTime
+                    and (not top.startTime or entry.startTime < top.startTime) then
+                    top = entry -- the longest wait
+                end
+            end
+
+            local dataObj = block.dataObj
+            if top.kind == READY then
+                dataObj.text = _G.READY
+                dataObj.iconR, dataObj.iconG, dataObj.iconB = Color.green:GetRGB()
+            else
+                dataObj.text = top.status or GetTimeInQueue(top) or L["Queue_InQueue"]
+                dataObj.iconR, dataObj.iconG, dataObj.iconB = 1, 1, 1
+            end
+        end
+
+        local UpdateBlock
+        local function StartTimer(block)
+            updateTimer = updateTimer or Infobar:ScheduleRepeatingTimer(function()
+                UpdateBlock(block)
+                if qTip:IsAcquired(block) then
+                    qTip:Release(block.tooltip)
+                    block:OnEnter()
+                end
+            end, 1)
+        end
+        local function StopTimer()
+            if updateTimer then
+                Infobar:CancelTimer(updateTimer)
+                updateTimer = nil
+            end
+        end
+        -- HideBlock and ShowBlock call OnDisable and OnEnable, as the user's
+        -- switch does: isToggling tells them apart
+        local function SetBlockShown(block, isShown)
+            local info = Infobar:GetBlockInfo(block.name, block.dataObj)
+            isToggling = true
+            if isShown then
+                Infobar:ShowBlock(block.name, block.dataObj, info)
+            else
+                Infobar:HideBlock(block.name, block.dataObj, info)
+            end
+            isToggling = false
+        end
+        function UpdateBlock(block)
+            UpdateEntries()
+            if #entries > 0 then
+                UpdateText(block)
+                if not block.isDocked then
+                    SetBlockShown(block, true)
+                end
+                StartTimer(block)
+            elseif block.isDocked and not block.isDetatched then -- not mid-drag
+                SetBlockShown(block, false)
+            end
+        end
+
+        LDB:NewDataObject("queue", {
+            name = L["Queue"],
+            type = "RealUI",
+            icon = fa["eye"],
+            iconFont = iconFont,
+            iconR = 1,
+            iconG = 1,
+            iconB = 1,
+            text = "",
+            OnEnable = function(block)
+                if isToggling then return end
+                Infobar:debug("queue: OnEnable", block.side)
+                UpdateBlock(block)
+            end,
+            OnDisable = function(block)
+                StopTimer()
+                if qTip:IsAcquired(block) then
+                    qTip:Release(block.tooltip)
+                end
+                if not isToggling then
+                    Infobar:debug("queue: OnDisable", block.side)
+                    block:UnregisterAllEvents()
+                end
+            end,
+            OnEnter = function(block, ...)
+                if IsTooltipOpen(block) then return end
+
+                local tooltip = qTip:Acquire(block, 2, "LEFT", "RIGHT")
+                SetupTooltip(tooltip, block)
+
+                local headingRow = tooltip:AddHeadingRow()
+                headingRow:GetCell(1):SetColSpan(2):SetText(L["Queue"])
+
+                for _, entry in next, entries do
+                    local status = entry.status
+                    if not status then
+                        local time = GetTimeInQueue(entry)
+                        status = time and _G.TIME_IN_QUEUE:format(time) or L["Queue_InQueue"]
+                    end
+                    local row = tooltip:AddRow(entry.name, status)
+                    if entry.kind == READY then
+                        row:GetCell(2):SetTextColor(Color.green:GetRGB())
+                    end
+
+                    local detail = entry.detail
+                    if entry.averageWait and entry.averageWait > 0 then
+                        detail = _G.LFG_STATISTIC_AVERAGE_WAIT:format(_G.SecondsToTime(entry.averageWait, false, false, 1))
+                    end
+                    if detail then
+                        local detailRow = tooltip:AddRow()
+                        detailRow:GetCell(1):SetColSpan(2):SetText(detail)
+                        detailRow:GetCell(1):SetTextColor(Color.grayLight:GetRGB())
+                    end
+                end
+
+                tooltip:Show()
+            end,
+            OnEvent = function(block, event, ...)
+                if event == "LFG_LIST_SEARCH_RESULT_UPDATED" then
+                    -- Fires for every group in the search list, and for an
+                    -- application's status. The timer covers a shown block.
+                    if block.isDocked or not GetApplicationStatus(...) then return end
+                end
+                UpdateBlock(block)
+            end,
+            events = {
+                "GROUP_ROSTER_UPDATE",
+
+                "LFG_UPDATE",
+                "LFG_ROLE_CHECK_UPDATE",
+                "LFG_READY_CHECK_UPDATE",
+                "LFG_PROPOSAL_UPDATE",
+                "LFG_PROPOSAL_FAILED",
+                "LFG_PROPOSAL_SUCCEEDED",
+                "LFG_PROPOSAL_SHOW",
+                "LFG_QUEUE_STATUS_UPDATE",
+
+                "LFG_LIST_ACTIVE_ENTRY_UPDATE",
+                "LFG_LIST_APPLICANT_UPDATED",
+                "LFG_LIST_APPLICATION_STATUS_UPDATED",
+                "LFG_LIST_SEARCH_RESULT_UPDATED",
+
+                "UPDATE_BATTLEFIELD_STATUS",
+                "ZONE_CHANGED",
+                "ZONE_CHANGED_NEW_AREA",
+
+                "PET_BATTLE_QUEUE_STATUS",
+
+                "LOBBY_MATCHMAKER_QUEUE_STATUS_UPDATE",
+                "LOBBY_MATCHMAKER_QUEUE_ABANDONED",
+                "LOBBY_MATCHMAKER_QUEUE_POPPED",
+                "LOBBY_MATCHMAKER_QUEUE_EXPIRED",
+                "LOBBY_MATCHMAKER_QUEUE_ERROR",
+            },
+        })
+    end
 end
