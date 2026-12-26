@@ -9,7 +9,7 @@ Information
 -----------
 
 * Supports retail WoW (Midnight, 12.1.x) and WoW Forever (1.60.x) from the same download.
-* Current release is 4.4.0 (Aurora 12.1.7.4), for WoW 12.1.7 and WoW Forever 1.60.1.
+* Current release is 4.4.1 (Aurora 12.1.7.5), for WoW 12.1.7 and WoW Forever 1.60.1.
 * As of 4.0.0 the package contains **only RealUI's own addons** — no bundled third-party
   addons (standard embedded libraries such as Ace3, oUF, LibActionButton, and
   LibSharedMedia are still included, as in any addon). See "Recommended optional
