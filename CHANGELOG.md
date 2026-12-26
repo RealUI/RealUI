@@ -1,3 +1,53 @@
+## [4.5.0] - unreleased ##
+### Summary ###
+**RealUI's tooltip lines are back.** Titles and realms, class and reaction colors, guild ranks, the target line, transmog status, IDs and what your other characters hold had not shown since January. They are now added after Blizzard has drawn the tooltip, and whatever the game keeps secret stays as Blizzard shows it.
+
+**Any button of RealUI's action bars can open your gear sets.** Tick a button under Action Bars > a bar > Gear set flyouts: it opens a column of your sets, also in combat, and its own action comes back when you untick it. Whether a set can be put on in combat is up to the game.
+
+**A farm list beside the minimap in Farm Mode** counts items in your bags against an amount you set.
+
+**RealUI's settings are translated.** The settings pages of RealUI, Auras, the Objective Tracker, the action bars and the nameplates are in ten more languages. The names in the hearthstone lists come from the game.
+
+Aurora stays at 12.1.7.5.
+
+### Modified AddOns ###
+
+  * RealUI
+  * RealUI_ActionBars
+  * RealUI_Auras
+  * RealUI_Config
+  * RealUI_Dev
+  * RealUI_Nameplates
+  * RealUI_Tooltips
+  * RealUI_Tracker
+
+### Added ###
+
+  * add: **gear set flyouts on the action bars**: any button of bars 1 to 8 can open a column of your gear sets, by mouse or by its key. The button shows the set you wear, and the column opens in the bar's Flyout Direction. Escape closes the column, and out of combat so does a click elsewhere. The choice is saved per character, for all specializations
+  * add: **a farm list** in Farm Mode: drop an item on the line beside the map and type an amount, or use `/farmlist <item link, ID or name> <amount>`. It counts your bags, each character has its own list, and Minimap > Farm Mode > Extras > Farm list switches it off
+  * add: on WoW Forever, "Show GCD Mark" for the swing timer: a mark one global cooldown before the swing lands. Off by default
+  * add: a "Name size" slider for enemy and for friendly nameplates
+  * add: friendly NPCs show their title, such as "Innkeeper", under the name on their nameplate. "NPC titles" on the Friendly tab switches it off. "Friendly NPC nameplates", above it, is the game's own option, which must be on
+  * add: Show IDs covers items, spells, auras, creatures and currencies as well as quests, and needs no reload
+  * add: the settings pages, chat lines and prompts of RealUI, RealUI Auras, RealUI Tracker, RealUI ActionBars and RealUI Nameplates in German, Spanish, French, Italian, Korean, Brazilian Portuguese, Russian and Chinese
+
+### Fixed ###
+
+  * fix: **tooltips show RealUI's lines again**: name with title and realm, class and reaction colors, guild rank, level color, the unit's target, the faction icon, transmog status and what your other characters hold of a currency
+  * fix: the title, realm and transmog options are back on the Tooltips page, and do something again
+  * fix: if a layout switch fails, RealUI says so with a banner
+  * fix: after a spec change tried in combat, RealUI no longer thinks you are in combat until a reload
+  * fix: `/profilemgr restore` restores the backup, now with the settings of RealUI's modules, and asks for a reload. Backups are kept until you reload or log out, and `/profilemgr backup` says so
+  * fix: `/perfmon gc` frees memory; it only counted before
+  * fix: the "Expiring Duration" text of Cooldown Count says what the setting does, and "Fonts" is translated correctly in Simplified Chinese
+  * fix: with RealUI ActionBars used without RealUI, the "key already in use" box shows its texts instead of their internal names
+
+### Changed ###
+
+  * chg: the Bindings Reminder is gone; it had not been able to show since Blizzard moved key bindings into the settings window
+  * chg: `/tutorial` opens a window with five short steps, and `/tutorial help` lists useful commands. On a new account it opens once by itself after the setup. The old one showed its texts in a banner too small for them. The picture tour, broken since April 2025, is gone
+  * chg: more than 3,000 lines of code nothing used were removed. No setting went with them
+
 ## [4.4.0] - 2026-12-23 ##
 ### Summary ###
 **Every RealUI setting now has one place, in one window.** The `/realui` bar stays, and its icons open their page in that window; `/realadv` opens it on a new Overview page that says what is where. Your settings are kept. Each page says who a change reaches, and RealUI asks for a needed reload once, when the window closes.
@@ -1247,6 +1297,7 @@ Aurora updates to 12.1.0.7.
 
 ## Detailed Changes ##
 [Unreleased]: https://github.com/RealUI/RealUI/compare/4.4.0...develop
+[4.5.0]: https://github.com/RealUI/RealUI/compare/4.4.1...4.5.0
 [4.4.0]: https://github.com/RealUI/RealUI/compare/4.3.3...4.4.0
 [4.3.3]: https://github.com/RealUI/RealUI/compare/4.3.2...4.3.3
 [4.3.2]: https://github.com/RealUI/RealUI/compare/4.3.1...4.3.2
