@@ -293,6 +293,14 @@ function DualSpecSystem:CanSwitchProfiles()
 end
 
 -- Enhanced Specialization Change Handling
+-- Its own frame: AceEvent keeps one handler per event for an object, and
+-- SystemIntegration's on RealUI is what ends RealUI.inCombat (B435).
+local combatDeferFrame = _G.CreateFrame("Frame")
+combatDeferFrame:SetScript("OnEvent", function(frame, event)
+    frame:UnregisterEvent(event)
+    DualSpecSystem:OnSpecializationChanged(frame.specIndex)
+end)
+
 function DualSpecSystem:OnSpecializationChanged(specIndex)
     debug("Specialization changed to:", specIndex)
 
@@ -309,10 +317,8 @@ function DualSpecSystem:OnSpecializationChanged(specIndex)
         -- Schedule the switch for when combat ends if in combat
         if _G.InCombatLockdown() then
             debug("Scheduling profile switch for after combat")
-            RealUI:RegisterEvent("PLAYER_REGEN_ENABLED", function()
-                RealUI:UnregisterEvent("PLAYER_REGEN_ENABLED")
-                self:OnSpecializationChanged(specIndex)
-            end)
+            combatDeferFrame.specIndex = specIndex
+            combatDeferFrame:RegisterEvent("PLAYER_REGEN_ENABLED")
         end
         return
     end
