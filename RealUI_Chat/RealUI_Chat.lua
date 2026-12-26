@@ -129,7 +129,7 @@ local dialog
 
 -- RealUI's own frame, not a StaticPopup, so Blizzard's popups are not involved.
 local function CreateDialog()
-    local L = private.L
+    local L = _G.RealUI.L
     local Aurora = _G.Aurora and _G.Aurora.Base and _G.Aurora.Skin and _G.Aurora
     dialog = _G.CreateFrame("Frame", nil, _G.UIParent, not Aurora and "BackdropTemplate" or nil)
     dialog:SetSize(420, 86)
@@ -146,7 +146,7 @@ local function CreateDialog()
 
     local title = dialog:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     title:SetPoint("TOPLEFT", 12, -10)
-    title:SetText(L["CopyBox_Title"])
+    title:SetText(L["Chat_CopyBoxTitle"])
 
     local close = _G.CreateFrame("Button", nil, dialog, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", 0, 0)
@@ -171,7 +171,7 @@ local function CreateDialog()
 
     local hint = dialog:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
     hint:SetPoint("TOPLEFT", editBox, "BOTTOMLEFT", -4, -6)
-    hint:SetText(L["CopyBox_Hint"])
+    hint:SetText(L["Chat_CopyBoxHint"])
 end
 
 -- Runs for every addon's link. The address is shown and never opened.

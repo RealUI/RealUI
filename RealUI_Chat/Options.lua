@@ -1,7 +1,6 @@
-local ADDON_NAME, private = ...
+local ADDON_NAME = ...
 
-local RealUI = _G.RealUI
-local L = private.L
+local L = _G.RealUI.L
 
 local RealUI_Chat = _G.LibStub("AceAddon-3.0"):GetAddon(ADDON_NAME)
 
@@ -33,21 +32,21 @@ function RealUI_Chat:GetConfigOptions()
         type = "group",
         args = {
             webLinks = {
-                name = L["WebLinks"],
-                desc = L["WebLinks_Desc"],
+                name = L["Chat_WebLinks"],
+                desc = L["Chat_WebLinksDesc"],
                 type = "toggle",
                 get = function() return db.webLinks end,
                 set = function(_, value) db.webLinks = value end,
                 order = 1,
             },
             channelNames = {
-                name = L["ChannelNames"],
-                desc = L["ChannelNames_Desc"],
+                name = L["Chat_ChannelNames"],
+                desc = L["Chat_ChannelNamesDesc"],
                 type = "select",
                 values = {
-                    full = L["ChannelNames_Full"],
-                    short = L["ChannelNames_Short"],
-                    number = L["ChannelNames_Number"],
+                    full = L["Chat_ChannelNamesFull"],
+                    short = L["Chat_ChannelNamesShort"],
+                    number = L["Chat_ChannelNamesNumber"],
                 },
                 sorting = { "full", "short", "number" },
                 get = function() return db.channelNames end,
@@ -55,20 +54,20 @@ function RealUI_Chat:GetConfigOptions()
                 order = 2,
             },
             font = {
-                name = RealUI.L["CombatText_FontFace"],
+                name = L["CombatText_FontFace"],
                 type = "group",
                 inline = true,
                 order = 10,
                 args = {
                     note = {
-                        name = L["Font_Note"],
+                        name = L["Chat_FontNote"],
                         type = "description",
                         fontSize = "medium",
                         order = 1,
                     },
                     face = {
-                        name = RealUI.L["CombatText_FontFace"],
-                        desc = L["Font_FaceDesc"],
+                        name = L["CombatText_FontFace"],
+                        desc = L["Chat_FontFaceDesc"],
                         type = "select",
                         dialogControl = "LSM30_Font",
                         values = function() -- name -> font file; the extra entry needs one too
@@ -87,12 +86,12 @@ function RealUI_Chat:GetConfigOptions()
                         order = 2,
                     },
                     outline = {
-                        name = L["Font_Outline"],
+                        name = L["Chat_FontOutline"],
                         type = "select",
                         values = {
-                            default = L["Font_OutlineDefault"],
-                            OUTLINE = RealUI.L["UnitFrames_StatusTextOutline_Outline"],
-                            THICKOUTLINE = RealUI.L["UnitFrames_StatusTextOutline_Thick"],
+                            default = L["Chat_FontOutlineDefault"],
+                            OUTLINE = L["UnitFrames_StatusTextOutline_Outline"],
+                            THICKOUTLINE = L["UnitFrames_StatusTextOutline_Thick"],
                         },
                         sorting = { "default", "OUTLINE", "THICKOUTLINE" },
                         get = function() return db.font.outline end,
@@ -105,13 +104,13 @@ function RealUI_Chat:GetConfigOptions()
                 },
             },
             blizzard = {
-                name = L["Blizzard"],
+                name = L["Chat_Blizzard"],
                 type = "group",
                 inline = true,
                 order = 20,
                 args = {
                     note = {
-                        name = L["Blizzard_Note"],
+                        name = L["Chat_BlizzardNote"],
                         type = "description",
                         fontSize = "medium",
                         order = 1,
@@ -127,15 +126,15 @@ function RealUI_Chat:GetConfigOptions()
                         order = 2,
                     },
                     classColors = {
-                        name = L["ClassColors"],
-                        desc = L["ClassColors_Desc"],
+                        name = L["Chat_ClassColors"],
+                        desc = L["Chat_ClassColorsDesc"],
                         type = "select",
                         -- "0" and "1" as in ChatFrameUtil.ShouldColorChatByClass;
                         -- anything else there means the choice per chat type.
                         values = {
-                            ["0"] = L["ClassColors_Always"],
-                            ["1"] = L["ClassColors_Never"],
-                            ["2"] = L["ClassColors_PerType"],
+                            ["0"] = L["Chat_ClassColorsAlways"],
+                            ["1"] = L["Chat_ClassColorsNever"],
+                            ["2"] = L["Chat_ClassColorsPerType"],
                         },
                         sorting = { "0", "1", "2" },
                         get = function()
