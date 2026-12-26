@@ -52,12 +52,15 @@ end
 -- (B18). Scale the whole overlay by buttonSize/45 — proportionally identical
 -- to the default UI — and re-center it (the template's CENTER (-2, 1) offset
 -- matches Blizzard's off-center slot art, not our full-bleed square).
+-- B113: a tenth larger than that. Our icon is square and fills the button, so
+-- at Blizzard's own proportion the ring lies on the icon's corners.
 local ASSIST_ART_BUTTON_SIZE = 45
+local ASSIST_ART_ENLARGE = 1.1
 local function ConstrainAssistOverlay(button, overlay)
     if not overlay then return end
     local size = button:GetWidth()
     if not size or size <= 0 then return end
-    local scale = size / ASSIST_ART_BUTTON_SIZE
+    local scale = size / ASSIST_ART_BUTTON_SIZE * ASSIST_ART_ENLARGE
     if overlay._ruiAssistScale == scale then return end
     overlay._ruiAssistScale = scale
     overlay:SetScale(scale)
