@@ -8,6 +8,8 @@
 
 **RealUI's settings are translated.** The settings pages of RealUI, Auras, the Objective Tracker, the action bars and the nameplates are in ten more languages. The names in the hearthstone lists come from the game.
 
+**RealUI Chat is new:** web addresses in chat can be clicked and copied, and channel names, the chat font, timestamps and class colors are on one page.
+
 Aurora stays at 12.1.7.5.
 
 ### Modified AddOns ###
@@ -15,6 +17,7 @@ Aurora stays at 12.1.7.5.
   * RealUI
   * RealUI_ActionBars
   * RealUI_Auras
+  * RealUI_Chat
   * RealUI_Config
   * RealUI_Dev
   * RealUI_Nameplates
@@ -25,7 +28,10 @@ Aurora stays at 12.1.7.5.
 
   * add: **gear set flyouts on the action bars**: any button of bars 1 to 8 can open a column of your gear sets, by mouse or by its key. The button shows the set you wear, and the column opens in the bar's Flyout Direction. Escape closes the column, and out of combat so does a click elsewhere. The choice is saved per character, for all specializations
   * add: **a farm list** in Farm Mode: drop an item on the line beside the map and type an amount, or use `/farmlist <item link, ID or name> <amount>`. It counts your bags, each character has its own list, and Minimap > Farm Mode > Extras > Farm list switches it off
+  * add: **RealUI Chat**, an addon of its own: a web address in chat is a link that opens a box to copy it from. Its page has short channel names ("[2]" instead of "[2. Trade - City]"), a font for the chat windows, and Blizzard's own timestamps and class colors. Web links are on, the rest starts as Blizzard has it. It does not filter chat, stands aside when Prat, Chattynator or BasicChatMods is on, and can be switched off under AddOn Control
+  * add: a Queue block for the Infobar, shown only while you are queued or listed for something: the time in queue, or "Ready". Its tooltip has a line for each queue. Off by default, under Infobar > Blocks
   * add: on WoW Forever, "Show GCD Mark" for the swing timer: a mark one global cooldown before the swing lands. Off by default
+  * add: on WoW Forever, "Show Auto Shot Window" for Hunters: a red zone over the last half second of the ranged swing, where moving delays the shot. Off by default
   * add: a "Name size" slider for enemy and for friendly nameplates
   * add: friendly NPCs show their title, such as "Innkeeper", under the name on their nameplate. "NPC titles" on the Friendly tab switches it off. "Friendly NPC nameplates", above it, is the game's own option, which must be on
   * add: Show IDs covers items, spells, auras, creatures and currencies as well as quests, and needs no reload
@@ -41,9 +47,12 @@ Aurora stays at 12.1.7.5.
   * fix: `/perfmon gc` frees memory; it only counted before
   * fix: the "Expiring Duration" text of Cooldown Count says what the setting does, and "Fonts" is translated correctly in Simplified Chinese
   * fix: with RealUI ActionBars used without RealUI, the "key already in use" box shows its texts instead of their internal names
+  * fix: Infobar blocks keep their places when others, such as mail, come and go or are switched off. If yours are mixed up already, drag them into place once
+  * fix: combo points and soul shards are drawn from sharper art
 
 ### Changed ###
 
+  * chg: the artwork of Blizzard's rotation assistant on action buttons is 10% larger
   * chg: the Bindings Reminder is gone; it had not been able to show since Blizzard moved key bindings into the settings window
   * chg: `/tutorial` opens a window with five short steps, and `/tutorial help` lists useful commands. On a new account it opens once by itself after the setup. The old one showed its texts in a banner too small for them. The picture tour, broken since April 2025, is gone
   * chg: more than 3,000 lines of code nothing used were removed. No setting went with them
