@@ -286,6 +286,28 @@ L["CastBars_ShowSwing"] = "공격 타이머 표시"
 L["CastBars_ShowSwingDesc"] = "시전 바 옆에 근접 공격 타이머(사냥꾼은 원거리 포함)를 얇은 바로 표시합니다. 켜져 있는 동안 블리자드의 공격 타이머를 대신합니다."
 L["CastBars_ShowSwingGCD"] = "공격 타이머에 전역 대기시간 눈금"
 L["CastBars_ShowSwingGCDDesc"] = "공격 타이머에 흰색 눈금을 표시합니다. 공격이 적중하는 순간보다 전역 재사용 대기시간 한 번만큼 앞선 지점입니다. 눈금보다 먼저 사용한 기술은 공격할 때 전역 재사용 대기시간이 끝나 있습니다. 전역 재사용 대기시간보다 짧은 공격에는 표시되지 않습니다. 다음 공격부터 적용됩니다."
+L["CastBars_ShowSwingWindows"] = "자동 사격 구간 표시"
+L["CastBars_ShowSwingWindowsDesc"] = "원거리 공격 타이머 끝에 빨간색 구간을 표시합니다. 자동 사격이 발사되기 전 마지막 0.5초입니다. 바가 이 구간에 있는 동안에는 움직이지 마세요. 움직이면 사격이 늦어집니다. 구간 밖에서는 자유롭게 움직일 수 있습니다. 조준 사격을 시전해도 자동 사격은 늦어지지 않습니다. 공격 간격이 0.5초 이하이면 표시되지 않습니다. 다음 사격부터 적용됩니다."
+L["Chat_Blizzard"] = "게임 자체 대화 설정"
+L["Chat_BlizzardNote"] = "RealUI는 이 두 설정을 따로 저장하지 않습니다. 게임의 설정이며 직접 바꿀 때만 바뀝니다."
+L["Chat_ChannelNames"] = "채널 이름"
+L["Chat_ChannelNamesDesc"] = "메시지 앞에 공개, 거래 등 번호가 붙은 채널을 표시하는 방식입니다. 이미 줄인 줄은 그대로 짧게 남습니다. [길드], [파티], [공격대]는 게임의 표시를 그대로 따릅니다."
+L["Chat_ChannelNamesFull"] = "[2. 거래 - 도시]"
+L["Chat_ChannelNamesNumber"] = "[2]"
+L["Chat_ChannelNamesShort"] = "[2. 거래]"
+L["Chat_ClassColors"] = "직업 색상으로 이름 표시"
+L["Chat_ClassColorsAlways"] = "모든 대화에서"
+L["Chat_ClassColorsDesc"] = "대화창의 플레이어 이름을 직업 색상으로 표시합니다."
+L["Chat_ClassColorsNever"] = "사용 안 함"
+L["Chat_ClassColorsPerType"] = "대화 종류별 설정에 따름"
+L["Chat_CopyBoxHint"] = "Ctrl+C로 복사, Esc로 닫기"
+L["Chat_CopyBoxTitle"] = "웹 주소"
+L["Chat_FontFaceDesc"] = "|cffffcc00default|r는 외형 페이지의 대화 글꼴을 따릅니다."
+L["Chat_FontNote"] = "대화창에만 적용됩니다. 크기는 화면 설정과 글꼴 배율, 또는 대화 탭의 메뉴를 따릅니다."
+L["Chat_FontOutline"] = "외곽선"
+L["Chat_FontOutlineDefault"] = "기본값"
+L["Chat_WebLinks"] = "웹 링크"
+L["Chat_WebLinksDesc"] = "대화창의 웹 주소를 클릭하면 복사할 수 있는 작은 창이 열립니다. RealUI는 주소를 직접 열지 않습니다. 우두머리 전투처럼 게임이 비밀로 처리하는 메시지의 주소는 일반 텍스트로 남습니다."
 --[[Translation missing --]]
 --[[ L["Chat"] = "Chat"--]] 
 --[[Translation missing --]]
@@ -774,6 +796,8 @@ L["Profiles_SpecMappingAssign"] = "%s(%s) 전문화에 Core 프로필을 지정�
 L["Profiles_SpecMappingDesc"] = "|cffffcc00전문화 → 프로필 지정|r\n\n각 전문화에 Core 프로필을 지정하세요. 전문화를 바꾸면 RealUI가 지정한 프로필로 전환합니다."
 L["Profiles_SwitchAll"] = "모두 전환"
 L["Profiles_SwitchAllDesc"] = "연결된 모든 범위를 선택한 프로필로 전환합니다."
+L["Queue"] = "대기열"
+L["Queue_InQueue"] = "대기 중"
 --[[Translation missing --]]
 --[[ L["Progress"] = "Progress Watch"--]] 
 --[[Translation missing --]]
