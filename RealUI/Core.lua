@@ -1677,11 +1677,13 @@ function RealUI:OnInitialize()
                 elseif input == "status" then
                     self.PerformanceMonitor:PrintStatus()
                 elseif input == "gc" then
-                    local freed, time = self.PerformanceMonitor:PerformGarbageCollection()
-                    print(("Garbage collection: freed %s in %s"):format(
-                        self.PerformanceMonitor:FormatBytes(freed),
-                        self.PerformanceMonitor:FormatTime(time)
-                    ))
+                    local started = self.PerformanceMonitor:CollectGarbage(function(freed, time)
+                        print(("Garbage collection: freed %s in %s"):format(
+                            self.PerformanceMonitor:FormatBytes(freed),
+                            self.PerformanceMonitor:FormatTime(time)
+                        ))
+                    end)
+                    print("Garbage collection", started and "started, this takes a few seconds" or "not possible in combat or while one is running")
                 elseif input == "alerts on" then
                     self.PerformanceMonitor:SetAlertsEnabled(true)
                     print("Performance alerts enabled")
@@ -1712,7 +1714,7 @@ function RealUI:OnInitialize()
                     self.InstallWizard:Complete()
                     print("Installation marked as complete")
                 else
-                    print("Usage: /installwizard <start|reset|complete>")
+                    print("Usage: /installwizard <start||reset||complete>")
                 end
             else
                 print("InstallWizard not available")
@@ -1882,10 +1884,10 @@ function RealUI:OnInitialize()
                     self.ProfileManager:PrintStatus()
                 elseif input == "backup" then
                     local success = self.ProfileManager:CreateBackup("manual")
-                    print("Backup", success and "created" or "failed")
-                elseif input == "restore" then
-                    local success = self.ProfileManager:RestoreBackup(1)
-                    print("Backup", success and "restored" or "failed")
+                    print("Backup", success and "created. It is kept until you reload or log out" or "failed")
+                elseif input:match("^restore%s*%d*$") then
+                    local success, result = self.ProfileManager:RestoreBackup(tonumber(input:match("%d+")))
+                    print("Backup", success and "restored" or ("not restored: " .. result))
                 elseif input == "backups" then
                     local backups = self.ProfileManager:GetBackups()
                     print("Available backups:")
@@ -1893,7 +1895,7 @@ function RealUI:OnInitialize()
                         print(("%d. %s - %s"):format(backup.index, backup.label, backup.date))
                     end
                 else
-                    print("Usage: /profilemgr <status|backup|restore|backups>")
+                    print("Usage: /profilemgr <status||backup||restore||restore <number>||backups>")
                 end
             else
                 print("ProfileManager not available")

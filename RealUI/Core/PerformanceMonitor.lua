@@ -32,6 +32,8 @@ local PERFORMANCE_CONFIG = {
     GC_AUTOMATIC_THRESHOLD = 75 * 1024 * 1024, -- 75MB
     GC_FORCED_INTERVAL = 300, -- 5 minutes
     GC_STEP_SIZE = 200, -- Incremental GC step size
+    GC_COMMAND_STEP_SIZE = 1000, -- per frame, for /perfmon gc
+    GC_COMMAND_MAX_STEPS = 1200,
 
     -- History retention
     MAX_HISTORY_ENTRIES = 100,
@@ -429,6 +431,35 @@ end
 function PerformanceMonitor:PerformIncrementalGarbageCollection()
     -- Perform incremental garbage collection step
     collectgarbage("step", PERFORMANCE_CONFIG.GC_STEP_SIZE)
+end
+
+-- /perfmon gc: whole collections in small steps, because one full collect can
+-- end in "script ran too long". Stops for combat, where Aurora may have
+-- switched collection off and a step would switch it on again.
+local collector
+function PerformanceMonitor:CollectGarbage(onDone)
+    if collector or _G.InCombatLockdown() then return false end
+
+    local before, startTime = collectgarbage("count"), GetTime()
+    local steps, cycles = 0, 0
+    collector = _G.C_Timer.NewTicker(0, function(ticker)
+        local inCombat = _G.InCombatLockdown()
+        if not inCombat then
+            steps = steps + 1
+            if collectgarbage("step", PERFORMANCE_CONFIG.GC_COMMAND_STEP_SIZE) then
+                cycles = cycles + 1
+            end
+        end
+
+        -- Two, because the first may finish a cycle that was already under way
+        if inCombat or cycles >= 2 or steps >= PERFORMANCE_CONFIG.GC_COMMAND_MAX_STEPS then
+            ticker:Cancel()
+            collector = nil
+            self:PerformGarbageCollection()
+            onDone(math.max(0, before - collectgarbage("count")) * 1024, (GetTime() - startTime) * 1000)
+        end
+    end)
+    return true
 end
 
 function PerformanceMonitor:CheckForcedGarbageCollection()

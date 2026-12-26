@@ -41,7 +41,7 @@ The authoritative list of RealUI slash commands, including the diagnostics and t
 | `/troubleshoot <key>` | Guided troubleshooting: `combat_lockdown`, `addon_conflict`, `profile_corruption`, `performance_issues` |
 | `/moduleinfo [name]` / `/modulelist` | Module framework state |
 | `/perfmon start\|stop\|status\|gc\|alerts on\|off` | Performance monitor |
-| `/profilemgr status\|backup\|restore\|backups` | Profile backups |
+| `/profilemgr status\|backup\|restore\|restore <number>\|backups` | Profile backups, kept until you reload or log out |
 | `/compat status\|check\|safemode on\|off` | Compatibility checks and safe mode |
 
 ## Taint debugging

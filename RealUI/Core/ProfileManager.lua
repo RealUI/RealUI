@@ -8,12 +8,10 @@ local RealUI = private.RealUI
 local debug = RealUI.GetDebug("ProfileManager")
 
 -- Advanced Configuration Features
--- Provides configuration backup and restoration systems (/profilemgr)
+-- Provides configuration backup and restoration systems (/profilemgr). Backups
+-- are kept in memory: a reload or logout drops them.
 
-local ProfileManager = RealUI:NewModule("ProfileManager", "AceEvent-3.0", "AceSerializer-3.0")
-
--- Backup format version
-local EXPORT_FORMAT_VERSION = 1
+local ProfileManager = RealUI:NewModule("ProfileManager", "AceEvent-3.0")
 
 function ProfileManager:OnInitialize()
     debug("ProfileManager:OnInitialize")
@@ -23,65 +21,24 @@ function ProfileManager:OnInitialize()
     self.maxBackups = 5
 end
 
--- Serialize profile data
-function ProfileManager:SerializeProfile(profileName)
-    if not self.db then
-        debug("Database not available")
-        return nil, "Database not available"
+-- Make dest equal to source. In place, because modules hold on to these tables
+-- and AceDB keeps its defaults on them.
+local function CopyInto(dest, source)
+    for key in pairs(dest) do
+        if source[key] == nil then
+            dest[key] = nil
+        end
     end
-
-    -- Get profile data
-    local profileKey = self.db:GetCurrentProfile()
-    if profileName then
-        -- Switch to specified profile temporarily
-        self.db:SetProfile(profileName)
+    for key, value in pairs(source) do
+        if type(value) == "table" then
+            if type(dest[key]) ~= "table" then
+                dest[key] = {}
+            end
+            CopyInto(dest[key], value)
+        else
+            dest[key] = value
+        end
     end
-
-    local profileData = {
-        version = EXPORT_FORMAT_VERSION,
-        profileName = self.db:GetCurrentProfile(),
-        timestamp = _G.time(),
-        gameVersion = RealUI.verinfo.string,
-        data = {
-            profile = _G.CopyTable(self.db.profile),
-            char = _G.CopyTable(self.db.char),
-            global = _G.CopyTable(self.db.global)
-        }
-    }
-
-    -- Restore original profile if we switched
-    if profileName then
-        self.db:SetProfile(profileKey)
-    end
-
-    -- Serialize
-    local serialized = self:Serialize(profileData)
-    if not serialized then
-        return nil, "Serialization failed"
-    end
-
-    debug("Profile serialized:", profileData.profileName, "Size:", #serialized)
-    return serialized, nil
-end
-
--- Deserialize profile data
-function ProfileManager:DeserializeProfile(serialized)
-    if not serialized or serialized == "" then
-        return nil, "Empty data"
-    end
-
-    local success, profileData = self:Deserialize(serialized)
-    if not success then
-        return nil, "Deserialization failed"
-    end
-
-    -- Validate format version
-    if not profileData.version or profileData.version > EXPORT_FORMAT_VERSION then
-        return nil, "Incompatible format version"
-    end
-
-    debug("Profile deserialized:", profileData.profileName)
-    return profileData, nil
 end
 
 -- Create backup of current configuration
@@ -93,19 +50,17 @@ function ProfileManager:CreateBackup(label)
     label = label or "manual"
     debug("Creating backup:", label)
 
-    -- Serialize current state
-    local serialized, err = self:SerializeProfile()
-    if not serialized then
-        return false, err
-    end
-
-    -- Create backup entry
     local backup = {
         label = label,
         timestamp = _G.time(),
         profileName = self.db:GetCurrentProfile(),
-        data = serialized
+        profile = _G.CopyTable(self.db.profile),
+        char = _G.CopyTable(self.db.char),
+        modules = {}
     }
+    for name, module in pairs(self.db.children or {}) do
+        backup.modules[name] = _G.CopyTable(module.profile)
+    end
 
     -- Add to backup history
     table.insert(self.backupHistory, 1, backup)
@@ -125,7 +80,17 @@ function ProfileManager:RestoreBackup(index)
         return false, "No backups available"
     end
 
-    index = index or 1
+    -- Without a number: the newest that is not the undo copy of a restore, or
+    -- restoring twice would bring back what the first one replaced
+    if not index then
+        index = 1
+        for i, backup in ipairs(self.backupHistory) do
+            if backup.label ~= "pre-restore" then
+                index = i
+                break
+            end
+        end
+    end
     if index < 1 or index > #self.backupHistory then
         return false, "Invalid backup index"
     end
@@ -133,31 +98,21 @@ function ProfileManager:RestoreBackup(index)
     local backup = self.backupHistory[index]
     debug("Restoring backup:", backup.label, "from", _G.date("%Y-%m-%d %H:%M:%S", backup.timestamp))
 
-    -- Deserialize backup data
-    local profileData, err = self:DeserializeProfile(backup.data)
-    if not profileData then
-        return false, err
+    if backup.profileName ~= self.db:GetCurrentProfile() then
+        return false, ("it is of the profile %s, switch to that one first"):format(backup.profileName)
     end
 
     -- Create a backup before restoring
     self:CreateBackup("pre-restore")
 
-    -- Restore profile data
-    for key, value in pairs(profileData.data.profile) do
-        self.db.profile[key] = _G.CopyTable(value)
+    CopyInto(self.db.profile, backup.profile)
+    CopyInto(self.db.char, backup.char)
+    for name, profile in pairs(backup.modules) do
+        CopyInto(self.db.children[name].profile, profile)
     end
 
-    -- Restore character data
-    if profileData.data.char then
-        for key, value in pairs(profileData.data.char) do
-            self.db.char[key] = _G.CopyTable(value)
-        end
-    end
-
-    -- Notify other systems
-    if RealUI.OnProfileUpdate then
-        RealUI:OnProfileUpdate("OnProfileRestored", self.db, backup.profileName)
-    end
+    -- Modules read much of this once, at login
+    RealUI:ReloadUIDialog()
 
     debug("Backup restored successfully")
     return true, backup
@@ -190,36 +145,6 @@ function ProfileManager:ClearBackups()
     debug("Clearing backup history")
     self.backupHistory = {}
     return true
-end
-
--- Copy profile settings
-function ProfileManager:CopyProfile(sourceProfile, targetProfile)
-    debug("Copying profile:", sourceProfile, "to", targetProfile)
-
-    if not self.db then
-        return false, "Database not available"
-    end
-
-    -- Get current profile
-    local currentProfile = self.db:GetCurrentProfile()
-
-    -- Switch to source profile
-    self.db:SetProfile(sourceProfile)
-    local sourceData = _G.CopyTable(self.db.profile)
-
-    -- Switch to target profile
-    self.db:SetProfile(targetProfile)
-
-    -- Copy data
-    for key, value in pairs(sourceData) do
-        self.db.profile[key] = _G.CopyTable(value)
-    end
-
-    -- Restore original profile
-    self.db:SetProfile(currentProfile)
-
-    debug("Profile copied successfully")
-    return true, nil
 end
 
 -- Reset profile to defaults
