@@ -478,11 +478,11 @@ These folders are included in release packages:
 * `RealUI_Tooltips`
 * `RealUI_Nameplates`
 * `RealUI_ActionBars`
+* `RealUI_Chat`
 
 Not packaged:
 
 * `RealUI_Dev`
-* `RealUI_Chat`
 
 Recommended optional AddOns
 ---------------------------
