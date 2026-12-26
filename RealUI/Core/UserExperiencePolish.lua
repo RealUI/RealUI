@@ -4,8 +4,7 @@ local ADDON_NAME, private = ... -- luacheck: ignore
 local RealUI = private.RealUI
 local debug = RealUI.GetDebug("UserExperiencePolish")
 
--- One tip in chat per session until each has been shown once, and the guard
--- around the layout switch during login.
+-- One tip in chat per session until each has been shown once.
 local UXPolish = {}
 local initialized = false
 
@@ -53,31 +52,10 @@ function UXPolish:ShowHelpfulHints()
     return true
 end
 
--- LayoutManager checks the layout inside RealUI:OnInitialize. When the spec asks
--- for the other one (a new healer, a layout chosen by hand), the switch refreshes
--- UnitFrames before that module has its db and errors. Unguarded, that would end
--- OnInitialize: no profile callbacks and no slash commands. SystemIntegration's
--- wrapper comes too late for it.
-function UXPolish:GuardLayoutSwitch()
-    if not RealUI.LayoutManager then return end
-
-    local originalSwitch = RealUI.LayoutManager.SwitchToLayout
-    RealUI.LayoutManager.SwitchToLayout = function(layoutMgr, layoutId)
-        local success, result = pcall(originalSwitch, layoutMgr, layoutId)
-        if not success then
-            debug("Layout switch failed:", result)
-            return false
-        end
-        return result
-    end
-end
-
 function UXPolish:Initialize()
     if initialized then
         return true
     end
-
-    self:GuardLayoutSwitch()
 
     -- Show helpful hints after a delay
     RealUI:ScheduleTimer(function()

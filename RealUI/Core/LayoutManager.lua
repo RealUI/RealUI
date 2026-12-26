@@ -1,7 +1,7 @@
 local ADDON_NAME, private = ... -- luacheck: ignore
 
 -- Lua Globals --
--- luacheck: globals next type pairs ipairs table pcall print _G
+-- luacheck: globals next type pairs ipairs table pcall xpcall print _G
 
 -- RealUI Layout Manager
 -- This module handles layout switching between DPS/Tank and Healing configurations
@@ -445,24 +445,33 @@ function LayoutManager:SwitchToLayout(layoutId, force)
     layoutState.switchInProgress = true
     layoutState.previousLayout = layoutState.currentLayout
 
-    -- Perform the layout switch. An error must not leave switchInProgress on,
-    -- or every later switch is refused until a reload (B433).
-    local ok, success = pcall(self.PerformLayoutSwitch, self, layoutId)
-    if not ok then
-        _G.geterrorhandler()(success)
-        success = false
-    end
+    -- An error must not leave switchInProgress on, or every later switch is
+    -- refused until a reload (B433). It must not leave this function either: at
+    -- login that would end RealUI:OnInitialize.
+    local ok, success = xpcall(function()
+        if not self:PerformLayoutSwitch(layoutId) then
+            debug("Layout switch failed")
+            return false
+        end
 
-    if success then
         layoutState.currentLayout = layoutId
         self:SaveLayoutState()
         self:NotifyLayoutChange(layoutId, layoutState.previousLayout)
         debug("Layout switch completed successfully")
-    else
-        debug("Layout switch failed")
+        return true
+    end, function(err)
+        _G.geterrorhandler()(err)
+        return err
+    end)
+    layoutState.switchInProgress = false
+
+    if not ok then
+        if RealUI.isInitialized and RealUI.FeedbackSystem then
+            RealUI.FeedbackSystem:ShowError("Layout Error", "Failed to switch layout: " .. tostring(success))
+        end
+        success = false
     end
 
-    layoutState.switchInProgress = false
     return success
 end
 

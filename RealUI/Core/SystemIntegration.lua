@@ -5,8 +5,7 @@ local RealUI = private.RealUI
 local debug = RealUI.GetDebug("SystemIntegration")
 
 -- System Integration Module
--- The events RealUI itself listens to, and the banners for a failed module or
--- layout switch
+-- The events RealUI itself listens to, and the banner for a failed module
 local SystemIntegration = {}
 
 -- Integration State
@@ -71,22 +70,6 @@ function SystemIntegration:InstallErrorHandlers()
             return false
         end
         return true
-    end
-
-    -- Layout switch error handler
-    if RealUI.LayoutManager then
-        local originalSwitch = RealUI.LayoutManager.SwitchToLayout
-        RealUI.LayoutManager.SwitchToLayout = function(self2, layoutId) -- luacheck: ignore 432
-            local success, result = pcall(originalSwitch, self2, layoutId)
-            if not success then
-                debug("Error switching layout:", result)
-                if RealUI.FeedbackSystem then
-                    RealUI.FeedbackSystem:ShowError("Layout Error", "Failed to switch layout: " .. tostring(result))
-                end
-                return false
-            end
-            return result
-        end
     end
 
     integrationState.errorHandlersInstalled = true

@@ -355,7 +355,8 @@ local function TestRecursiveCallChain()
     -- Restore immediately
     RealUI.UpdateLayout = origUpdateLayout
 
-    if not ok then
+    -- It keeps errors inside and returns false
+    if not (ok and err) then
         _G.print("|cffff9900[WARN]|r SwitchToLayout errored:", _G.tostring(err))
         if updateLayoutCallCount > 3 then
             _G.print("|cffff0000[FAIL]|r UpdateLayout called", updateLayoutCallCount, "times before error — recursive chain")
