@@ -644,7 +644,7 @@ local configTargets = {
     tooltips         = { "tooltips" },
     combatText       = { "combatText" },
     tracker          = { "tracker" },
-    chat             = { "chat", optional = "RealUI_Chat is not in the package" },
+    chat             = { "chat", optional = "RealUI_Chat is not installed" },
     skins            = { "skins" },
     frames           = { "frames" },
     editMode         = { "frames", "editMode" },
