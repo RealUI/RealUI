@@ -2122,6 +2122,20 @@ do -- CastBars
                     end,
                     order = 1.7,
                 },
+                showSwingWindows = {
+                    name = L["CastBars_ShowSwingWindows"],
+                    desc = L["CastBars_ShowSwingWindowsDesc"],
+                    type = "toggle",
+                    -- Only Auto Shot has a window on Forever.
+                    hidden = unit ~= "player" or not RealUI.isForever
+                        or RealUI.charInfo.class.token ~= "HUNTER",
+                    disabled = function() return not CastBars.db.profile[unit].showSwing end,
+                    get = function() return CastBars.db.profile[unit].showSwingWindows end,
+                    set = function(info, value)
+                        CastBars.db.profile[unit].showSwingWindows = value
+                    end,
+                    order = 1.8,
+                },
                 text = {
                     name = _G.LOCALE_TEXT_LABEL,
                     type = "select",
@@ -2638,7 +2652,7 @@ do -- The suite addons' pages
         { "nameplates", L["Pages_Nameplates"], "RealUI_Nameplates", "RealUI_Nameplates" },
         { "tracker", L["Pages_Tracker"], "RealUI_Tracker", "RealUI_Tracker" },
     }
-    if _G.C_AddOns.DoesAddOnExist("RealUI_Chat") then -- not in the package yet
+    if _G.C_AddOns.DoesAddOnExist("RealUI_Chat") then -- new in 4.5.0, a hand-made install may lack it
         suitePages[#suitePages + 1] = { "chat", _G.CHAT, "RealUI_Chat", "RealUI_Chat" }
     end
     for i = 1, #suitePages do

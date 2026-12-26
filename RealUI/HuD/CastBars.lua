@@ -294,6 +294,39 @@ local function PlaceGCDMark(swing, event, _, swingLength)
     mark:Show()
 end
 
+--[[ B361: the end of the ranged swing on a Hunter's bar, where Auto Shot needs
+     the player to stand still. Blizzard's Forever notes (2026-10-15) give 0.5
+     seconds. No call returns it (Auto Shot's own cast time is instant), and
+     ranged haste may shorten it: then the zone starts a little early, which
+     never costs a shot.
+     No other window is drawn. Auto Shot fires on time during an Aimed Shot or
+     Sniper Shot cast (same notes), and nothing solid says Multi-Shot differs.
+     Slam restarts the swing wherever it is cast, and not at all with Improved
+     Slam, so no part of a Warrior's bar is safer than the rest. ]]--
+local AUTO_SHOT_STILL = 0.5
+local function PlaceStandZone(swing, event, _, swingLength)
+    if event ~= "PLAYER_SWING" then return end
+
+    local zone = swing.standZone
+    if not db.player.showSwingWindows or _G.issecretvalue(swingLength)
+        or not swingLength or swingLength <= AUTO_SHOT_STILL then
+        zone:Hide()
+        return
+    end
+
+    -- The shot leaves where the fill ends, as in PlaceGCDMark
+    local side = swing:GetReverseFill() and "LEFT" or "RIGHT"
+    zone:ClearAllPoints()
+    zone:SetPoint(side, swing, side)
+    zone:SetWidth(CastBars:GetWidth("player") * db.player.scale * AUTO_SHOT_STILL / swingLength)
+    zone:Show()
+end
+
+local function PostUpdateRanged(swing, ...)
+    PlaceStandZone(swing, ...)
+    PlaceGCDMark(swing, ...)
+end
+
 local function CreateSwingBars(unitFrame, castbar)
     local SwingType = _G.Enum.PlayerSwingType
     local types = { SwingType.MainHand }
@@ -316,6 +349,17 @@ local function CreateSwingBars(unitFrame, castbar)
         mark:Hide()
         swing.gcdMark = mark
         swing.PostUpdate = PlaceGCDMark
+        if swingType == SwingType.Ranged then
+            -- Over the fill and under the GCD mark. See-through, so the fill
+            -- still shows, and higher than the bar, so it is not told by color
+            -- alone.
+            local zone = swing:CreateTexture(nil, "OVERLAY", nil, -1)
+            zone:SetColorTexture(1, 0.2, 0.1, 0.7)
+            zone:SetHeight(SWING_HEIGHT + GCD_MARK_OVERHANG * 2)
+            zone:Hide()
+            swing.standZone = zone
+            swing.PostUpdate = PostUpdateRanged
+        end
         castbar.swingBars[i] = swing
     end
 end
@@ -719,6 +763,7 @@ function CastBars:OnInitialize()
                 showGCD = false, -- oUF 14 showGlobalCooldown (player only)
                 showSwing = false, -- B241: Forever swing timer (oUF 14.3 Swing)
                 showSwingGCD = false, -- B361: GCD mark on the swing bars
+                showSwingWindows = false, -- B361: Auto Shot's stand-still zone (Hunter)
                 debug = false
             },
             target = {
