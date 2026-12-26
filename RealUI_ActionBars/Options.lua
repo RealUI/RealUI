@@ -128,7 +128,7 @@ local function BarOptions(id)
                 -- A later version may keep something else here. Unticking would delete it.
                 disabled = function()
                     local entry = AB.db.char.flyouts[buttonName]
-                    return entry ~= nil and entry.type ~= "equipmentset"
+                    return entry ~= nil and not (_G.type(entry) == "table" and entry.type == "equipmentset")
                 end,
                 get = function() return AB.db.char.flyouts[buttonName] ~= nil end,
                 set = function(_, v)
