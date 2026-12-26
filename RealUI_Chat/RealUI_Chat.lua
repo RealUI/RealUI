@@ -216,6 +216,21 @@ function RealUI_Chat:UpdateFont()
 end
 
 ---------------------------------------------------------
+-- Edit box
+---------------------------------------------------------
+
+-- Blizzard's is 32 high, Prat's 22. RealUI works out where chat stands from the
+-- height it finds (RealUI.GetChatYOffset) and saves that, so for a player who
+-- comes from Prat a box of 32 hangs into the Infobar.
+local EDIT_BOX_HEIGHT = 22
+
+local function UpdateEditBoxes()
+    for _, name in _G.ipairs(_G.CHAT_FRAMES) do
+        _G[name].editBox:SetHeight(EDIT_BOX_HEIGHT)
+    end
+end
+
+---------------------------------------------------------
 -- Lifecycle
 ---------------------------------------------------------
 
@@ -239,11 +254,16 @@ function RealUI_Chat:OnEnable()
     end
     _G.EventRegistry:RegisterCallback("SetItemRef", self.OnLinkClicked, self)
 
-    self:UpdateFont()
-    -- A window made later copies the size of another window, not its font.
-    local function UpdateFontLater()
-        _G.C_Timer.After(0, function() self:UpdateFont() end)
+    local function UpdateWindows()
+        self:UpdateFont()
+        UpdateEditBoxes()
     end
-    _G.hooksecurefunc("FCF_OpenTemporaryWindow", UpdateFontLater)
-    _G.hooksecurefunc("FCF_OpenNewWindow", UpdateFontLater)
+    UpdateWindows()
+    -- A window made later copies the size of another window, not its font, and has
+    -- Blizzard's edit box.
+    local function UpdateWindowsLater()
+        _G.C_Timer.After(0, UpdateWindows)
+    end
+    _G.hooksecurefunc("FCF_OpenTemporaryWindow", UpdateWindowsLater)
+    _G.hooksecurefunc("FCF_OpenNewWindow", UpdateWindowsLater)
 end
