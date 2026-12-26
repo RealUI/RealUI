@@ -1,3 +1,44 @@
+## [4.4.1] - unreleased ##
+### Summary ###
+**Party and raid frames show your HoTs and shields again.** With "HoTs/shields only" on, which is the default, the "My buffs" icons stayed empty.
+
+A small fix release besides that: the Infobar's friends list respects Blizzard's streamer mode, a layout you picked yourself for a spec no longer stops later layout switches, and RealUI's Brazilian Portuguese texts load.
+
+Aurora goes from 12.1.7.4 to 12.1.7.5: opening the guild bank's icon picker no longer gives an error, and the windows Blizzard changes in retail 12.2.0 and WoW Forever 1.60.2 are ready for them.
+
+### Modified AddOns ###
+
+  * RealUI
+  * RealUI_Config
+  * RealUI_Dev
+  * RealUI_Skins
+  * RealUI_Tooltips
+  * Aurora
+
+### Added ###
+
+  * add: Aurora, for retail 12.2.0: skins for the training room, the house guestbook, the housing dashboard's Overview and Showcase tabs with their windows, the bar shown when you visit a showcase house, and the seasonal rewards icon of the Mythic+ window
+  * add: Aurora, for retail 12.2.0 and WoW Forever 1.60.2: the auction house's gamepad parts are skinned
+
+### Fixed ###
+
+  * fix: **party and raid frames: the "My buffs" icons show your HoTs and shields again** with "HoTs/shields only" on, on WoW Forever for every rank of the spell
+  * fix: the Infobar's friends list hides BattleTags and real names while Blizzard's streamer mode hides them
+  * fix: with a layout you picked yourself for a spec, RealUI could stop switching layouts after login until a reload
+  * fix: RealUI's texts are shown in Brazilian Portuguese on a client in that language, where they are translated
+  * fix: quest IDs in tooltips are labelled "Quest ID", not "Item ID"
+  * fix: Aurora: opening the icon picker for a guild bank tab no longer gives an error
+  * fix: Aurora: the voice chat dropdown is skinned when you list a premade group
+  * fix: Aurora, for retail 12.2.0 and WoW Forever 1.60.2: the guild bank with its new tab dropdown is skinned without an error
+  * fix: Aurora, for retail 12.2.0: the friends, PvP and house settings windows no longer stop with an error, and their new parts are skinned: the season journey, the access dropdowns and the visit code controls
+  * fix: Aurora, for WoW Forever 1.60.2: the flight map shows its map, and the new bank window is skinned
+
+### Changed ###
+
+  * chg: the title, realm and transmog options on the Tooltips page are hidden, because they have done nothing since January. Your choices are kept, and the options come back with the tooltip lines they switch. Show IDs says it covers quest IDs only for now
+  * chg: two libraries nothing used any more, LibStrataFix and LibObjectiveProgress, are gone
+
+
 ## [4.4.0] - 2026-12-23 ##
 ### Summary ###
 **Every RealUI setting now has one place, in one window.** The `/realui` bar stays, and its icons open their page in that window; `/realadv` opens it on a new Overview page that says what is where. Your settings are kept. Each page says who a change reaches, and RealUI asks for a needed reload once, when the window closes.
@@ -1247,6 +1288,7 @@ Aurora updates to 12.1.0.7.
 
 ## Detailed Changes ##
 [Unreleased]: https://github.com/RealUI/RealUI/compare/4.4.0...develop
+[4.4.1]: https://github.com/RealUI/RealUI/compare/4.4.0...4.4.1
 [4.4.0]: https://github.com/RealUI/RealUI/compare/4.3.3...4.4.0
 [4.3.3]: https://github.com/RealUI/RealUI/compare/4.3.2...4.3.3
 [4.3.2]: https://github.com/RealUI/RealUI/compare/4.3.1...4.3.2
