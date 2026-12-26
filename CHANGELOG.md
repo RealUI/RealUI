@@ -1,4 +1,4 @@
-## [4.4.1] - unreleased ##
+## [4.4.1] - 2026-12-26 ##
 ### Summary ###
 **Party and raid frames show your HoTs and shields again.** With "HoTs/shields only" on, which is the default, the "My buffs" icons stayed empty.
 
