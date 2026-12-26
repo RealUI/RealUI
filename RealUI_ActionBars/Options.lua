@@ -125,6 +125,11 @@ local function BarOptions(id)
             args["button" .. i] = {
                 type = "toggle", name = _G.tostring(i), width = 0.4, order = i,
                 hidden = function() return i > (db().buttons or 12) end,
+                -- A later version may keep something else here. Unticking would delete it.
+                disabled = function()
+                    local entry = AB.db.char.flyouts[buttonName]
+                    return entry ~= nil and entry.type ~= "equipmentset"
+                end,
                 get = function() return AB.db.char.flyouts[buttonName] ~= nil end,
                 set = function(_, v)
                     AB.db.char.flyouts[buttonName] = v and { type = "equipmentset" } or nil
