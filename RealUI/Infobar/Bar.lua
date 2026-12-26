@@ -2,7 +2,7 @@ local _, private = ...
 
 -- Lua Globals --
 -- luacheck: globals next ipairs error assert min type
--- luacheck: globals tinsert tremove wipe sort unpack
+-- luacheck: globals tinsert sort unpack
 
 -- Libs --
 local LDB = _G.LibStub("LibDataBroker-1.1")
@@ -163,7 +163,7 @@ function BlockMixin:OnDragStop(button)
 
     local dock = self:GetNearestDock()
     dock:AtatchBlock(self)
-    self:SavePosition()
+    dock:SaveOrder(self)
 
     MOVING_BLOCK = nil
 end
@@ -225,25 +225,10 @@ function BlockMixin:GetNearestDock()
 
     if oldSide ~= newSide then
         Infobar.frame[oldSide]:RemoveBlock(self)
-        Infobar.frame[newSide]:AddBlock(self)
+        Infobar.frame[newSide]:AddBlock(self, #Infobar.frame[newSide].DOCKED_BLOCKS + 1)
     end
 
     return Infobar.frame[newSide]
-end
-
-function BlockMixin:SavePosition()
-    if not self.dataObj then return end
-    local blockInfo = Infobar:GetBlockInfo(self.name, self.dataObj)
-
-    blockInfo.side = self.side
-    blockInfo.index = self.index
-end
-
-function BlockMixin:RestorePosition()
-    local blockInfo = Infobar:GetBlockInfo(self.name, self.dataObj)
-
-    local dock = self:GetNearestDock()
-    dock:AddBlock(self, blockInfo.index)
 end
 
 -- B251: blocks whose resize waits for combat to end, one entry per block.
@@ -535,7 +520,7 @@ function Infobar:AddBlock(name, dataObj, blockInfo)
         if blockInfo.index == 1 then
             dock:SetPrimary(block)
         else
-            dock:AddBlock(block, blockInfo.index)
+            dock:AddBlock(block)
         end
     end
 
@@ -558,7 +543,8 @@ function Infobar:RemoveBlock(name, dataObj, blockInfo)
     if not block or block.isFake then return end
 
     if blockInfo.side then
-        local dock = Infobar.frame[blockInfo.side]
+        -- Mid-drag the block can be on the other side already
+        local dock = Infobar.frame[block.side or blockInfo.side]
         dock:RemoveBlock(block)
     end
 
@@ -568,44 +554,14 @@ function Infobar:RemoveBlock(name, dataObj, blockInfo)
     end
 end
 
+-- For a block that comes and goes by itself (mail, guild, spec, queue). Its
+-- place in the bar is its saved index, which neither of these changes.
 function Infobar:ShowBlock(name, dataObj, blockInfo)
-    self:debug("Infobar:HideBlock", name, blockInfo.side, blockInfo.index)
-    local block, dock = blocksByData[dataObj], Infobar.frame[blockInfo.side]
-    for i = 1, #dock.ADJUSTED_BLOCKS do
-        if block == dock.ADJUSTED_BLOCKS[i].block then
-            dock.ADJUSTED_BLOCKS[i].isHidden = false
-            break
-        end
-    end
-
+    self:debug("Infobar:ShowBlock", name, blockInfo.side, blockInfo.index)
     self:AddBlock(name, dataObj, blockInfo)
 end
 function Infobar:HideBlock(name, dataObj, blockInfo)
-    local block, position = blocksByData[dataObj], blockInfo.index
-    local dock, found = Infobar.frame[blockInfo.side]
-    for i = 1, #dock.ADJUSTED_BLOCKS do
-        if block == dock.ADJUSTED_BLOCKS[i].block then
-            dock.ADJUSTED_BLOCKS[i].isHidden = true
-            found = true
-            break
-        end
-    end
-
-    if not found then
-        local i = 1
-        while i <= #dock.ADJUSTED_BLOCKS do
-            if position < dock.ADJUSTED_BLOCKS[i].position then
-                break
-            end
-            i = i + 1
-        end
-        tinsert(dock.ADJUSTED_BLOCKS, i, {
-            position = position, -- where the block should be
-            index = #dock.DOCKED_BLOCKS, -- where the block is
-            isHidden = true,
-            block = block
-        })
-    end
+    self:debug("Infobar:HideBlock", name, blockInfo.side, blockInfo.index)
     self:RemoveBlock(name, dataObj, blockInfo)
 end
 
@@ -682,7 +638,22 @@ end
 ---------------------
 -- Dock Management --
 ---------------------
+--[[ A block's saved index is its rank on its side of the bar, not the place it
+     has at the moment: blocks that are hidden or switched off keep theirs, so
+     the ranks on screen can have gaps. Only a drag writes them (SaveOrder).
+     Showing or hiding a block used to renumber the others around it, and with
+     two blocks hidden they changed places. ]]
 local DockMixin = {}
+
+-- Same index: by name, so the order is the same at every login.
+local function IsBefore(block1, block2)
+    local index1 = Infobar:GetBlockInfo(block1.name, block1.dataObj).index
+    local index2 = Infobar:GetBlockInfo(block2.name, block2.dataObj).index
+    if index1 ~= index2 then
+        return index1 < index2
+    end
+    return block1.name < block2.name
+end
 function DockMixin:OnLoad()
     Scale.Height(self, BAR_HEIGHT)
     self.anchor = "BOTTOM" .. self.side:upper()
@@ -705,7 +676,6 @@ function DockMixin:OnLoad()
     spacerBlock.bg = bg
 
     self.DOCKED_BLOCKS = {}
-    self.ADJUSTED_BLOCKS = {} -- blocks that are not in thier saved position
     self.isDirty = true    --You dirty, dirty frame
 end
 
@@ -714,7 +684,9 @@ function DockMixin:SetPrimary(block)
     self:AddBlock(block, 1)
 end
 
-function DockMixin:AddBlock(block, position)
+--- `index` is a place among the docked blocks, for a drag. Without it the
+--- block goes where its saved index puts it.
+function DockMixin:AddBlock(block, index)
     if ( not self.primary ) then
         error("Need a primary block before another can be added.")
     end
@@ -727,37 +699,20 @@ function DockMixin:AddBlock(block, position)
     block.isDocked = true
     block.side = self.side
 
-    position = position or (#self.DOCKED_BLOCKS + 1)
-    local adjustedPosition = position
-    for i = 1, #self.ADJUSTED_BLOCKS do
-        if adjustedPosition < self.ADJUSTED_BLOCKS[i].position then
-            adjustedPosition = self.ADJUSTED_BLOCKS[i].index
-            break
-        end
-    end
-
-    if ( adjustedPosition and adjustedPosition <= #self.DOCKED_BLOCKS + 1 ) then
-        assert(adjustedPosition ~= 1 or block == self.primary, adjustedPosition)
-        tinsert(self.DOCKED_BLOCKS, adjustedPosition, block)
-    else
-        tinsert(self.DOCKED_BLOCKS, block)
-    end
-
-    if position > #self.DOCKED_BLOCKS or adjustedPosition ~= position then
-        -- the block is not where is should be, save both for future reference
-        local i = 1
-        while i <= #self.ADJUSTED_BLOCKS do
-            if position < self.ADJUSTED_BLOCKS[i].position then
+    if not index then
+        index = #self.DOCKED_BLOCKS + 1
+        for i = 2, #self.DOCKED_BLOCKS do
+            local other = self.DOCKED_BLOCKS[i]
+            -- The one being dragged is not at its saved place
+            if other ~= MOVING_BLOCK and IsBefore(block, other) then
+                index = i
                 break
             end
-            i = i + 1
         end
-        tinsert(self.ADJUSTED_BLOCKS, i, {
-            position = position, -- where the block should be
-            index = #self.DOCKED_BLOCKS, -- where the block is
-            block = block
-        })
     end
+    index = min(index, #self.DOCKED_BLOCKS + 1)
+    assert(index ~= 1 or block == self.primary, index)
+    tinsert(self.DOCKED_BLOCKS, index, block)
 
     -- Never touch the block being dragged: it is mid-StartMoving, and
     -- UpdateBlocks lays out the spacer in its place rather than re-anchoring
@@ -823,50 +778,74 @@ function DockMixin:MoveBlock(block, newIndex)
     self:AddBlock(block, newIndex)
 end
 
-local toBeRemoved = {}
+--- After a drag: `moved` comes right after the block now beside it, and every
+--- block of this side gets a new index, hidden and switched off ones as well.
+function DockMixin:SaveOrder(moved)
+    local movedInfo = Infobar:GetBlockInfo(moved.name, moved.dataObj)
+    local isChanged = movedInfo.side ~= self.side
+    local previous = self.primary
+    for i = 2, #self.DOCKED_BLOCKS do
+        local block = self.DOCKED_BLOCKS[i]
+        if block == moved then
+            previous = self.DOCKED_BLOCKS[i - 1]
+        end
+        if i > 2 and IsBefore(block, self.DOCKED_BLOCKS[i - 1]) then
+            isChanged = true
+        end
+    end
+    if not isChanged then return end
+
+    local order = {}
+    for _, block in ipairs(orderedBlocks) do
+        if block ~= moved and block ~= self.primary
+            and Infobar:GetBlockInfo(block.name, block.dataObj).side == self.side then
+            tinsert(order, block)
+        end
+    end
+    sort(order, IsBefore)
+    tinsert(order, 1, self.primary)
+    local place = #order + 1
+    for i = 1, #order do
+        if order[i] == previous then
+            place = i + 1
+            break
+        end
+    end
+    tinsert(order, place, moved)
+
+    movedInfo.side = self.side
+    for i = 1, #order do
+        Infobar:GetBlockInfo(order[i].name, order[i].dataObj).index = i
+    end
+end
+
 function DockMixin:UpdateBlocks(forceUpdate)
     if ( not self.isDirty and not forceUpdate ) then
         --No changes have been made since the last update.
         return
     end
 
+    for index, block in ipairs(self.DOCKED_BLOCKS) do
+        block.index = index
+    end
+
     if _G.InCombatLockdown() then
-        -- Defer until combat ends to avoid taint
+        -- Defer until combat ends to avoid taint. AceEvent keeps one handler
+        -- per event, so it does both sides.
         Infobar:RegisterEvent("PLAYER_REGEN_ENABLED", function()
             Infobar:UnregisterEvent("PLAYER_REGEN_ENABLED")
-            self:UpdateBlocks(true)
+            Infobar.frame.left:UpdateBlocks(true)
+            Infobar.frame.right:UpdateBlocks(true)
         end)
         return
     end
 
     local lastBlock
-    for index, block in ipairs(self.DOCKED_BLOCKS) do
+    for _, block in ipairs(self.DOCKED_BLOCKS) do
         if forceUpdate then
             block:AdjustElements(Infobar:GetBlockInfo(block.name, block.dataObj))
         end
 
-        wipe(toBeRemoved)
-        local indexAdjust = 0
-        for i = 1, #self.ADJUSTED_BLOCKS do
-            if self.ADJUSTED_BLOCKS[i].isHidden and index >= self.ADJUSTED_BLOCKS[i].position then
-                indexAdjust = indexAdjust + 1
-            end
-
-            if block == self.ADJUSTED_BLOCKS[i].block then
-                if index == self.ADJUSTED_BLOCKS[i].position then
-                    -- the block is now where is should be, remove it
-                    tinsert(toBeRemoved, i)
-                else
-                    -- the block is *still* not where is should be, update it's index
-                    self.ADJUSTED_BLOCKS[i].index = index
-                end
-            end
-        end
-        for i = 1, #toBeRemoved do
-            tremove(self.ADJUSTED_BLOCKS, toBeRemoved[i])
-        end
-        block.index = index + indexAdjust
-        block:SavePosition()
         block:Show()
 
         if block.isDetatched then
@@ -1356,6 +1335,12 @@ function Infobar:OnInitialize()
                     addons = {
                         side = "right",
                         index = 8,
+                        enabled = false,
+                    },
+                    -- B344: opt in; shown only while queued or listed
+                    queue = {
+                        side = "right",
+                        index = 9,
                         enabled = false,
                     },
                 },
