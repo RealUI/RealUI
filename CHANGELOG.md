@@ -18,6 +18,7 @@ Aurora stays at 12.1.7.5.
   * RealUI_ActionBars
   * RealUI_Auras
   * RealUI_Chat
+  * RealUI_CombatText
   * RealUI_Config
   * RealUI_Dev
   * RealUI_Nameplates
@@ -52,6 +53,9 @@ Aurora stays at 12.1.7.5.
 
 ### Changed ###
 
+  * chg: "Use Large HuD" is now called "Wide HuD", and its tooltip says what it does: it moves the unit frames apart and the bars a little lower, and makes nothing bigger. Your setting stays
+  * chg: the three combat text boxes you can move are labelled "Healing received", "Damage taken" and "Avoided attacks and power gains"
+  * chg: clearer wording on several settings pages, with fewer technical terms
   * chg: the artwork of Blizzard's rotation assistant on action buttons is 10% larger
   * chg: the Bindings Reminder is gone; it had not been able to show since Blizzard moved key bindings into the settings window
   * chg: `/tutorial` opens a window with five short steps, and `/tutorial help` lists useful commands. On a new account it opens once by itself after the setup. The old one showed its texts in a banner too small for them. The picture tour, broken since April 2025, is gone
