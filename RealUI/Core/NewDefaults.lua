@@ -420,7 +420,7 @@ local items = {
             -- older item has removed it. Not final: that item changes it.
             local settings = RealUI.db and RealUI.db.profile and RealUI.db.profile.settings
             if settings and settings.hudSize == 2 and settings.b102Migrated ~= true then
-                return false, "Apply \"Action bar height at Large HuD\" first"
+                return false, "Apply \"Action bar height at Wide HuD\" first"
             end
             return false, "You moved your bars with the Top Bars Vertical slider; your height is kept", true
         end,
@@ -651,8 +651,8 @@ local items = {
     },
     {
         id = "abHeightB102",
-        label = "Action bar height at Large HuD",
-        desc = "At Large HuD the top action bars sat 20px lower than intended, because the HuD size offset was counted twice. This removes the extra 20px from both layouts' saved heights. Heights you set with the Top Bars Vertical slider (Action Bars page, Layout tab) keep their adjustment, and bottom bars stay on the Infobar. Leaving this unticked makes bottom bars sit 20px lower.",
+        label = "Action bar height at Wide HuD",
+        desc = "At Wide HuD the top action bars sat 20px lower than intended, because the HuD size offset was counted twice. This removes the extra 20px from both layouts' saved heights. Heights you set with the Top Bars Vertical slider (Action Bars page, Layout tab) keep their adjustment, and bottom bars stay on the Infobar. Leaving this unticked makes bottom bars sit 20px lower.",
         changed = "4.0.3",
         needsReload = true,
         available = function()
@@ -660,7 +660,7 @@ local items = {
             if not (RealUI.LayoutManager and RealUI.defaultPositions and settings) then
                 return false
             end
-            return settings.hudSize == 2, "only applies to Large HuD"
+            return settings.hudSize == 2, "only applies to Wide HuD"
         end,
         isApplied = function()
             -- One-shot per profile: the saved values cannot tell us whether
