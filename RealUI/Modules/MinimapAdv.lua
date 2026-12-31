@@ -957,7 +957,10 @@ do -- ButtonCollectFrame
 
     local ClearAllPoints, SetPoint = buttonFrame.ClearAllPoints, buttonFrame.SetPoint
     local function positionButtons()
-        local line, row = _G.floor(buttonFrame:GetWidth() / 32), 0
+        -- B340: at login the box can still be without a width. Zero buttons per
+        -- row made the height infinite, and the unseen box then hung from the map
+        -- over the left end of the Infobar and took the mouse from its blocks.
+        local line, row = _G.max(1, _G.floor(buttonFrame:GetWidth() / 32)), 0
         for i = 1, #buttonFrame do
             if i <= #buttonFrame and not buttonFrame[i]:IsVisible() then
                 _G.tremove(buttonFrame,i)
