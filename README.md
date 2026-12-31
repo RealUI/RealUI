@@ -9,7 +9,7 @@ Information
 -----------
 
 * Supports retail WoW (Midnight, 12.1.x) and WoW Forever (1.60.x) from the same download.
-* Current release is 4.4.1 (Aurora 12.1.7.5), for WoW 12.1.7 and WoW Forever 1.60.1.
+* Current release is 4.5.0 (Aurora 12.1.7.5), for WoW 12.1.7 and WoW Forever 1.60.1.
 * As of 4.0.0 the package contains **only RealUI's own addons** — no bundled third-party
   addons (standard embedded libraries such as Ace3, oUF, LibActionButton, and
   LibSharedMedia are still included, as in any addon). See "Recommended optional
@@ -17,6 +17,67 @@ Information
 * RealUI includes the modernized setup pipeline, unified profile handling, and display setup stage.
 * User settings are automatically migrated from nibRealUIDB to RealUIDB when needed.
 * Report issues on GitHub or connect with us on Discord.
+
+What's New in 4.5.0
+--------------------
+
+Tooltips, gear set flyouts and RealUI Chat, with the settings in ten more languages.
+
+**Restart the game after updating.** A `/reload` does not load the new addon and the new artwork.
+
+**Tooltips**
+
+* **RealUI's tooltip lines are back.** Names with title and realm, class and reaction colours, guild rank,
+  the unit's target, transmog status and what your other characters hold of a currency had not shown since
+  January.
+* **Show IDs** covers items, spells, auras, creatures and currencies as well as quests, and needs no reload.
+
+**Gear set flyouts**
+
+* **Any button of bars 1 to 8 can open your gear sets**, by mouse or by its key, also in combat. Tick the
+  button under Action Bars → a bar → **Gear set flyouts**; untick it and its own action comes back. Whether a
+  set can be put on in combat is up to the game.
+* The choice is saved per character, for all its specializations.
+
+**RealUI Chat**
+
+* **A new addon for Blizzard's chat windows** (`/realadv` → Chat). A web address is a link that opens a box
+  to copy it from. Short channel names, a font for the chat windows, timestamps and class colours are on the
+  same page.
+* Web links are on; the rest starts as Blizzard has it. It does not filter chat, and it stands aside when
+  Prat, Chattynator or BasicChatMods is on.
+
+**Farm list**
+
+* **In Farm Mode, a list beside the minimap counts items in your bags** against an amount you set. Drop an
+  item on the line there, or use `/farmlist <item link, ID or name> <amount>`. Each character has its own list.
+
+**Infobar, nameplates and swing timer**
+
+* **A Queue block for the Infobar** shows the time in queue, or "Ready", while you are queued or listed. It
+  is off by default, under Infobar → Blocks.
+* **Nameplates have a Name size slider**, one for enemies and one for friends, and friendly NPCs show their
+  title under the name. For that the game's own option "Friendly NPC nameplates", on the Friendly tab, must
+  be on.
+* **On WoW Forever the swing timer can show two marks**, both off by default: one global cooldown before the
+  swing lands, and for Hunters the last half second before Auto Shot, where moving delays the shot.
+
+**Languages and tutorial**
+
+* **The settings are translated** into German, Spanish, French, Italian, Korean, Brazilian Portuguese,
+  Russian and Chinese. Corrections to the translations are welcome, on GitHub or Discord.
+* **`/tutorial` opens a window with five short steps.** On a new account it opens once by itself after the
+  setup.
+
+**Fixes and changes**
+
+* Infobar blocks keep their places when others come and go. If yours are mixed up already, drag them into
+  place once.
+* `/profilemgr restore` restores the backup, now with the settings of RealUI's modules.
+* Combo points and soul shards are drawn from sharper art, and the rotation assistant's artwork on action
+  buttons is 10% larger.
+* The Bindings Reminder is gone; it had not been able to show since Blizzard moved key bindings into the
+  settings window.
 
 What's New in 4.4.0
 --------------------
