@@ -11,12 +11,12 @@ local L = RealUI.L
 local CombatText = private.CombatText
 
 local scrollAreas = {}
-local function CreateScrollArea(scrollType, scrollDirection)
+local function CreateScrollArea(scrollType, scrollDirection, label)
     local scrollSettings = CombatText.db.global[scrollType]
 
     local scrollArea = _G.CreateFrame("Frame", "CombatText_"..scrollType, _G.UIParent)
     scrollArea:SetSize(scrollSettings.size.x, scrollSettings.size.y)
-    FramePoint:PositionFrame(CombatText, scrollArea, {"global", scrollType, "position"})
+    FramePoint:PositionFrame(CombatText, scrollArea, {"global", scrollType, "position"}, nil, label)
     scrollArea.scrollType = scrollType
     scrollArea.direction = scrollDirection
     if scrollDirection == "alt" then
@@ -28,9 +28,11 @@ local function CreateScrollArea(scrollType, scrollDirection)
 end
 
 function private.CreateScrollAreas()
-    CreateScrollArea("incoming", "down")
-    CreateScrollArea("outgoing", "up")
-    CreateScrollArea("notification", "alt")
+    -- The type names are saved keys and stay. "outgoing" holds the damage you
+    -- take (Events.lua), so the movers get labels of their own.
+    CreateScrollArea("incoming", "down", L.CombatText_BoxIncoming)
+    CreateScrollArea("outgoing", "up", L.CombatText_BoxOutgoing)
+    CreateScrollArea("notification", "alt", L.CombatText_BoxNotification)
 end
 
 local function DisplayEvent(eventInfo, text)

@@ -591,7 +591,8 @@ end
 ---                          combat). Given for frames a secure header hangs
 ---                          from; every later move, show and hide of the
 ---                          mover then goes through it (RunFor).
-function FramePoint:PositionFrame(mod, frame, optionPath, queue)
+---@param label string|nil  the text on the mover; without it, the frame's name
+function FramePoint:PositionFrame(mod, frame, optionPath, queue, label)
     local dragFrame = _G.CreateFrame("Frame", nil, _G.UIParent)
     _G.Aurora.Base.SetBackdrop(dragFrame, _G.Aurora.Color.white, 0.2)
 
@@ -615,7 +616,7 @@ function FramePoint:PositionFrame(mod, frame, optionPath, queue)
     -- hex address (the class points mover read "RealUIPlayerFr...cfe0").
     -- Build a readable label from the module + option path instead; named
     -- frames keep their real name.
-    local label = frame:GetName()
+    label = label or frame:GetName()
     if not label then
         local structuralKeys = {
             profile = true, class = true, char = true, global = true,
