@@ -465,8 +465,13 @@ local function RaidStyle(self, unit)
             topText:SetAlpha(1)
             return
         end
-        charmedText:SetAlphaFromBoolean(charmed, 1, 0)
-        topText:SetAlphaFromBoolean(charmed, 0, 1)
+        -- B429: 12.2.0 may refuse this boolean. Then CHARMED stays hidden and
+        -- the top text shows.
+        if not (_G.pcall(charmedText.SetAlphaFromBoolean, charmedText, charmed, 1, 0)
+            and _G.pcall(topText.SetAlphaFromBoolean, topText, charmed, 0, 1)) then
+            charmedText:SetAlpha(0)
+            topText:SetAlpha(1)
+        end
     end
     self:RegisterEvent("UNIT_FLAGS", UpdateCharmed)
     self:RegisterEvent("UNIT_FACTION", UpdateCharmed)
