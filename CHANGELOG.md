@@ -40,7 +40,7 @@ Aurora stays at 12.1.7.5.
 
 ### Fixed ###
 
-  * fix: **tooltips show RealUI's lines again**: name with title and realm, class and reaction colors, guild rank, level color, the unit's target, the faction icon, transmog status and what your other characters hold of a currency
+  * fix: **tooltips show RealUI's lines again**: name with title and realm, class and reaction colors, guild rank, level color, the unit's target, the faction icon (now beside the name and clear of the text), transmog status and what your other characters hold of a currency
   * fix: the title, realm and transmog options are back on the Tooltips page, and do something again
   * fix: if a layout switch fails, RealUI says so with a banner
   * fix: after a spec change tried in combat, RealUI no longer thinks you are in combat until a reload
@@ -50,6 +50,7 @@ Aurora stays at 12.1.7.5.
   * fix: with RealUI ActionBars used without RealUI, the "key already in use" box shows its texts instead of their internal names
   * fix: Infobar blocks keep their places when others, such as mail, come and go or are switched off. If yours are mixed up already, drag them into place once
   * fix: combo points and soul shards are drawn from sharper art
+  * fix: the tooltips of the Infobar's Guild and Friends blocks open after every login. Sometimes they needed a reload first
 
 ### Changed ###
 
