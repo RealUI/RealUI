@@ -226,18 +226,18 @@ end
 local factionIcon = {
     Alliance = {
         texture = "pvpqueue-sidebar-honorbar-badge-alliance",
-        width = 32,
-        height = 38,
+        width = 27,
+        height = 32,
     },
     Horde = {
         texture = "pvpqueue-sidebar-honorbar-badge-horde",
-        width = 32,
-        height = 38,
+        width = 27,
+        height = 32,
     },
     Neutral = {
         texture = "UI-HUD-UnitFrame-Player-PVP-FFAIcon",
-        width = 28,
-        height = 44,
+        width = 24,
+        height = 38,
     },
 }
 
@@ -256,7 +256,8 @@ local function UpdateFactionIcon(tooltip, unit)
         frame:SetAllPoints(tooltip)
         frame:SetUsingParentLevel(true)
         icon = frame:CreateTexture(nil, "BORDER")
-        icon:SetPoint("CENTER", frame, "LEFT", 0, 0)
+        -- Level with the name, and clear of the text (B449).
+        icon:SetPoint("RIGHT", tooltip:GetLeftLine(1), "LEFT", -1, 0)
         factionIcons[tooltip] = icon
     end
 
