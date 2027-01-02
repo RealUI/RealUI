@@ -25,11 +25,13 @@ UnitFrames.target = {
         dialog.Threat:SetFontObject("SystemFont_Shadow_Med1_Outline")
         dialog:Tag(dialog.Threat, "[realui:threat]")
 
-        dialog.Range = dialog.overlay:CreateFontString(nil, "OVERLAY")
-        dialog.Range:SetPoint("TOPRIGHT", dialog, "TOPLEFT", -10, -4)
-        dialog.Range:SetFontObject("SystemFont_Shadow_Med1_Outline")
-        dialog.Range.frequentUpdates = true
-        dialog:Tag(dialog.Range, "[realui:range]")
+        -- Not "Range": that is oUF's range fader, which would take the text for
+        -- its settings and change the whole frame's opacity (B450).
+        dialog.RangeText = dialog.overlay:CreateFontString(nil, "OVERLAY")
+        dialog.RangeText:SetPoint("TOPRIGHT", dialog, "TOPLEFT", -10, -4)
+        dialog.RangeText:SetFontObject("SystemFont_Shadow_Med1_Outline")
+        dialog.RangeText.frequentUpdates = true
+        dialog:Tag(dialog.RangeText, "[realui:range]")
 
         -- No PrivateAuras element here: private aura anchors for external
         -- units ("target", "focus", "boss") crash Blizzard's aura code since

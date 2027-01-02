@@ -63,10 +63,13 @@ local function FadeIt(self, newOpacity, instant)
     -- realUIHidden is still honoured on RealUI's own frames (ClassResource).
     if hiddenFrames[self] or self.realUIHidden then return end
 
-    local currentOpacity = 1
-    local alpha = self:GetAlpha()
-    if not RealUI.isSecret(alpha) then
-        currentOpacity = alpha
+    local currentOpacity = self:GetAlpha()
+    if RealUI.isSecret(currentOpacity) then
+        -- B450: no guess at what we may not read. Taking it for 1 skipped the
+        -- fade to 1 and left the frame at its out of combat opacity.
+        fades[self] = nil
+        self:SetAlpha(newOpacity)
+        return
     end
     if newOpacity == currentOpacity then
         fades[self] = nil
