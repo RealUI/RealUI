@@ -88,7 +88,7 @@ local function luaAbbreviate(value)
     end
 end
 
--- Unified abbreviation function used by health/power tags
+-- Unified abbreviation function used by health/power tags and RealUI_CombatText
 local function AbbreviateValue(value)
     -- Secret values must go through Blizzard APIs (they handle display restrictions)
     if _G.issecretvalue and _G.issecretvalue(value) then
@@ -116,6 +116,7 @@ local function AbbreviateValue(value)
     end
     return luaAbbreviate(value)
 end
+RealUI.AbbreviateValue = AbbreviateValue
 
 ----------------------------------
 ------ Tag String Composers ------
