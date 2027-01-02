@@ -5,7 +5,7 @@
 ## Category: RealUI_Core
 ## Notes: Web links, short channel names and a font for the chat windows
 ## Author: Gethe, Hanshi
-## Version: 4.4.1
+## Version: 4.5.0
 ## IconTexture: Interface\AddOns\RealUI\Media\Icon
 ## RequiredDeps: RealUI
 ## SavedVariables: RealUI_ChatDB
