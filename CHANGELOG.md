@@ -1,4 +1,4 @@
-## [4.5.0] - unreleased ##
+## [4.5.0] - 2027-01-02 ##
 ### Summary ###
 **RealUI's tooltip lines are back.** Titles and realms, class and reaction colors, guild ranks, the target line, transmog status, IDs and what your other characters hold had not shown since January. They are now added after Blizzard has drawn the tooltip, and whatever the game keeps secret stays as Blizzard shows it.
 
