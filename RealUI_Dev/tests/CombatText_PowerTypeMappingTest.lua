@@ -5,8 +5,8 @@ local ADDON_NAME, ns = ... -- luacheck: ignore
 -- Validates: Requirements 3.6, 6.4
 --
 -- WoW 12 secret values: desc2 (power type string) is secret/tainted and
--- cannot be used as a table key. The code uses MESSAGE_TYPE_COLORS[messageType]
--- instead of POWER_TYPE_MAP[powerType]. The amount (desc1) is stored as
+-- cannot be used as a table key, so the color comes from
+-- MESSAGE_TYPE_COLORS[messageType]. The amount (desc1) is stored as
 -- secretAmount (not amount) since arithmetic is forbidden on secret values.
 
 local NUM_ITERATIONS = 100
@@ -102,7 +102,7 @@ local function RunTest()
                     .. _G.tostring(capturedEventInfo.amount))
             end
 
-            -- Verify no 'text' field (can't use secret desc2 as table key for POWER_TYPE_MAP)
+            -- Verify no 'text' field (can't use secret desc2 as table key)
             if capturedEventInfo.text ~= nil then
                 failures = failures + 1
                 _G.print("|cffff0000[FAIL]|r Iteration " .. i .. ": eventInfo.text should be nil, got '"
@@ -129,12 +129,6 @@ local function RunTest()
             end
             -- If no entry in MESSAGE_TYPE_COLORS, color may be nil — that's expected
 
-            -- Verify canMerge == false (can't merge secret values)
-            if capturedEventInfo.canMerge ~= false then
-                failures = failures + 1
-                _G.print("|cffff0000[FAIL]|r Iteration " .. i .. ": canMerge = "
-                    .. _G.tostring(capturedEventInfo.canMerge) .. ", expected false")
-            end
 
             -- Verify isSticky == false (energize is never sticky)
             if capturedEventInfo.isSticky ~= false then

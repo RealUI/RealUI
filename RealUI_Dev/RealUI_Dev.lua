@@ -751,7 +751,7 @@ function ns.commands:cttestall()
         { name = "ctinitevent",     label = "Property 4: Init event registration" },
         { name = "ctlibsink",       label = "Property 5: LibSink integration" },
         { name = "ctlibsinkniltest",label = "Property 6: LibSink nil handling" },
-        { name = "ctmergequeue",    label = "Property 7: Merge queue" },
+        { name = "ctamount",        label = "Property 7: Partial hits, short numbers, game settings" },
         { name = "ctmisstext",      label = "Property 8: Miss type text" },
         { name = "ctpowertype",     label = "Property 9: Power type mapping" },
         { name = "cttestmode",      label = "Property 10: Test mode" },

@@ -104,13 +104,6 @@ local function RunTest()
                 _G.print("|cffff0000[FAIL]|r Iteration " .. i .. ": secretAmount for miss type '" .. messageType
                     .. "' should be nil, got " .. _G.tostring(capturedEventInfo.secretAmount))
             end
-
-            -- Verify canMerge == false
-            if capturedEventInfo.canMerge ~= false then
-                failures = failures + 1
-                _G.print("|cffff0000[FAIL]|r Iteration " .. i .. ": canMerge for miss type '" .. messageType
-                    .. "' = " .. _G.tostring(capturedEventInfo.canMerge) .. ", expected false")
-            end
         end
     end
 

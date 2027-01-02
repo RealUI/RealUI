@@ -191,13 +191,6 @@ local function RunTest()
                         .. ", expected " .. amount)
                 end
             end
-
-            -- All events must have canMerge == false (WoW 12 secret values)
-            if capturedEventInfo.canMerge ~= false then
-                failures = failures + 1
-                _G.print("|cffff0000[FAIL]|r Iteration " .. i .. ": canMerge for '" .. messageType
-                    .. "' = " .. _G.tostring(capturedEventInfo.canMerge) .. ", expected false")
-            end
         end
     end
 

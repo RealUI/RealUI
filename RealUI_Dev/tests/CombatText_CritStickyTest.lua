@@ -1,7 +1,7 @@
 local ADDON_NAME, ns = ... -- luacheck: ignore
 
--- Property Test: Crit sticky and non-merge
--- Feature: combattext-wow12-update, Property 3: Crit sticky/non-merge
+-- Property Test: Crit sticky
+-- Feature: combattext-wow12-update, Property 3: Crit sticky
 -- Validates: Requirements 3.8, 7.3
 
 local NUM_ITERATIONS = 100
@@ -22,6 +22,7 @@ local CRIT_TYPES = {
     "SPELL_DAMAGE_CRIT",
     "HEAL_CRIT",
     "PERIODIC_HEAL_CRIT",
+    "HEAL_CRIT_ABSORB",
 }
 
 -- Damage crits vs heal crits have different call signatures
@@ -48,7 +49,7 @@ local function RunTest()
         return false
     end
 
-    _G.print("|cff00ccff[PBT]|r Property 3: Crit sticky/non-merge — running", NUM_ITERATIONS, "iterations")
+    _G.print("|cff00ccff[PBT]|r Property 3: Crit sticky — running", NUM_ITERATIONS, "iterations")
 
     local failures = 0
 
@@ -89,13 +90,6 @@ local function RunTest()
                 _G.print("|cffff0000[FAIL]|r Iteration " .. i .. ": isSticky for '" .. messageType
                     .. "' = " .. _G.tostring(capturedEventInfo.isSticky) .. ", expected true")
             end
-
-            -- Verify canMerge == false
-            if capturedEventInfo.canMerge ~= false then
-                failures = failures + 1
-                _G.print("|cffff0000[FAIL]|r Iteration " .. i .. ": canMerge for '" .. messageType
-                    .. "' = " .. _G.tostring(capturedEventInfo.canMerge) .. ", expected false")
-            end
         end
     end
 
@@ -103,9 +97,9 @@ local function RunTest()
     private.AddEvent = originalAddEvent
 
     if failures == 0 then
-        _G.print("|cff00ff00[PASS]|r Property 3: Crit sticky/non-merge — passed")
+        _G.print("|cff00ff00[PASS]|r Property 3: Crit sticky — passed")
     else
-        _G.print("|cffff0000[FAIL]|r Property 3: Crit sticky/non-merge — " .. failures .. " failures")
+        _G.print("|cffff0000[FAIL]|r Property 3: Crit sticky — " .. failures .. " failures")
     end
 
     return failures == 0
