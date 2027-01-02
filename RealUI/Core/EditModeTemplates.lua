@@ -48,7 +48,7 @@ local SYSTEM_DAMAGE_METER       = 23
 -- SwingTimer=29, GamepadMainActionBar=30, GamepadInfoHud=31 (IDs 0-25
 -- unchanged). RaidWarning gets an entry here — it replaces the old
 -- FrameMover "Raid Alerts" SetPoint (which would fight EditMode layout
--- application) — and so does GroupFinder, the queue eye (retail only).
+-- application) — and so does GroupFinder, the queue eye.
 -- TotemActionBar/LossOfControl deliberately stay at Blizzard defaults until a
 -- calibrated position exists (decision 2026-08-12).
 local SYSTEM_RAID_WARNING       = 24
@@ -779,7 +779,8 @@ Templates.base = {
     -- System 27: Group Finder, the LFG queue eye (12.1.7) — the minimap's
     -- inner corner, where MinimapAdv used to dock it (B29). Retail's default
     -- anchors it to the micro menu, which RealUI parks. Size 0 = 50%.
-    -- Forever keeps Blizzard's own placement (B217), see BuildLayout.
+    -- Forever's default is a distance from the map's middle that Edit Mode's
+    -- Size scales, and RealUI's square map does not follow it (B451).
     -- =====================================================================
     Entry(SYSTEM_GROUP_FINDER, nil,
         Anchor("BOTTOMRIGHT", "Minimap", "BOTTOMRIGHT", 2, 2),

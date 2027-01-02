@@ -527,34 +527,6 @@ local function UpdateGarrisonButton(isTop, isLeft)
     button:SetPoint(point, x, y)
 end
 
--- Keep the LFG eye docked to the Minimap's inner corner (the corner facing
--- screen center). Blizzard's MicroMenu re-anchors QueueStatusButton to the
--- EditMode-managed micro menu via QueueStatusButton:UpdatePosition, which is
--- what detaches it from the map — a hook in SetUpMinimapFrame re-asserts this
--- whenever that happens.
---
--- B217: optional. The eye is a Blizzard Edit Mode system, and docking it
--- overrides any Edit Mode move, so a tester on Forever "could not move it, not
--- even with Bartender". Forever's own default already anchors it to the
--- minimap edge, so there it defaults to Blizzard ("editmode"); retail keeps
--- the B29 dock, since its default sits on the micro menu. Read at setup:
--- switching needs a reload.
---
--- 12.1.7 made retail's eye an Edit Mode system too (GroupFinder), parented to
--- UIParent and anchored to the micro menu, and dropped UpdatePosition, so
--- the dock was no longer re-asserted. RealUI's Edit Mode layout places it at
--- the minimap instead (EditModeTemplates, system 27), so retail never docks.
-function MinimapAdv:IsQueueEyeInLayout()
-    return not RealUI.isForever and _G.QueueStatusButton and _G.QueueStatusButton.system ~= nil
-end
-function MinimapAdv:DocksQueueEye()
-    if self:IsQueueEyeInLayout() then return false end
-    local mode = db.information.queueEye
-    if mode == nil then
-        mode = RealUI.isForever and "editmode" or "minimap"
-    end
-    return mode == "minimap"
-end
 -- WoW Forever's day/night badge (MinimapCluster.DielFrame, see
 -- SetUpMinimapFrame). It sat in the anchor corner, under RealUI's own
 -- buttons (toggle, config, tracking, farm), which start there and grow along
@@ -577,24 +549,6 @@ function MinimapAdv:UpdateDielPosition()
 end
 function MinimapAdv:ClockShowsDiel()
     return RealUI.isForever and db.information.hideDiel ~= false and RealUI:GetModuleEnabled("Infobar")
-end
-
-local updatingQueueStatus = false
-function MinimapAdv:UpdateQueueStatusPosition()
-    local queueStatusButton = _G.QueueStatusButton
-    if not queueStatusButton or updatingQueueStatus or not self:DocksQueueEye() then return end
-    updatingQueueStatus = true
-
-    local mapPoints = GetPositionData()
-    local point = (mapPoints.isTop and "BOTTOM" or "TOP") .. (mapPoints.isLeft and "RIGHT" or "LEFT")
-
-    queueStatusButton:SetParent(_G.Minimap)
-    queueStatusButton:ClearAllPoints()
-    queueStatusButton:SetPoint(point, mapPoints.isLeft and 2 or -2, mapPoints.isTop and 2 or -2)
-    queueStatusButton:SetScale(0.5)
-    queueStatusButton:SetAlpha(0.7)
-
-    updatingQueueStatus = false
 end
 
 -- B280: the map in Edit Mode's box. Everything here is called out of combat only.
@@ -731,9 +685,7 @@ function MinimapAdv:UpdateMinimapPosition()
     -- Garrisons
     UpdateGarrisonButton(isTop, isLeft)
 
-    -- LFG eye follows the configured corner
-    self:UpdateQueueStatusPosition()
-    -- and the Forever day/night badge the far corner of the button edge
+    -- The Forever day/night badge takes the far corner of the button edge
     self:UpdateDielPosition()
     -- B217: the addon compartment flips with the map's corner
     if self.PlaceAddonCompartment and _G.AddonCompartmentFrame then
@@ -840,9 +792,7 @@ function MinimapAdv:ShowEditModePrompt()
     local who = EditModeFlags() == self.db.char and "on this character" or "on every character"
     local text = ("Edit Mode now places and sizes RealUI's minimap. Move it over now? RealUI writes the minimap's spot to your RealUI Edit Mode layouts at Size %d%%, the nearest to its size today, and reloads the UI. After that you move and size it in Edit Mode, %s, and RealUI's own position options are gone. Until you do this, nothing changes."):format(
         MIN_PERCENT + sizeValue * PERCENT_STEP, who)
-    if self:IsQueueEyeInLayout() then
-        text = text .. " The group finder eye goes onto the map with it, unless you have moved the eye yourself."
-    end
+    text = text .. " The group finder eye goes onto the map with it, unless you have moved the eye yourself."
     if not IsRealUILayoutActive() then
         text = text .. " Your active Edit Mode layout is not one of RealUI's, so the minimap will stand where that layout puts it."
     end
@@ -2643,20 +2593,6 @@ local function SetUpMinimapFrame()
             _G.hooksecurefunc(_G.MinimapCluster, "ApplyExternalEventURLButtonAnchor", PlaceEventButton)
         end
     end
-
-    local queueStatusButton = _G.QueueStatusButton
-    if queueStatusButton then
-        MinimapAdv:UpdateQueueStatusPosition()
-        -- Blizzard's MicroMenu (EditMode-managed) calls UpdatePosition to pull
-        -- the eye back to the micro menu; re-assert our minimap attachment.
-        -- Camelot's QueueStatusFrameOverrides has no UpdatePosition on the
-        -- button (it moves QueueStatusFrame instead), so only hook when present.
-        if queueStatusButton.UpdatePosition then
-            _G.hooksecurefunc(queueStatusButton, "UpdatePosition", function()
-                MinimapAdv:UpdateQueueStatusPosition()
-            end)
-        end
-    end
 end
 
 ----------
@@ -2728,10 +2664,6 @@ function MinimapAdv:OnInitialize()
                 minimapbuttons = true,
                 coordDelayHide = true,
                 gap = 4,
-                -- B217: "minimap" (dock to the inner corner) or "editmode"
-                -- (Blizzard's placement, movable in Edit Mode); nil = the
-                -- flavour default, see MinimapAdv:DocksQueueEye
-                queueEye = nil,
                 -- B304 (Forever): hide the day/night badge while the
                 -- Infobar clock shows it as its icon
                 hideDiel = true,

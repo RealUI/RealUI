@@ -489,12 +489,6 @@ function EditModeManager:BuildLayout(role, displayPresetId)
     -- 1. Deep copy base template
     local layout = Templates.DeepCopy(Templates.base)
 
-    -- 1c. B217: Forever's default already puts the queue eye at the minimap,
-    -- and the owner kept that, so the GroupFinder entry is retail-only.
-    if RealUI.isForever then
-        Templates.StripSystem(layout, Templates.SYSTEM_GROUP_FINDER)
-    end
-
     -- 2. Apply role overrides
     local roleOverrides = Templates.overrides and Templates.overrides[role]
     if roleOverrides then
@@ -2229,8 +2223,8 @@ local function SetEntrySetting(sysInfo, setting, value)
 end
 
 --- The queue eye onto the map, where the template has it, if the layout still leaves it at
---- Blizzard's default spot: that is beside the micro menu, which RealUI parks (12.1.7). An eye
---- the player has moved stays. WoW Forever's template has no such entry.
+--- Blizzard's default spot: on retail that is beside the micro menu, which RealUI parks, on WoW
+--- Forever somewhere on the map (B451). An eye the player has moved stays.
 local function PlaceUnmovedQueueEye(layout, role)
     local Templates = RealUI.EditModeTemplates
     local system = Templates.SYSTEM_GROUP_FINDER

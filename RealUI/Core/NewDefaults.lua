@@ -827,21 +827,17 @@ local items = {
     {
         id = "queueEye",
         label = "Queue eye on the minimap",
-        desc = "Since patch 12.1.7 the group finder eye is placed by Edit Mode, next to the micro menu that RealUI hides, so it can end up out of sight. It moves back to the minimap's inner corner, where you can still move it in Edit Mode. Your other Edit Mode positions are kept.",
+        desc = RealUI.isForever
+            and "WoW Forever places the group finder eye for its own round minimap, so on RealUI's minimap it can stand large in the middle. It moves to the minimap's inner corner at half the size, where you can still move it in Edit Mode. Your other Edit Mode positions are kept."
+            or "Since patch 12.1.7 the group finder eye is placed by Edit Mode, next to the micro menu that RealUI hides, so it can end up out of sight. It moves back to the minimap's inner corner, where you can still move it in Edit Mode. Your other Edit Mode positions are kept.",
         changed = "4.2.9",
         -- EditMode applies the saved layout at login (see the chat item).
         needsReload = true,
         available = function()
             local EMM, Templates = RealUI.EditModeManager, RealUI.EditModeTemplates
             local MinimapAdv = RealUI:GetModule("MinimapAdv", true)
-            if not (EMM and EMM.ResetSystemToTemplate and Templates and Templates.SYSTEM_GROUP_FINDER
-                and MinimapAdv and MinimapAdv.IsQueueEyeInLayout) then
-                return false
-            end
-            if not MinimapAdv:IsQueueEyeInLayout() then
-                return false, "Not needed on this client."
-            end
-            return true
+            return EMM and EMM.ResetSystemToTemplate and Templates and Templates.SYSTEM_GROUP_FINDER
+                and MinimapAdv and true or false
         end,
         isApplied = function()
             return RealUI.EditModeManager:IsSystemAtTemplate(RealUI.EditModeTemplates.SYSTEM_GROUP_FINDER)

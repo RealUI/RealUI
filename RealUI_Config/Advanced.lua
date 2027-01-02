@@ -2614,27 +2614,6 @@ do -- Minimap, Frames and positions, Extras
                             end,
                             order = 30,
                         },
-                        queueEye = RealUI.NeedsReload({
-                            name = L["Minimap_QueueEye"],
-                            desc = L["Minimap_QueueEyeDesc"],
-                            type = "select",
-                            values = {
-                                minimap = L["Minimap_QueueEyeCorner"],
-                                editmode = L["Minimap_QueueEyeBlizzard"],
-                            },
-                            sorting = { "minimap", "editmode" },
-                            -- Retail 12.1.7+: RealUI's Edit Mode layout places it
-                            hidden = function()
-                                return MinimapAdv:IsQueueEyeInLayout()
-                            end,
-                            get = function(info)
-                                return MinimapAdv:DocksQueueEye() and "minimap" or "editmode"
-                            end,
-                            set = function(info, value)
-                                MinimapAdv.db.profile.information.queueEye = value
-                            end,
-                            order = 35,
-                        }),
                         hideDiel = {
                             name = L["Minimap_HideDiel"],
                             desc = L["Minimap_HideDielDesc"],
