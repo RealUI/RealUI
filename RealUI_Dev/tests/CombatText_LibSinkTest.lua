@@ -47,14 +47,11 @@ local function RunTest()
         return nil -- nil = skip (not a failure)
     end
 
-    -- LibSink-2.0 stores registered sinks in lib.registeredSinks[name].handler
-    local sinkHandler
-    if LibSink.registeredSinks and LibSink.registeredSinks["CombatText"] then
-        sinkHandler = LibSink.registeredSinks["CombatText"].handler
-    end
+    -- LibSink-2.0 keeps the registered functions in lib.handlers[name]
+    local sinkHandler = LibSink.handlers and LibSink.handlers["CombatText"]
 
     if not sinkHandler then
-        _G.print("|cffff0000[ERROR]|r Could not find registered CombatText sink handler in LibSink.registeredSinks")
+        _G.print("|cffff0000[ERROR]|r Could not find registered CombatText sink handler in LibSink.handlers")
         return false
     end
 
