@@ -1,3 +1,28 @@
+## [4.5.1] - unreleased ##
+### Summary ###
+**Combat Text shows the damage of hits that were partly blocked, absorbed or resisted.** Until now such a hit showed only the word.
+
+### Modified AddOns ###
+
+  * RealUI
+  * RealUI_CombatText
+  * RealUI_Config
+  * RealUI_Dev
+
+### Fixed ###
+
+  * fix: **Combat Text: a hit that is partly blocked, absorbed or resisted shows its damage and the reduced part**, under "Damage taken". A hit that is avoided completely still shows only the word
+  * fix: Combat Text: heals show the part that was absorbed, and a critical heal with an absorbed part is shown as a crit
+  * fix: Combat Text: damage and healing numbers over your target follow the game's own setting. A change in Blizzard's options was undone at every login
+  * fix: WoW Forever: the group finder eye stands small in the minimap's corner, as on retail, instead of large in the middle of the map. You can move it in Edit Mode. Existing accounts: type `/realui newdefaults` and apply "Queue eye on the minimap"
+
+### Changed ###
+
+  * chg: Combat Text: numbers are shortened like those on the unit frames
+  * chg: Combat Text: the switch for damage numbers on nameplates is gone, because the game no longer has that setting
+  * chg: WoW Forever: the "Queue Eye" option on the Minimap page is gone, because Edit Mode places the eye now
+
+
 ## [4.5.0] - 2027-01-02 ##
 ### Summary ###
 **RealUI's tooltip lines are back.** Titles and realms, class and reaction colors, guild ranks, the target line, transmog status, IDs and what your other characters hold had not shown since January. They are now added after Blizzard has drawn the tooltip, and whatever the game keeps secret stays as Blizzard shows it.
@@ -1352,7 +1377,8 @@ Aurora updates to 12.1.0.7.
 
 
 ## Detailed Changes ##
-[Unreleased]: https://github.com/RealUI/RealUI/compare/4.4.0...develop
+[Unreleased]: https://github.com/RealUI/RealUI/compare/4.5.0...develop
+[4.5.1]: https://github.com/RealUI/RealUI/compare/4.5.0...4.5.1
 [4.5.0]: https://github.com/RealUI/RealUI/compare/4.4.1...4.5.0
 [4.4.1]: https://github.com/RealUI/RealUI/compare/4.4.0...4.4.1
 [4.4.0]: https://github.com/RealUI/RealUI/compare/4.3.3...4.4.0
