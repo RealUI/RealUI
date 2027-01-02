@@ -9,6 +9,34 @@ RealUI_Auras.CooldownViewer = CooldownViewer
 -- Factory-default sentinel: CBOR-encoded empty layout [4, []]
 local EMPTY_PAYLOAD = "a2JpAAA="
 
+-- The game loads a character's saved layouts some time during login, before or
+-- after PLAYER_LOGIN. Until then GetLayoutData returns an empty string, and what
+-- is written is replaced by the saved copy (B452). So nothing here reads or
+-- writes the layouts before this event. Registered at file load, so that an
+-- early one is not missed; it also fires on a reload.
+local dataLoaded = false
+local onDataLoaded
+do
+    local frame = _G.CreateFrame("Frame")
+    frame:RegisterEvent("COOLDOWN_VIEWER_DATA_LOADED")
+    frame:SetScript("OnEvent", function(self)
+        self:UnregisterAllEvents()
+        dataLoaded = true
+        if onDataLoaded then
+            onDataLoaded()
+        end
+    end)
+end
+
+--- Call func once the saved layouts are there: now, or when they arrive.
+function CooldownViewer.WhenDataLoaded(func)
+    if dataLoaded then
+        func()
+    else
+        onDataLoaded = func
+    end
+end
+
 -- Set when a merge wrote a new layout in this session. Blizzard's Cooldown
 -- Manager keeps the layouts it loaded until the reload the merge asks for,
 -- so until then the saved data and what the viewers show differ, and the
@@ -65,75 +93,35 @@ end
 -- Merge
 ---------------------------------------------------------------------------
 
---- Merge a preset import string into the current live layout.
---- Existing layouts named "RealUI - <x>" are skipped (idempotent).
---- New layout IDs are assigned as max(existing IDs) + 1 (collision-safe).
---- @param presetStr string  The preset import string to merge
---- @return number added   Number of layouts added
---- @return number skipped Number of layouts skipped (already present)
---- @return string|nil err  Error message, or nil on success
-function CooldownViewer.MergePreset(presetStr)
-    if not C_CooldownViewer.IsCooldownViewerAvailable() then
-        return 0, 0, "CooldownViewer unavailable"
-    end
-
-    local currentStr = C_CooldownViewer.GetLayoutData()
-    local currentPayload = currentStr and currentStr:match("^%d+|(.+)$") or ""
-
-    -- Fast path: factory default sentinel or empty — nothing to merge into, just apply preset
-    if currentPayload == EMPTY_PAYLOAD or currentStr == "" or currentStr == nil then
-        local ok, err = pcall(C_CooldownViewer.SetLayoutData, presetStr)
-        if not ok then return 0, 0, err end
-        SetCVar("cooldownViewerEnabled", 1)
-        MarkMerged()
-        return 1, 0
-    end
-
-    local decOk, current = pcall(CooldownViewer.Decode, currentStr)
-    if not decOk then
-        return 0, 0, "Decode(current) failed: " .. tostring(current)
-    end
-    local decOk2, preset = pcall(CooldownViewer.Decode, presetStr)
-    if not decOk2 then
-        return 0, 0, "Decode(preset) failed: " .. tostring(preset)
-    end
-
-    -- data[1]=version, data[2]=activeLayouts, data[3]=specLayouts, data[4]=layoutNames
-    local activeLayouts = current[2] or {}
-    local specLayouts = current[3] or {}
-    local layoutNames = current[4] or {}
-    local presetSpecs = preset[3]  or {}
-    local presetNames = preset[4]  or {}
-
-    -- Find highest layoutID in use. Walk both specLayouts (values are
-    -- maps keyed by layoutID) and layoutNames (also keyed by layoutID).
-    -- Blizzard's CBOR roundtrip has in some cases returned stringified
-    -- numeric keys, so we coerce via tonumber and fall back safely.
-    local function toLayoutID(k)
-        if type(k) == "number" then return k end
-        if type(k) == "string" then return tonumber(k) end
-        return nil
-    end
-
+-- Blizzard's CBOR roundtrip has in some cases returned stringified numeric
+-- keys, so layout IDs go through tonumber.
+local function FindMaxLayoutID(specLayouts, layoutNames)
     local maxID = 0
     for _, layouts in next, specLayouts do
         for id in next, layouts do
-            local n = toLayoutID(id)
-            if n and n > maxID then maxID = n end
+            maxID = _G.math.max(maxID, tonumber(id) or 0)
         end
     end
     for id in next, layoutNames do
-        local n = toLayoutID(id)
-        if n and n > maxID then maxID = n end
+        maxID = _G.math.max(maxID, tonumber(id) or 0)
     end
+    return maxID
+end
 
+-- Put the layouts of one decoded preset into the decoded current data.
+-- data[1]=version, data[2]=activeLayouts, data[3]=specLayouts, data[4]=layoutNames
+local function MergeInto(current, preset)
+    local activeLayouts = current[2]
+    local specLayouts = current[3]
+    local layoutNames = current[4]
+    local presetNames = preset[4] or {}
+    local maxID = FindMaxLayoutID(specLayouts, layoutNames)
     local added, skipped = 0, 0
 
-    for specTag, presetLayouts in next, presetSpecs do
+    for specTag, presetLayouts in next, preset[3] or {} do
         if not specLayouts[specTag] then specLayouts[specTag] = {} end
         for layoutID, layoutData in next, presetLayouts do
-            local srcName = presetNames[layoutID]
-            local dstName = "RealUI - " .. srcName
+            local dstName = "RealUI - " .. presetNames[layoutID]
 
             -- Skip if a layout with this name already exists for this spec
             local exists = false
@@ -153,18 +141,68 @@ function CooldownViewer.MergePreset(presetStr)
             end
         end
     end
+    return added, skipped
+end
 
-    current[2] = activeLayouts
-    current[3] = specLayouts
-    current[4] = layoutNames
+-- Merge a list of preset strings and save the result in one write. One write
+-- per preset did not hold: on a new character only the first two were kept
+-- (B452). Nothing is written when every layout is there already.
+local function MergePresets(presetStrs)
+    if not C_CooldownViewer.IsCooldownViewerAvailable() then
+        return 0, 0, "CooldownViewer unavailable"
+    end
+    if not dataLoaded then
+        return 0, 0, "the saved cooldown layouts are not loaded yet"
+    end
 
-    local ok, err = pcall(C_CooldownViewer.SetLayoutData, CooldownViewer.Encode(current))
-    if not ok then return 0, 0, err end
+    local current
+    local currentStr = C_CooldownViewer.GetLayoutData()
+    if currentStr and currentStr ~= "" then
+        local ok, decoded = pcall(CooldownViewer.Decode, currentStr)
+        if not ok then
+            return 0, 0, "Decode(current) failed: " .. tostring(decoded)
+        end
+        current = decoded
+    else
+        current = {}
+    end
+    current[2] = current[2] or {}
+    current[3] = current[3] or {}
+    current[4] = current[4] or {}
+
+    local added, skipped = 0, 0
+    local firstErr
+    for _, presetStr in _G.ipairs(presetStrs) do
+        local ok, preset = pcall(CooldownViewer.Decode, presetStr)
+        if ok then
+            current[1] = current[1] or preset[1]
+            local a, s = MergeInto(current, preset)
+            added, skipped = added + a, skipped + s
+        else
+            firstErr = firstErr or ("Decode(preset) failed: " .. tostring(preset))
+        end
+    end
+
     if added > 0 then
+        local ok, err = pcall(function()
+            C_CooldownViewer.SetLayoutData(CooldownViewer.Encode(current))
+        end)
+        if not ok then return 0, 0, err end
         SetCVar("cooldownViewerEnabled", 1)
         MarkMerged()
     end
-    return added, skipped
+    return added, skipped, firstErr
+end
+
+--- Merge a preset import string into the current live layout.
+--- Existing layouts named "RealUI - <x>" are skipped (idempotent).
+--- New layout IDs are assigned as max(existing IDs) + 1 (collision-safe).
+--- @param presetStr string  The preset import string to merge
+--- @return number added   Number of layouts added
+--- @return number skipped Number of layouts skipped (already present)
+--- @return string|nil err  Error message, or nil on success
+function CooldownViewer.MergePreset(presetStr)
+    return MergePresets({ presetStr })
 end
 
 --- Diagnostic: dump the current live CooldownViewer layout data
@@ -233,7 +271,7 @@ end
 ---------------------------------------------------------------------------
 -- MergeAllSpecsForClass — merge presets for every spec of the player's
 -- class in one call. Avoids timing/per-spec issues by applying the full
--- set on a single event (PLAYER_LOGIN or STAGE_COOLDOWNS), so every spec
+-- set at once (after login or in STAGE_COOLDOWNS), so every spec
 -- has its layout immediately after the next reload and spec swaps do not
 -- need to mutate layout data.
 --
@@ -255,22 +293,15 @@ function CooldownViewer.MergeAllSpecsForClass(classID)
         return 0, 0, "Presets table missing"
     end
 
-    local totalAdded, totalSkipped = 0, 0
-    local firstErr
+    local presetStrs = {}
     -- Specs are 1..4 in practice; iterate a small range to cover all
     for specIndex = 1, 4 do
-        local specTag = classID * 10 + specIndex
-        local presetStr = Presets[specTag]
+        local presetStr = Presets[classID * 10 + specIndex]
         if presetStr then
-            local added, skipped, err = CooldownViewer.MergePreset(presetStr)
-            if err and not firstErr then
-                firstErr = ("specTag %d: %s"):format(specTag, tostring(err))
-            end
-            totalAdded = totalAdded + (added or 0)
-            totalSkipped = totalSkipped + (skipped or 0)
+            presetStrs[#presetStrs + 1] = presetStr
         end
     end
-    return totalAdded, totalSkipped, firstErr
+    return MergePresets(presetStrs)
 end
 
 --- Check whether any RealUI preset is already applied.

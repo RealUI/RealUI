@@ -392,6 +392,14 @@ function AurasAddon:PLAYER_LOGIN()
     local cdvDB = self.db.profile.cooldownViewer
     CooldownViewer.ApplyBuffIconCountdown(cdvDB and cdvDB.buffIconCountdown)
 
+    -- The presets wait for the character's saved layouts, which can come later
+    -- than this event (B452).
+    CooldownViewer.WhenDataLoaded(function() self:CheckCooldownPresets() end)
+end
+
+function AurasAddon:CheckCooldownPresets()
+    local CooldownViewer = self.CooldownViewer
+
     -- If the preset popup was already offered, also re-attempt merging
     -- any missing per-spec layouts on login (covers new specs added in
     -- game updates, and recovers from any earlier merge failures that
@@ -424,7 +432,7 @@ end
 
 ---------------------------------------------------------------------------
 -- NOTE: PLAYER_SPECIALIZATION_CHANGED is intentionally NOT registered.
--- All cooldown layout presets are merged up-front on PLAYER_LOGIN via
+-- All cooldown layout presets are merged up-front after login via
 -- MergeAllSpecsForClass. Running MergePreset on spec change was
 -- historically unreliable (individual specs could fail to serialize,
 -- and SetCVar/SetLayoutData side effects during the spec-switch cascade
