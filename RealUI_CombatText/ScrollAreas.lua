@@ -35,7 +35,25 @@ function private.CreateScrollAreas()
     CreateScrollArea("notification", "alt", L.CombatText_BoxNotification)
 end
 
-local function DisplayEvent(eventInfo, text)
+local function FormatAmount(eventInfo)
+    local text = RealUI.AbbreviateValue(eventInfo.secretAmount)
+    if eventInfo.reducedText then
+        text = ("%s %s"):format(text, eventInfo.reducedText:format(RealUI.AbbreviateValue(eventInfo.reduced)))
+    end
+    if eventInfo.color then
+        text = eventInfo.color:WrapTextInColorCode(text)
+    end
+    return text
+end
+
+function private.DisplayEvent(eventInfo)
+    local text, isFormatted = eventInfo.string, true
+    if not text then
+        if not eventInfo.secretAmount then return end
+        -- Retail 12.2.0 may refuse to build text from a hidden amount (B445)
+        isFormatted, text = _G.pcall(FormatAmount, eventInfo)
+    end
+
     local scrollArea = scrollAreas[eventInfo.scrollType]
     local scrollDirection = scrollArea.direction
     if scrollDirection == "alt" then
@@ -45,91 +63,18 @@ local function DisplayEvent(eventInfo, text)
 
     local scrollLine = private.GetScrollLine(eventInfo.scrollType, eventInfo.isSticky)
     scrollLine:AddToScrollArea(scrollArea, scrollDirection)
-    scrollLine:DisplayText(text, eventInfo.icon)
+    if isFormatted then
+        scrollLine:DisplayText(text, eventInfo.icon)
+    else
+        scrollLine:DisplayAmount(eventInfo.secretAmount, eventInfo.color, eventInfo.icon)
+    end
 end
 
-local eventQueue, eventFormat = {}, "%s %s"
+local eventQueue = {}
 _G.C_Timer.NewTicker(0.1, function( ... )
     if #eventQueue == 0 then return end
 
-    local eventInfo = tremove(eventQueue, 1)
-    if eventInfo.string then
-        DisplayEvent(eventInfo, eventInfo.string)
-    elseif eventInfo.secretAmount then
-        -- WoW 12: amount is a secret value, use string.format to concatenate
-        -- (allowed per Secret Values spec) then pass to FontString:SetText
-        local text = string.format("%d", eventInfo.secretAmount)
-        if eventInfo.color then
-            text = eventInfo.color:WrapTextInColorCode(text)
-        end
-        DisplayEvent(eventInfo, text)
-    else
-        local text = ""
-        if eventInfo.amount and eventInfo.amount > 0 then
-            text = RealUI.ReadableNumber(eventInfo.amount)
-        end
-
-        if eventInfo.text then
-            text = eventFormat:format(eventInfo.text, text)
-        end
-        if eventInfo.resultStr then
-            text = eventFormat:format(text, eventInfo.resultStr)
-        end
-        if eventInfo.color then
-            text = eventInfo.color:WrapTextInColorCode(text)
-        end
-
-        DisplayEvent(eventInfo, text)
-    end
-end)
-
-local mergeQueue, wait = {}, {}
-_G.C_Timer.NewTicker(0.6, function( ... )
-    if #mergeQueue == 0 then return end
-    wipe(wait)
-
-    local numEvents = #mergeQueue
-    local mergeEvent, queueEvent
-    local doMerge = false
-
-    for i = 1, numEvents do
-        mergeEvent = mergeQueue[i]
-        for j = 1, #wait do
-            queueEvent = wait[j]
-            if mergeEvent.messageType == queueEvent.messageType then
-                doMerge = true
-            end
-
-            if doMerge then
-                mergeEvent.isMerged = true
-
-                queueEvent.numMerged = (queueEvent.numMerged or 1) + 1
-                queueEvent.amount = queueEvent.amount + mergeEvent.amount
-                queueEvent.resultStr = L["CombatText_MergeHits"]:format(queueEvent.numMerged)
-
-                break
-            end
-        end
-
-        if not doMerge then
-            tinsert(wait, mergeEvent)
-        end
-
-        doMerge = false
-    end
-
-
-    for i = 1, #wait do
-        tinsert(eventQueue, wait[i])
-    end
-
-    for i = 1, numEvents do
-        --if mergeQueue[1].isMerged then
-        --    recycle(mergeQueue[1])
-        --end
-
-        tremove(mergeQueue, 1)
-    end
+    private.DisplayEvent(tremove(eventQueue, 1))
 end)
 
 -- Summary categories: map messageType → broad category for flush summaries
@@ -210,20 +155,14 @@ end
 
 function private.AddEvent(eventInfo)
     trackEvent(eventInfo)
-    if eventInfo.canMerge then
-        tinsert(mergeQueue, eventInfo)
-    else
-        if #eventQueue >= MAX_QUEUE_SIZE then
-            wipe(eventQueue)
-            wipe(mergeQueue)
-            emitSummary()
-        end
-        tinsert(eventQueue, eventInfo)
+    if #eventQueue >= MAX_QUEUE_SIZE then
+        wipe(eventQueue)
+        emitSummary()
     end
+    tinsert(eventQueue, eventInfo)
 end
 
 function private.FlushQueues()
     wipe(eventQueue)
-    wipe(mergeQueue)
     emitSummary()
 end

@@ -1,5 +1,8 @@
 local _, private = ...
 
+-- RealUI --
+local RealUI = _G.RealUI
+
 -- Libs --
 local Aurora = _G.Aurora
 local Color = Aurora.Color
@@ -75,37 +78,31 @@ local SCROLL_AREA_ROUTING = {
 }
 private.SCROLL_AREA_ROUTING = SCROLL_AREA_ROUTING
 
--- Crit types that use sticky display and are non-mergeable
+-- Crit types that use sticky display
 local CRIT_TYPES = {
     DAMAGE_CRIT        = true,
     SPELL_DAMAGE_CRIT  = true,
     HEAL_CRIT          = true,
     PERIODIC_HEAL_CRIT = true,
+    HEAL_CRIT_ABSORB   = true,
 }
 private.CRIT_TYPES = CRIT_TYPES
 
--- Power type string → {color, name} mapping
--- Keyed by string instead of Enum.PowerType for WoW 12 compatibility
-local POWER_TYPE_MAP = {
-    MANA          = {Color.Create(0, 0, 1),          _G.MANA},
-    RAGE          = {Color.Create(1, 0, 0),          _G.RAGE},
-    FOCUS         = {Color.Create(1, 0.5, 0.25),     _G.FOCUS},
-    ENERGY        = {Color.Create(1, 1, 0),          _G.ENERGY},
-    COMBO_POINTS  = {Color.Create(1, 0.96, 0.41),    _G.COMBO_POINTS},
-    RUNES         = {Color.Create(0.5, 0.5, 0.5),    _G.RUNES},
-    RUNIC_POWER   = {Color.Create(0, 0.82, 1),       _G.RUNIC_POWER},
-    SOUL_SHARDS   = {Color.Create(0.5, 0.32, 0.55),  _G.SOUL_SHARDS},
-    LUNAR_POWER   = {Color.Create(0.3, 0.52, 0.9),   _G.LUNAR_POWER},
-    HOLY_POWER    = {Color.Create(0.95, 0.9, 0.6),   _G.HOLY_POWER},
-    MAELSTROM     = {Color.Create(0, 0.5, 1),        _G.MAELSTROM_POWER},
-    CHI           = {Color.Create(0.71, 1, 0.92),    _G.CHI_POWER},
-    INSANITY      = {Color.Create(0.4, 0, 0.8),      _G.INSANITY_POWER},
-    ARCANE_CHARGES = {Color.Create(0.1, 0.1, 0.98),  _G.ARCANE_CHARGES_POWER},
-    FURY          = {Color.Create(0.788, 0.259, 0.992), _G.FURY},
-    PAIN          = {Color.Create(1, 0.612, 0),      _G.PAIN},
-}
-private.POWER_TYPE_MAP = POWER_TYPE_MAP
+-- Hits and heals that were partly blocked, absorbed or resisted: the game's own
+-- text for the reduced part, such as "(%d absorbed)". The part is a short number
+-- here, so it goes in as text.
+local REDUCED_TEXT = {
+    BLOCK  = _G.BLOCK_TRAILER,   SPELL_BLOCK  = _G.BLOCK_TRAILER,
+    ABSORB = _G.ABSORB_TRAILER,  SPELL_ABSORB = _G.ABSORB_TRAILER,
+    RESIST = _G.RESIST_TRAILER,  SPELL_RESIST = _G.RESIST_TRAILER,
 
+    HEAL_ABSORB          = _G.ABSORB_TRAILER,
+    PERIODIC_HEAL_ABSORB = _G.ABSORB_TRAILER,
+    HEAL_CRIT_ABSORB     = _G.ABSORB_TRAILER,
+}
+for messageType, text in _G.next, REDUCED_TEXT do
+    REDUCED_TEXT[messageType] = text:gsub("%%(%d*%$?)d", "%%%1s")
+end
 
 -- Sets for categorizing message types
 local DAMAGE_TYPES = {
@@ -135,22 +132,30 @@ local ENERGIZE_TYPES = {
     PERIODIC_ENERGIZE = true,
 }
 
--- WoW 12 secret value helpers: GetCurrentCombatTextEventInfo() returns
--- tainted/secret values. We can pass them to string.format and FontString:SetText
--- but cannot do arithmetic, comparisons, or use them as table keys.
--- We store them as-is and let the display layer handle them via SetFormattedText.
+-- The amounts are secret values. They can be shown, but not compared, added up or
+-- used as a table key, so they are kept as they are until the line is drawn.
 
--- Dispatch function for WoW 12 COMBAT_TEXT_UPDATE
--- messageType: event payload arg from COMBAT_TEXT_UPDATE (untainted)
--- desc1, desc2: from GetCurrentCombatTextEventInfo() (secret/tainted)
---   Damage:   desc1=amount, desc2=nil
---   Heals:    desc1=source_name, desc2=amount
---   Miss:     desc1=nil, desc2=nil
---   Energize: desc1=amount, desc2=power_type
---   Block/Absorb: desc1=damage_taken, desc2=damage_blocked/absorbed
-function private.HandleMessageType(messageType, desc1, desc2)
+-- Is there an amount to show? In game it is hidden; the preview uses plain numbers.
+-- A hit that was avoided completely carries nothing hidden.
+local function HasAmount(value)
+    return RealUI.isSecret(value) or (type(value) == "number" and value > 0)
+end
+
+-- messageType: event payload of COMBAT_TEXT_UPDATE, never secret
+-- desc1 to desc3: from C_CombatText.GetCurrentEventInfo()
+--   Damage:   desc1=amount
+--   Heals:    desc1=source name, desc2=amount, desc3=absorbed part
+--   Energize: desc1=amount, desc2=power type
+--   Avoided:  nothing; a partial block, absorb or resist has desc1=damage, desc2=reduced part
+function private.HandleMessageType(messageType, desc1, desc2, desc3)
     if not messageType then
         return
+    end
+
+    local reducedText = REDUCED_TEXT[messageType]
+    if reducedText and MISS_TYPES[messageType] and HasAmount(desc1) and HasAmount(desc2) then
+        -- It still did damage, so it is shown and counted as damage
+        messageType = messageType:find("^SPELL_") and "SPELL_DAMAGE" or "DAMAGE"
     end
 
     local scrollType = SCROLL_AREA_ROUTING[messageType]
@@ -158,56 +163,29 @@ function private.HandleMessageType(messageType, desc1, desc2)
         return
     end
 
-    local color = MESSAGE_TYPE_COLORS[messageType]
-    local isSticky = CRIT_TYPES[messageType] or false
+    local eventInfo = {
+        messageType = messageType,
+        scrollType = scrollType,
+        color = MESSAGE_TYPE_COLORS[messageType],
+        isSticky = CRIT_TYPES[messageType] or false,
+    }
 
+    local reduced
     if DAMAGE_TYPES[messageType] then
-        -- desc1 = secret amount
-        local eventInfo = {
-            messageType = messageType,
-            scrollType = scrollType,
-            secretAmount = desc1,
-            color = color,
-            isSticky = isSticky,
-            canMerge = false, -- can't merge secret values (no arithmetic)
-        }
-        private.AddEvent(eventInfo)
-
+        eventInfo.secretAmount = desc1
+        reduced = desc2
     elseif HEAL_TYPES[messageType] then
-        -- desc2 = secret amount
-        local eventInfo = {
-            messageType = messageType,
-            scrollType = scrollType,
-            secretAmount = desc2,
-            color = color,
-            isSticky = isSticky,
-            canMerge = false,
-        }
-        private.AddEvent(eventInfo)
-
+        eventInfo.secretAmount = desc2
+        reduced = desc3
     elseif MISS_TYPES[messageType] then
-        local resultStr = _G[messageType] or _G[messageType:gsub("SPELL_", "")]
-        local eventInfo = {
-            messageType = messageType,
-            scrollType = scrollType,
-            string = resultStr,
-            color = color,
-            isSticky = false,
-            canMerge = false,
-        }
-        private.AddEvent(eventInfo)
-
+        eventInfo.string = _G[messageType] or _G[messageType:gsub("SPELL_", "")]
     elseif ENERGIZE_TYPES[messageType] then
-        -- desc1 = secret amount, desc2 = secret power type string
-        -- Can't use desc2 as table key, just show the amount
-        local eventInfo = {
-            messageType = messageType,
-            scrollType = scrollType,
-            secretAmount = desc1,
-            color = color,
-            isSticky = false,
-            canMerge = false,
-        }
-        private.AddEvent(eventInfo)
+        eventInfo.secretAmount = desc1
     end
+
+    if reducedText and HasAmount(reduced) then
+        eventInfo.reduced = reduced
+        eventInfo.reducedText = reducedText
+    end
+    private.AddEvent(eventInfo)
 end

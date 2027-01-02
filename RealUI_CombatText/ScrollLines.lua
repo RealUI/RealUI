@@ -104,9 +104,18 @@ function ScrollLineMixin:DisplayText(text, icon)
     self:Show()
     self.scrollAnim:Play()
 end
+-- For an amount that no text can be built from: the text itself takes the number
+function ScrollLineMixin:DisplayAmount(amount, color, icon)
+    self:DisplayText("", icon)
+    self.text:SetFormattedText("%d", amount)
+    if color then
+        self.text:SetTextColor(color.r, color.g, color.b)
+    end
+end
 function ScrollLineMixin:Clear()
     self:ClearAllPoints()
     self.text:ClearAllPoints()
+    self.text:SetTextColor(1, 1, 1)
     self.icon:ClearAllPoints()
 
     self:Hide()

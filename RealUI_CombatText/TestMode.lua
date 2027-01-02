@@ -6,7 +6,7 @@ local isSpamming
 local random = _G.math.random
 
 local function GetAmount(maxAmount)
-    return random(1, maxAmount or 5000)
+    return random(1, maxAmount or 250000)
 end
 
 -- WoW 12 message types with their call signatures for HandleMessageType(messageType, data, arg3, arg4)
@@ -22,12 +22,14 @@ local testEvents = {
     { "DAMAGE_SHIELD",   function() return GetAmount(), nil, nil end },
     { "SPLIT_DAMAGE",    function() return GetAmount(), nil, nil end },
 
-    -- Heal types: data = healer name, arg3 = amount
+    -- Heal types: data = healer name, arg3 = amount, arg4 = absorbed part
     { "HEAL",               function() return "Healer", GetAmount(), nil end },
     { "HEAL_CRIT",          function() return "Healer", GetAmount(), nil end },
     { "PERIODIC_HEAL",      function() return "Healer", GetAmount(), nil end },
     { "PERIODIC_HEAL_CRIT", function() return "Healer", GetAmount(), nil end },
     { "HEAL_ABSORB",        function() return "Healer", GetAmount(), nil end },
+    { "HEAL_ABSORB",        function() return "Healer", GetAmount(), GetAmount() end },
+    { "HEAL_CRIT_ABSORB",   function() return "Healer", GetAmount(), GetAmount() end },
     { "ABSORB_ADDED",       function() return "Healer", GetAmount(), nil end },
 
     -- Miss types: no amount
@@ -46,6 +48,14 @@ local testEvents = {
     { "SPELL_BLOCK",   function() return nil, nil, nil end },
     { "SPELL_ABSORB",  function() return nil, nil, nil end },
     { "SPELL_RESIST",  function() return nil, nil, nil end },
+
+    -- Partly avoided: data = damage, arg3 = the part that was blocked, absorbed or resisted
+    { "BLOCK",         function() return GetAmount(), GetAmount(), nil end },
+    { "ABSORB",        function() return GetAmount(), GetAmount(), nil end },
+    { "RESIST",        function() return GetAmount(), GetAmount(), nil end },
+    { "SPELL_BLOCK",   function() return GetAmount(), GetAmount(), nil end },
+    { "SPELL_ABSORB",  function() return GetAmount(), GetAmount(), nil end },
+    { "SPELL_RESIST",  function() return GetAmount(), GetAmount(), nil end },
 
     -- Energize types: data = amount, arg3 = power type string
     { "ENERGIZE",          function() return GetAmount(200), powerTypes[random(1, #powerTypes)], nil end },
