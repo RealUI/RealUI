@@ -5,6 +5,7 @@
 ### Modified AddOns ###
 
   * RealUI
+  * RealUI_Auras
   * RealUI_CombatText
   * RealUI_Config
   * RealUI_Dev
@@ -15,6 +16,7 @@
   * fix: Combat Text: heals show the part that was absorbed, and a critical heal with an absorbed part is shown as a crit
   * fix: Combat Text: damage and healing numbers over your target follow the game's own setting. A change in Blizzard's options was undone at every login
   * fix: WoW Forever: the group finder eye stands small in the minimap's corner, as on retail, instead of large in the middle of the map. You can move it in Edit Mode. Existing accounts: type `/realui newdefaults` and apply "Queue eye on the minimap"
+  * fix: "Cooldown layouts applied. Reload UI now to activate them?" no longer comes back at every login, and a new character gets the cooldown layouts of all its specs at once
 
 ### Changed ###
 
