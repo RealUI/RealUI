@@ -953,9 +953,8 @@ do -- CombatText
                         name = L.CombatText_BlizzardDamage,
                         desc = L.CombatText_BlizzardDamageDesc,
                         type = "toggle",
-                        get = function() return CombatText.db.global.blizzardFCT.floatingCombatTextCombatDamage end,
+                        get = function() return CombatText:GetBlizzardFCTCVar("floatingCombatTextCombatDamage") end,
                         set = function(_, value)
-                            CombatText.db.global.blizzardFCT.floatingCombatTextCombatDamage = value
                             CombatText:SetBlizzardFCTCVar("floatingCombatTextCombatDamage", value)
                         end,
                         order = 2,
@@ -964,23 +963,11 @@ do -- CombatText
                         name = L.CombatText_BlizzardHealing,
                         desc = L.CombatText_BlizzardHealingDesc,
                         type = "toggle",
-                        get = function() return CombatText.db.global.blizzardFCT.floatingCombatTextCombatHealing end,
+                        get = function() return CombatText:GetBlizzardFCTCVar("floatingCombatTextCombatHealing") end,
                         set = function(_, value)
-                            CombatText.db.global.blizzardFCT.floatingCombatTextCombatHealing = value
                             CombatText:SetBlizzardFCTCVar("floatingCombatTextCombatHealing", value)
                         end,
                         order = 3,
-                    },
-                    nameplateShowDamage = {
-                        name = L.CombatText_BlizzardNameplates,
-                        desc = L.CombatText_BlizzardNameplatesDesc,
-                        type = "toggle",
-                        get = function() return CombatText.db.global.blizzardFCT.nameplateShowDamage end,
-                        set = function(_, value)
-                            CombatText.db.global.blizzardFCT.nameplateShowDamage = value
-                            _G.SetCVar("nameplateShowDamage", value and "1" or "0")
-                        end,
-                        order = 4,
                     },
                 },
             },
