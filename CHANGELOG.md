@@ -51,6 +51,7 @@ Aurora stays at 12.1.7.5.
   * fix: Infobar blocks keep their places when others, such as mail, come and go or are switched off. If yours are mixed up already, drag them into place once
   * fix: combo points and soul shards are drawn from sharper art
   * fix: the tooltips of the Infobar's Guild and Friends blocks open after every login. Sometimes they needed a reload first
+  * fix: the target frame no longer stays faded in combat when you pick the target after the fight has started
 
 ### Changed ###
 
